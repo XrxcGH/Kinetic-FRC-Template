@@ -5,14 +5,18 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 
 import org.junit.jupiter.api.Test;
 
+import com.pathplanner.lib.config.RobotConfig;
+
 import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.math.geometry.Translation2d;
 import edu.wpi.first.math.kinematics.SwerveModuleState;
 import edu.wpi.first.math.system.plant.DCMotor;
 
+import frc.robot.Constants.SwerveConstants;
 import frc.robot.hardware.Resolved;
 import frc.robot.subsystems.swerve.Module;
 import frc.robot.subsystems.swerve.ModuleIO;
+import frc.robot.subsystems.swerve.Swerve;
 
 /**
  * Pure unit checks on the swerve constants and Module, pinning two review fixes:
@@ -36,6 +40,33 @@ class SwerveUnitTest {
         assertEquals(expectedKv, Resolved.Swerve.driveKv(), expectedKv * 0.15,
             "DRIVE_kV must be in V per WHEEL rad/s (~12V at free speed); a rotor-referenced"
                 + " value here makes the robot drive at a fraction of commanded speed");
+    }
+
+    /**
+     * PathPlanner's model of the robot is built in code from the resolved
+     * hardware, not read from settings.json, so it is checked against the same
+     * derived values the robot drives on: a drift here is a path follower
+     * planning for a different robot.
+     */
+    @Test
+    void thePathPlannerConfigIsTheDerivedRobot() {
+        RobotConfig config = Swerve.pathPlannerConfig();
+        assertEquals(SwerveConstants.ROBOT_MASS_KG, config.massKG, 1e-9);
+        assertEquals(Resolved.Swerve.robotMoi(), config.MOI, 1e-9);
+        assertEquals(Resolved.Swerve.wheelRadiusMeters(), config.moduleConfig.wheelRadiusMeters, 1e-9);
+        assertEquals(Resolved.Swerve.maxLinearSpeedMps(), config.moduleConfig.maxDriveVelocityMPS, 1e-9);
+        assertEquals(SwerveConstants.WHEEL_COF, config.moduleConfig.wheelCOF, 1e-9);
+        assertEquals(Resolved.Swerve.driveCurrentLimit(), config.moduleConfig.driveCurrentLimit, 1e-9);
+        // The drive motor is geared to the wheel: its free speed is the wheel's.
+        DCMotor wheel = Resolved.Swerve.driveDcMotor(1).withReduction(Resolved.Swerve.driveGearRatio());
+        assertEquals(wheel.freeSpeedRadPerSec, config.moduleConfig.driveMotor.freeSpeedRadPerSec, 1e-9);
+        assertEquals(Resolved.Swerve.theoreticalMaxSpeedMps(),
+            config.moduleConfig.driveMotor.freeSpeedRadPerSec * Resolved.Swerve.wheelRadiusMeters(), 1e-9,
+            "the geared motor's free speed at the wheel is the derived top speed");
+        assertEquals(4, config.numModules);
+        for (int i = 0; i < 4; i++) {
+            assertEquals(SwerveConstants.MODULE_TRANSLATIONS[i], config.moduleLocations[i]);
+        }
     }
 
     @Test

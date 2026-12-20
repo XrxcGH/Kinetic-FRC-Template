@@ -18,7 +18,6 @@ import com.ctre.phoenix6.signals.InvertedValue;
 import com.ctre.phoenix6.signals.MotorAlignmentValue;
 import com.ctre.phoenix6.signals.NeutralModeValue;
 
-import edu.wpi.first.math.system.plant.DCMotor;
 import edu.wpi.first.math.util.Units;
 import edu.wpi.first.units.measure.Angle;
 import edu.wpi.first.units.measure.AngularVelocity;
@@ -31,6 +30,8 @@ import edu.wpi.first.wpilibj.simulation.ElevatorSim;
 
 import frc.robot.Constants;
 import frc.robot.Constants.ElevatorConstants;
+import frc.robot.Constants.SwerveConstants;
+import frc.robot.hardware.Resolved;
 import frc.robot.util.BootSeed;
 import frc.robot.util.PhoenixUtil;
 
@@ -41,12 +42,13 @@ import frc.robot.util.PhoenixUtil;
  */
 public class ElevatorIOTalonFX implements ElevatorIO {
 
-    private final TalonFX leader = new TalonFX(ElevatorConstants.LEADER_ID);
-    private final TalonFX follower = new TalonFX(ElevatorConstants.FOLLOWER_ID);
-    private final MotionMagicVoltage positionRequest = new MotionMagicVoltage(0).withSlot(0);
-    private final DutyCycleOut dutyCycleRequest = new DutyCycleOut(0);
+    private final TalonFX leader = new TalonFX(ElevatorConstants.LEADER_ID, SwerveConstants.CAN_BUS_HANDLE);
+    private final TalonFX follower = new TalonFX(ElevatorConstants.FOLLOWER_ID, SwerveConstants.CAN_BUS_HANDLE);
+    private final MotionMagicVoltage positionRequest = new MotionMagicVoltage(0).withSlot(0)
+        .withEnableFOC(Resolved.Elevator.foc());
+    private final DutyCycleOut dutyCycleRequest = new DutyCycleOut(0).withEnableFOC(Resolved.Elevator.foc());
     private final NeutralOut neutralRequest = new NeutralOut();
-    private final VoltageOut voltageRequest = new VoltageOut(0);
+    private final VoltageOut voltageRequest = new VoltageOut(0).withEnableFOC(Resolved.Elevator.foc());
     private final ElevatorSim sim;
     private Slot0Configs appliedSlot0; // retained for live gain re-application
 
@@ -68,20 +70,20 @@ public class ElevatorIOTalonFX implements ElevatorIO {
         config.MotorOutput.Inverted = ElevatorConstants.LEADER_INVERTED
             ? InvertedValue.Clockwise_Positive : InvertedValue.CounterClockwise_Positive;
         config.MotorOutput.NeutralMode = NeutralModeValue.Brake;
-        config.CurrentLimits.SupplyCurrentLimit = ElevatorConstants.SUPPLY_CURRENT_LIMIT;
+        config.CurrentLimits.SupplyCurrentLimit = Resolved.Elevator.supplyCurrentLimit();
         config.CurrentLimits.SupplyCurrentLimitEnable = true;
-        config.CurrentLimits.StatorCurrentLimit = ElevatorConstants.STATOR_CURRENT_LIMIT;
+        config.CurrentLimits.StatorCurrentLimit = Resolved.Elevator.statorCurrentLimit();
         config.CurrentLimits.StatorCurrentLimitEnable = true;
         config.Feedback.SensorToMechanismRatio = ElevatorConstants.GEAR_RATIO;
         config.Slot0.kP = ElevatorConstants.kP;
         config.Slot0.kI = ElevatorConstants.kI;
         config.Slot0.kD = ElevatorConstants.kD;
         config.Slot0.kS = ElevatorConstants.kS;
-        config.Slot0.kV = ElevatorConstants.kV;
+        config.Slot0.kV = Resolved.Elevator.kV();
         config.Slot0.kG = ElevatorConstants.kG;
         config.Slot0.GravityType = GravityTypeValue.Elevator_Static;
-        config.MotionMagic.MotionMagicCruiseVelocity = inchesToRotations(ElevatorConstants.MAX_VELOCITY);
-        config.MotionMagic.MotionMagicAcceleration = inchesToRotations(ElevatorConstants.MAX_ACCELERATION);
+        config.MotionMagic.MotionMagicCruiseVelocity = inchesToRotations(Resolved.Elevator.maxVelocity());
+        config.MotionMagic.MotionMagicAcceleration = inchesToRotations(Resolved.Elevator.maxAcceleration());
         config.SoftwareLimitSwitch.ForwardSoftLimitThreshold = inchesToRotations(ElevatorConstants.MAX_POSITION);
         config.SoftwareLimitSwitch.ForwardSoftLimitEnable = true;
         config.SoftwareLimitSwitch.ReverseSoftLimitThreshold = inchesToRotations(ElevatorConstants.MIN_POSITION);
@@ -89,6 +91,7 @@ public class ElevatorIOTalonFX implements ElevatorIO {
 
         PhoenixUtil.tryUntilOk(5, () -> leader.getConfigurator().apply(config));
         PhoenixUtil.tryUntilOk(5, () -> follower.getConfigurator().apply(config));
+        PhoenixUtil.warnIfUnlicensed(Resolved.Elevator.foc(), "Elevator", leader, follower);
         appliedSlot0 = config.Slot0;
         // Seed ONLY on a real power-up - see BootSeed. Zeroing a raised carriage
         // after a redeploy moves MIN_POSITION and MAX_POSITION up with it, so the
@@ -120,7 +123,7 @@ public class ElevatorIOTalonFX implements ElevatorIO {
 
         sim = RobotBase.isSimulation()
             ? new ElevatorSim(
-                DCMotor.getKrakenX60(2), ElevatorConstants.GEAR_RATIO, ElevatorConstants.SIM_CARRIAGE_MASS_KG,
+                Resolved.Elevator.dcMotor(), ElevatorConstants.GEAR_RATIO, ElevatorConstants.SIM_CARRIAGE_MASS_KG,
                 SIM_DRUM_RADIUS_METERS,
                 Units.inchesToMeters(ElevatorConstants.MIN_POSITION),
                 Units.inchesToMeters(ElevatorConstants.MAX_POSITION),

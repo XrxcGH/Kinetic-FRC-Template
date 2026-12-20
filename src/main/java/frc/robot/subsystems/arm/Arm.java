@@ -4,6 +4,8 @@ import org.littletonrobotics.junction.AutoLogOutput;
 import org.littletonrobotics.junction.Logger;
 
 import frc.robot.Constants.ArmConstants;
+import frc.robot.hardware.LiveRanges;
+import frc.robot.hardware.Resolved;
 import frc.robot.util.LoggedTunableNumber;
 import frc.robot.util.TunableSpec;
 
@@ -90,11 +92,11 @@ public class Arm {
                     + "Raise it until a tiny command actually produces motion.")
             .build());
     private final LoggedTunableNumber kV = new LoggedTunableNumber(
-        TunableSpec.number("Arm/kV", ArmConstants.kV)
+        TunableSpec.number("Arm/kV", Resolved.Arm.kV())
             .label("Arm: voltage per unit of speed")
             .group(GROUP)
             .unit("volts per rotation/sec")
-            .range(0.0, 5.0)
+            .range(LiveRanges.min("Arm/kV"), LiveRanges.max("Arm/kV"))
             .step(0.01)
             .constant("ArmConstants.kV")
             .describe("How much voltage it takes to hold a given swing speed. Set this well "
@@ -116,22 +118,22 @@ public class Arm {
             .build());
 
     private final LoggedTunableNumber maxVelocity = new LoggedTunableNumber(
-        TunableSpec.number("Arm/MaxVelocity", ArmConstants.MAX_VELOCITY)
+        TunableSpec.number("Arm/MaxVelocity", Resolved.Arm.maxVelocity())
             .label("Arm: top swing speed")
             .group(GROUP)
             .unit("degrees per second")
-            .range(10.0, 720.0)
+            .range(LiveRanges.min("Arm/MaxVelocity"), LiveRanges.max("Arm/MaxVelocity"))
             .step(10.0)
             .constant("ArmConstants.MAX_VELOCITY")
             .describe("How fast the arm is allowed to swing between angles. 360 is one full "
                     + "turn per second, which is faster than most arms should ever move.")
             .build());
     private final LoggedTunableNumber maxAcceleration = new LoggedTunableNumber(
-        TunableSpec.number("Arm/MaxAcceleration", ArmConstants.MAX_ACCELERATION)
+        TunableSpec.number("Arm/MaxAcceleration", Resolved.Arm.maxAcceleration())
             .label("Arm: how briskly it gets up to speed")
             .group(GROUP)
             .unit("degrees per second squared")
-            .range(20.0, 2000.0)
+            .range(LiveRanges.min("Arm/MaxAcceleration"), LiveRanges.max("Arm/MaxAcceleration"))
             .step(20.0)
             .constant("ArmConstants.MAX_ACCELERATION")
             .describe("How hard the arm is allowed to start and stop. Lower it first if the "
@@ -200,11 +202,11 @@ public class Arm {
 
     // ---- Frozen while the robot is enabled (safety contract rule 3) ----
     private final LoggedTunableNumber supplyCurrentLimit = new LoggedTunableNumber(
-        TunableSpec.number("Arm/SupplyCurrentLimit", ArmConstants.SUPPLY_CURRENT_LIMIT)
+        TunableSpec.number("Arm/SupplyCurrentLimit", Resolved.Arm.supplyCurrentLimit())
             .label("Arm: battery current limit")
             .group(GROUP)
             .unit("amps")
-            .range(10.0, 60.0)
+            .range(LiveRanges.min("Arm/SupplyCurrentLimit"), LiveRanges.max("Arm/SupplyCurrentLimit"))
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("ArmConstants.SUPPLY_CURRENT_LIMIT")
@@ -213,11 +215,11 @@ public class Arm {
                     + "robot is disabled.")
             .build());
     private final LoggedTunableNumber statorCurrentLimit = new LoggedTunableNumber(
-        TunableSpec.number("Arm/StatorCurrentLimit", ArmConstants.STATOR_CURRENT_LIMIT)
+        TunableSpec.number("Arm/StatorCurrentLimit", Resolved.Arm.statorCurrentLimit())
             .label("Arm: motor current limit")
             .group(GROUP)
             .unit("amps")
-            .range(15.0, 120.0)
+            .range(LiveRanges.min("Arm/StatorCurrentLimit"), LiveRanges.max("Arm/StatorCurrentLimit"))
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("ArmConstants.STATOR_CURRENT_LIMIT")

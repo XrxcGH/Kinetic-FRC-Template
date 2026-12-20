@@ -614,7 +614,9 @@ public final class AutoComposer {
             // Validation proved every step resolves, so the only thing left that can
             // throw here is the drivetrain: AutoBuilder refuses to build a path
             // command when it was never configured, which happens when
-            // deploy/pathplanner/settings.json is missing. Whatever it is, an
+            // Swerve.configureAutoBuilder caught an error building the in-code
+            // PathPlanner config (it no longer reads deploy/pathplanner/settings.json).
+            // Whatever it is, an
             // exception thrown out of autonomousInit takes the whole robot program
             // with it, and standing still is the better failure.
             DriverStation.reportError("[Auto] Failed to build the composed routine, so "

@@ -83,9 +83,10 @@ public final class HardwareValidation {
         }
     }
 
-    /** Checks a selection with no live ranges, outside a real robot. */
+    /** Checks a selection against its live ranges ({@link LiveRanges}), outside a real robot. */
     public static Result check(HardwareSelection s) {
-        return check(s, List.of(), false);
+        Resolved r = Resolved.of(s);
+        return check(r, LiveRanges.of(r), false);
     }
 
     /**
@@ -95,8 +96,13 @@ public final class HardwareValidation {
      * @param real   true on a real robot, where simulation-only choices are errors
      */
     public static Result check(HardwareSelection s, List<LiveRange> ranges, boolean real) {
+        return check(Resolved.of(s), ranges, real);
+    }
+
+    /** {@link #check(HardwareSelection, List, boolean)} on a selection already resolved, so it resolves once. */
+    private static Result check(Resolved r, List<LiveRange> ranges, boolean real) {
+        HardwareSelection s = r.selection();
         List<Problem> out = new ArrayList<>();
-        Resolved r = Resolved.of(s);
         SwerveValues sw = r.swerve();
         Set<String> reported = new HashSet<>();
 
@@ -404,6 +410,17 @@ public final class HardwareValidation {
                         + "; the profile cannot be followed.");
                 }
             }
+            if (mv.has(Quantity.STALL_CURRENT)) {
+                Value stall = mv.stallCurrent();
+                Value applied = mv.appliedCurrentLimit();
+                if (applied != null && Double.isFinite(stall.value()) && stall.value() >= applied.value()) {
+                    error(out, stall.field(), stall.key() + " " + fmt(stall.value()) + " A ("
+                        + (stall.source() == Source.DERIVED ? "derived" : "typed in " + stall.field())
+                        + ") is not below the " + fmt(applied.value()) + " A " + m.motor()
+                        + (m.motor().controller().isSpark() ? " smart" : " stator") + " limit (" + applied.field()
+                        + "), so a jammed roller, which pins at that limit, never trips it.");
+                }
+            }
             if (mv.has(Quantity.SUPPLY_LIMIT)) {
                 double cap = m.motor().currentLimits().mechanismCeiling();
                 Value supply = mv.supplyCurrentLimit();
@@ -424,8 +441,8 @@ public final class HardwareValidation {
             }
             if (v.value() < range.min() || v.value() > range.max()) {
                 error(out, v.field(), range.key() + " default " + fmt(v.value()) + " ("
-                    + v.source().name().toLowerCase() + ") is outside " + fmt(range.min()) + " to "
-                    + fmt(range.max()) + ".");
+                    + (v.source() == Source.DERIVED ? "derived: " + v.basis() : "typed in " + v.field())
+                    + ") is outside its live range " + fmt(range.min()) + " to " + fmt(range.max()) + ".");
             }
         }
     }

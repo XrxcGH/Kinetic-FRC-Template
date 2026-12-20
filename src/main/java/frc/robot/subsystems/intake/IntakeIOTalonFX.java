@@ -15,7 +15,6 @@ import com.ctre.phoenix6.signals.GravityTypeValue;
 import com.ctre.phoenix6.signals.InvertedValue;
 import com.ctre.phoenix6.signals.NeutralModeValue;
 
-import edu.wpi.first.math.system.plant.DCMotor;
 import edu.wpi.first.math.util.Units;
 import edu.wpi.first.units.measure.Angle;
 import edu.wpi.first.units.measure.AngularVelocity;
@@ -27,16 +26,19 @@ import edu.wpi.first.wpilibj.simulation.SingleJointedArmSim;
 
 import frc.robot.Constants;
 import frc.robot.Constants.IntakeConstants;
+import frc.robot.Constants.SwerveConstants;
+import frc.robot.hardware.Resolved;
 import frc.robot.util.BootSeed;
 import frc.robot.util.PhoenixUtil;
 
 /** Real + simulated hardware for the {@link Intake}: Kraken X60 pivot + Kraken X60 roller. */
 public class IntakeIOTalonFX implements IntakeIO {
 
-    private final TalonFX pivot = new TalonFX(IntakeConstants.PIVOT_ID);
-    private final TalonFX roller = new TalonFX(IntakeConstants.ROLLER_ID);
-    private final MotionMagicVoltage pivotRequest = new MotionMagicVoltage(0).withSlot(0);
-    private final DutyCycleOut rollerRequest = new DutyCycleOut(0);
+    private final TalonFX pivot = new TalonFX(IntakeConstants.PIVOT_ID, SwerveConstants.CAN_BUS_HANDLE);
+    private final TalonFX roller = new TalonFX(IntakeConstants.ROLLER_ID, SwerveConstants.CAN_BUS_HANDLE);
+    private final MotionMagicVoltage pivotRequest = new MotionMagicVoltage(0).withSlot(0)
+        .withEnableFOC(Resolved.IntakePivot.foc());
+    private final DutyCycleOut rollerRequest = new DutyCycleOut(0).withEnableFOC(Resolved.IntakeRoller.foc());
     private final NeutralOut pivotNeutral = new NeutralOut();
     private final SingleJointedArmSim pivotSim;
     private Slot0Configs appliedPivotSlot0; // retained for live gain re-application
@@ -80,7 +82,7 @@ public class IntakeIOTalonFX implements IntakeIO {
 
         pivotSim = RobotBase.isSimulation()
             ? new SingleJointedArmSim(
-                DCMotor.getKrakenX60(1), IntakeConstants.PIVOT_GEAR_RATIO,
+                Resolved.IntakePivot.dcMotor(), IntakeConstants.PIVOT_GEAR_RATIO,
                 SingleJointedArmSim.estimateMOI(IntakeConstants.SIM_ARM_LENGTH_METERS, IntakeConstants.SIM_ARM_MASS_KG),
                 IntakeConstants.SIM_ARM_LENGTH_METERS,
                 Units.degreesToRadians(IntakeConstants.PIVOT_MIN_ANGLE),
@@ -94,11 +96,11 @@ public class IntakeIOTalonFX implements IntakeIO {
         config.MotorOutput.Inverted = IntakeConstants.PIVOT_INVERTED
             ? InvertedValue.Clockwise_Positive : InvertedValue.CounterClockwise_Positive;
         config.MotorOutput.NeutralMode = NeutralModeValue.Brake;
-        config.CurrentLimits.SupplyCurrentLimit = IntakeConstants.PIVOT_SUPPLY_CURRENT_LIMIT;
+        config.CurrentLimits.SupplyCurrentLimit = Resolved.IntakePivot.supplyCurrentLimit();
         config.CurrentLimits.SupplyCurrentLimitEnable = true;
         // The pivot spends its life driving into hard stops at both ends of
         // travel, which is the exact case the supply limit cannot see.
-        config.CurrentLimits.StatorCurrentLimit = IntakeConstants.PIVOT_STATOR_CURRENT_LIMIT;
+        config.CurrentLimits.StatorCurrentLimit = Resolved.IntakePivot.statorCurrentLimit();
         config.CurrentLimits.StatorCurrentLimitEnable = true;
         config.Feedback.SensorToMechanismRatio = IntakeConstants.PIVOT_GEAR_RATIO;
         config.Slot0.kP = IntakeConstants.PIVOT_kP;
@@ -107,13 +109,14 @@ public class IntakeIOTalonFX implements IntakeIO {
         config.Slot0.kG = IntakeConstants.PIVOT_kG;
         config.Slot0.GravityType = GravityTypeValue.Arm_Cosine;
         config.Slot0.GravityArmPositionOffset = IntakeConstants.PIVOT_COSINE_OFFSET_DEG / 360.0;
-        config.MotionMagic.MotionMagicCruiseVelocity = IntakeConstants.PIVOT_MAX_VELOCITY / 360.0;
-        config.MotionMagic.MotionMagicAcceleration = IntakeConstants.PIVOT_MAX_ACCELERATION / 360.0;
+        config.MotionMagic.MotionMagicCruiseVelocity = Resolved.IntakePivot.maxVelocity() / 360.0;
+        config.MotionMagic.MotionMagicAcceleration = Resolved.IntakePivot.maxAcceleration() / 360.0;
         config.SoftwareLimitSwitch.ForwardSoftLimitThreshold = IntakeConstants.PIVOT_MAX_ANGLE / 360.0;
         config.SoftwareLimitSwitch.ForwardSoftLimitEnable = true;
         config.SoftwareLimitSwitch.ReverseSoftLimitThreshold = IntakeConstants.PIVOT_MIN_ANGLE / 360.0;
         config.SoftwareLimitSwitch.ReverseSoftLimitEnable = true;
         PhoenixUtil.tryUntilOk(5, () -> pivot.getConfigurator().apply(config));
+        PhoenixUtil.warnIfUnlicensed(Resolved.IntakePivot.foc(), "Intake pivot", pivot);
         appliedPivotSlot0 = config.Slot0;
     }
 
@@ -122,14 +125,15 @@ public class IntakeIOTalonFX implements IntakeIO {
         config.MotorOutput.Inverted = IntakeConstants.ROLLER_INVERTED
             ? InvertedValue.Clockwise_Positive : InvertedValue.CounterClockwise_Positive;
         config.MotorOutput.NeutralMode = NeutralModeValue.Brake;
-        config.CurrentLimits.SupplyCurrentLimit = IntakeConstants.ROLLER_SUPPLY_CURRENT_LIMIT;
+        config.CurrentLimits.SupplyCurrentLimit = Resolved.IntakeRoller.supplyCurrentLimit();
         config.CurrentLimits.SupplyCurrentLimitEnable = true;
         // Load-bearing for jam detection as well as for the motor: a wedged
         // roller pins AT this number, and ROLLER_STALL_CURRENT_AMPS sits below
         // it with headroom so the detector fires reliably.
-        config.CurrentLimits.StatorCurrentLimit = IntakeConstants.ROLLER_STATOR_CURRENT_LIMIT;
+        config.CurrentLimits.StatorCurrentLimit = Resolved.IntakeRoller.statorCurrentLimit();
         config.CurrentLimits.StatorCurrentLimitEnable = true;
         PhoenixUtil.tryUntilOk(5, () -> roller.getConfigurator().apply(config));
+        PhoenixUtil.warnIfUnlicensed(Resolved.IntakeRoller.foc(), "Intake roller", roller);
     }
 
     @Override

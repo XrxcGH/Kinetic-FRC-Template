@@ -4,6 +4,8 @@ import org.littletonrobotics.junction.AutoLogOutput;
 import org.littletonrobotics.junction.Logger;
 
 import frc.robot.Constants.IndexerConstants;
+import frc.robot.hardware.LiveRanges;
+import frc.robot.hardware.Resolved;
 import frc.robot.util.LoggedTunableNumber;
 import frc.robot.util.TunableSpec;
 
@@ -77,11 +79,11 @@ public class Indexer {
 
     // ---- Frozen while the robot is enabled (safety contract rule 3) ----
     private final LoggedTunableNumber supplyCurrentLimit = new LoggedTunableNumber(
-        TunableSpec.number("Indexer/SupplyCurrentLimit", IndexerConstants.SUPPLY_CURRENT_LIMIT)
+        TunableSpec.number("Indexer/SupplyCurrentLimit", Resolved.Indexer.supplyCurrentLimit())
             .label("Indexer: battery current limit")
             .group(GROUP)
             .unit("amps")
-            .range(10.0, 60.0)
+            .range(LiveRanges.min("Indexer/SupplyCurrentLimit"), LiveRanges.max("Indexer/SupplyCurrentLimit"))
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("IndexerConstants.SUPPLY_CURRENT_LIMIT")
@@ -90,11 +92,11 @@ public class Indexer {
                     + "robot is disabled.")
             .build());
     private final LoggedTunableNumber statorCurrentLimit = new LoggedTunableNumber(
-        TunableSpec.number("Indexer/StatorCurrentLimit", IndexerConstants.STATOR_CURRENT_LIMIT)
+        TunableSpec.number("Indexer/StatorCurrentLimit", Resolved.Indexer.statorCurrentLimit())
             .label("Indexer: motor current limit")
             .group(GROUP)
             .unit("amps")
-            .range(15.0, 80.0)
+            .range(LiveRanges.min("Indexer/StatorCurrentLimit"), LiveRanges.max("Indexer/StatorCurrentLimit"))
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("IndexerConstants.STATOR_CURRENT_LIMIT")

@@ -72,6 +72,10 @@ class HardwareValidationTest {
         assertTrue(r.errors().isEmpty(), "the shipped Constants must validate:\n" + dump(r));
         // The shipped elevator cruise of 40 in/s is above its 24.4 in/s free speed.
         assertWarning(r, "ElevatorConstants.MAX_VELOCITY", "above free speed 24.44 in/s");
+        // The same check on a real robot, with the live ranges the boot check uses.
+        Result real = HardwareValidation.check(HardwareSelection.shipped(),
+            LiveRanges.of(Resolved.shipped()), true);
+        assertTrue(real.errors().isEmpty(), "the shipped Constants must validate on a robot:\n" + dump(real));
     }
 
     @Test
@@ -276,7 +280,74 @@ class HardwareValidationTest {
         Result r = HardwareValidation.check(b.build(),
             List.of(new LiveRange("Swerve/DriveCurrentLimit", 20.0, 80.0)), false);
         assertError(r, "SwerveConstants.DRIVE_CURRENT_LIMIT",
-            "Swerve/DriveCurrentLimit default 90 (derived) is outside 20 to 80.");
+            "Swerve/DriveCurrentLimit default 90 (derived: Kraken X60 default) is outside its live range 20 to 80.");
+
+        // A typed value outside its range names the field to edit. The arm's kV
+        // range tops out at twice the 7.2 datasheet seed, rounded up to 15.
+        HardwareSelection.Builder typed = base();
+        typed.mechanism("Arm", m -> m.withTyped(Quantity.KV, 20.0));
+        assertError(HardwareValidation.check(typed.build()), "ArmConstants.kV",
+            "Arm/kV default 20 (typed in ArmConstants.kV) is outside its live range 0 to 15.");
+    }
+
+    @Test
+    void aJamThresholdAtOrAboveTheRollerLimitIsRefused() {
+        HardwareSelection.Builder b = base();
+        b.mechanism("IntakePivot", m -> m.withMotor(Motor.NEO));
+        b.mechanism("IntakeRoller", m -> allAuto(m.withMotor(Motor.NEO)));
+        assertFalse(HardwareValidation.check(b.build()).hasErrors(), "the derived 30 A sits below the 40 A limit");
+
+        // The old typed 45 A on a NEO roller: a jam pins at 40 A and never trips it.
+        b.mechanism("IntakeRoller", m -> m.withTyped(Quantity.STALL_CURRENT, 45.0));
+        assertError(HardwareValidation.check(b.build()), "IntakeConstants.ROLLER_STALL_CURRENT_AMPS",
+            "Intake/StallCurrent 45 A (typed in IntakeConstants.ROLLER_STALL_CURRENT_AMPS) is not below the 40 A NEO "
+                + "smart limit (IntakeConstants.ROLLER_SUPPLY_CURRENT_LIMIT)");
+
+        // On a TalonFX the stator limit is the one a jam pins at.
+        HardwareSelection.Builder kraken = base();
+        kraken.mechanism("IntakeRoller", m -> m.withTyped(Quantity.STALL_CURRENT, 60.0));
+        assertError(HardwareValidation.check(kraken.build()), "IntakeConstants.ROLLER_STALL_CURRENT_AMPS",
+            "not below the 60 A KRAKEN_X60 stator limit");
+    }
+
+    /**
+     * A SPARK has one current limit, and the boot check holds the SUPPLY field
+     * to the motor's ceiling (above). So every SPARK mechanism IO must apply
+     * the supply value, both at construction and on a live edit
+     * (setCurrentLimits), and never the stator value, which no check caps on a
+     * SPARK. Read from the source, so the check does not depend on the REV jar.
+     */
+    @Test
+    void everySparkMechanismAppliesTheSupplyValueTheCeilingCheckValidated() throws Exception {
+        java.nio.file.Path subsystems = java.nio.file.Path.of("src", "main", "java", "frc", "robot", "subsystems");
+        java.util.regex.Pattern call = java.util.regex.Pattern.compile("smartCurrentLimit\\(([^;\\n]*?)\\)\\s*[;\\n]");
+        List<String> problems = new ArrayList<>();
+        int mechanisms = 0;
+        try (var files = java.nio.file.Files.walk(subsystems)) {
+            for (java.nio.file.Path f : (Iterable<java.nio.file.Path>) files::iterator) {
+                String name = f.getFileName().toString();
+                if (!name.endsWith("IONeo.java") || name.equals("ModuleIONeo.java")) {
+                    continue; // the swerve limits have their own keys and ceilings
+                }
+                mechanisms++;
+                String src = java.nio.file.Files.readString(f);
+                java.util.regex.Matcher m = call.matcher(src);
+                int calls = 0;
+                while (m.find()) {
+                    calls++;
+                    String arg = m.group(1);
+                    if (!arg.toLowerCase().contains("supply") || arg.toLowerCase().contains("stator")) {
+                        problems.add(name + ": smartCurrentLimit(" + arg + ")");
+                    }
+                }
+                if (calls < 2) {
+                    problems.add(name + ": expected a smart limit at construction and in setCurrentLimits, found "
+                        + calls);
+                }
+            }
+        }
+        assertEquals(9, mechanisms, "the nine SPARK mechanism IOs");
+        assertTrue(problems.isEmpty(), String.join("\n", problems));
     }
 
     /** U6: an untyped kV is an error that names the datasheet seed, never a derived gain. */

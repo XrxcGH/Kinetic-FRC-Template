@@ -4,6 +4,8 @@ import org.littletonrobotics.junction.AutoLogOutput;
 import org.littletonrobotics.junction.Logger;
 
 import frc.robot.Constants.TurretConstants;
+import frc.robot.hardware.LiveRanges;
+import frc.robot.hardware.Resolved;
 import frc.robot.util.LoggedTunableNumber;
 import frc.robot.util.TunableSpec;
 
@@ -91,11 +93,11 @@ public class Turret {
                     + "A turret that stops a degree short every time usually needs this.")
             .build());
     private final LoggedTunableNumber kV = new LoggedTunableNumber(
-        TunableSpec.number("Turret/kV", TurretConstants.kV)
+        TunableSpec.number("Turret/kV", Resolved.Turret.kV())
             .label("Turret: voltage per unit of speed")
             .group(GROUP)
             .unit("volts per rotation/sec")
-            .range(0.0, 5.0)
+            .range(LiveRanges.min("Turret/kV"), LiveRanges.max("Turret/kV"))
             .step(0.01)
             .constant("TurretConstants.kV")
             .describe("How much voltage it takes to keep the turret turning at a given speed. "
@@ -142,11 +144,11 @@ public class Turret {
 
     // ---- Frozen while the robot is enabled (safety contract rule 3) ----
     private final LoggedTunableNumber supplyCurrentLimit = new LoggedTunableNumber(
-        TunableSpec.number("Turret/SupplyCurrentLimit", TurretConstants.SUPPLY_CURRENT_LIMIT)
+        TunableSpec.number("Turret/SupplyCurrentLimit", Resolved.Turret.supplyCurrentLimit())
             .label("Turret: battery current limit")
             .group(GROUP)
             .unit("amps")
-            .range(10.0, 60.0)
+            .range(LiveRanges.min("Turret/SupplyCurrentLimit"), LiveRanges.max("Turret/SupplyCurrentLimit"))
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("TurretConstants.SUPPLY_CURRENT_LIMIT")
@@ -155,11 +157,11 @@ public class Turret {
                     + "robot is disabled.")
             .build());
     private final LoggedTunableNumber statorCurrentLimit = new LoggedTunableNumber(
-        TunableSpec.number("Turret/StatorCurrentLimit", TurretConstants.STATOR_CURRENT_LIMIT)
+        TunableSpec.number("Turret/StatorCurrentLimit", Resolved.Turret.statorCurrentLimit())
             .label("Turret: motor current limit")
             .group(GROUP)
             .unit("amps")
-            .range(15.0, 80.0)
+            .range(LiveRanges.min("Turret/StatorCurrentLimit"), LiveRanges.max("Turret/StatorCurrentLimit"))
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("TurretConstants.STATOR_CURRENT_LIMIT")

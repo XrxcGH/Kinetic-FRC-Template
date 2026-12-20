@@ -4,6 +4,7 @@ import static edu.wpi.first.units.Units.Second;
 import static edu.wpi.first.units.Units.Volts;
 
 import com.pathplanner.lib.auto.AutoBuilder;
+import com.pathplanner.lib.config.ModuleConfig;
 import com.pathplanner.lib.config.PIDConstants;
 import com.pathplanner.lib.config.RobotConfig;
 import com.pathplanner.lib.controllers.PPHolonomicDriveController;
@@ -34,6 +35,7 @@ import frc.robot.Constants;
 import frc.robot.Constants.AutoConstants;
 import frc.robot.Constants.SwerveConstants;
 import frc.robot.RobotState;
+import frc.robot.hardware.LiveRanges;
 import frc.robot.hardware.Resolved;
 import frc.robot.util.AllianceFlipUtil;
 import frc.robot.util.LoggedTunableNumber;
@@ -114,7 +116,7 @@ public class Swerve implements Subsystem {
             .label("Drive: voltage per unit of wheel speed")
             .group(GROUP)
             .unit("volts per wheel radian/sec")
-            .range(0.0, 0.5)
+            .range(LiveRanges.min("Swerve/DriveKv"), LiveRanges.max("Swerve/DriveKv"))
             .step(0.001)
             .constant("SwerveConstants.DRIVE_kV")
             .describe("How much voltage it takes to hold a given driving speed. This is the "
@@ -186,7 +188,7 @@ public class Swerve implements Subsystem {
             // a NEO held anywhere near the Kraken's 90 A figure overheats, so the
             // control cannot be dragged there on a NEO robot (120 A on a Kraken,
             // 80 A on a NEO; see frc.robot.hardware.Motor).
-            .range(20.0, Resolved.Swerve.driveCurrentCeiling())
+            .range(LiveRanges.min("Swerve/DriveCurrentLimit"), LiveRanges.max("Swerve/DriveCurrentLimit"))
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("SwerveConstants.DRIVE_CURRENT_LIMIT")
@@ -201,7 +203,7 @@ public class Swerve implements Subsystem {
             .label("Steering: motor current limit")
             .group(GROUP)
             .unit("amps")
-            .range(10.0, Resolved.Swerve.steerCurrentCeiling())
+            .range(LiveRanges.min("Swerve/SteerCurrentLimit"), LiveRanges.max("Swerve/SteerCurrentLimit"))
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("SwerveConstants.TURN_STATOR_CURRENT_LIMIT")
@@ -247,9 +249,29 @@ public class Swerve implements Subsystem {
         PhoenixOdometryThread.getInstance().start();
     }
 
+    /**
+     * PathPlanner's model of this robot, built from the resolved hardware rather
+     * than read from deploy/pathplanner/settings.json, so a motor or module swap
+     * in Constants reaches the path follower with no GUI edit. The build writes
+     * the same numbers into settings.json for the GUI's previews
+     * (syncPathPlannerSettings), and PathPlannerSettingsSyncTest checks the two
+     * agree.
+     */
+    public static RobotConfig pathPlannerConfig() {
+        ModuleConfig module = new ModuleConfig(
+            Resolved.Swerve.wheelRadiusMeters(),
+            Resolved.Swerve.maxLinearSpeedMps(),
+            SwerveConstants.WHEEL_COF,
+            Resolved.Swerve.driveDcMotor(1).withReduction(Resolved.Swerve.driveGearRatio()),
+            Resolved.Swerve.driveCurrentLimit(),
+            1);
+        return new RobotConfig(
+            SwerveConstants.ROBOT_MASS_KG, Resolved.Swerve.robotMoi(), module, SwerveConstants.MODULE_TRANSLATIONS);
+    }
+
     private void configureAutoBuilder() {
         try {
-            RobotConfig config = RobotConfig.fromGUISettings();
+            RobotConfig config = pathPlannerConfig();
             AutoBuilder.configure(
                 this::getPose,
                 this::resetPose,
@@ -264,7 +286,7 @@ public class Swerve implements Subsystem {
                 AllianceFlipUtil::shouldFlip,
                 this);
         } catch (Exception ex) {
-            DriverStation.reportError("Failed to load PathPlanner config and configure AutoBuilder", ex.getStackTrace());
+            DriverStation.reportError("Failed to build the PathPlanner config and configure AutoBuilder", ex.getStackTrace());
         }
     }
 

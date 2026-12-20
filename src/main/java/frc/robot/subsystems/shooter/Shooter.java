@@ -6,6 +6,8 @@ import org.littletonrobotics.junction.Logger;
 import edu.wpi.first.math.filter.Debouncer;
 
 import frc.robot.Constants.ShooterConstants;
+import frc.robot.hardware.LiveRanges;
+import frc.robot.hardware.Resolved;
 import frc.robot.util.LoggedTunableNumber;
 import frc.robot.util.TunableSpec;
 
@@ -115,11 +117,11 @@ public class Shooter {
                     + "turning at all. Raise it until a tiny command actually spins up.")
             .build());
     private final LoggedTunableNumber kV = new LoggedTunableNumber(
-        TunableSpec.number("Shooter/kV", ShooterConstants.kV)
+        TunableSpec.number("Shooter/kV", Resolved.Shooter.kV())
             .label("Shooter velocity feedforward")
             .group(GROUP)
             .unit("volts per rotation/sec")
-            .range(0.0, 0.5)
+            .range(LiveRanges.min("Shooter/kV"), LiveRanges.max("Shooter/kV"))
             .step(0.001)
             .constant("ShooterConstants.kV")
             .describe("The voltage per unit of speed. Set it so the wheel roughly reaches "
@@ -197,11 +199,11 @@ public class Shooter {
 
     // ---- Frozen while the robot is enabled (safety contract rule 3) ----
     private final LoggedTunableNumber supplyCurrentLimit = new LoggedTunableNumber(
-        TunableSpec.number("Shooter/SupplyCurrentLimit", ShooterConstants.SUPPLY_CURRENT_LIMIT)
+        TunableSpec.number("Shooter/SupplyCurrentLimit", Resolved.Shooter.supplyCurrentLimit())
             .label("Shooter: battery current limit")
             .group(GROUP)
             .unit("amps")
-            .range(10.0, 80.0)
+            .range(LiveRanges.min("Shooter/SupplyCurrentLimit"), LiveRanges.max("Shooter/SupplyCurrentLimit"))
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("ShooterConstants.SUPPLY_CURRENT_LIMIT")
@@ -210,11 +212,11 @@ public class Shooter {
                     + "robot is disabled.")
             .build());
     private final LoggedTunableNumber statorCurrentLimit = new LoggedTunableNumber(
-        TunableSpec.number("Shooter/StatorCurrentLimit", ShooterConstants.STATOR_CURRENT_LIMIT)
+        TunableSpec.number("Shooter/StatorCurrentLimit", Resolved.Shooter.statorCurrentLimit())
             .label("Shooter: motor current limit")
             .group(GROUP)
             .unit("amps")
-            .range(20.0, 120.0)
+            .range(LiveRanges.min("Shooter/StatorCurrentLimit"), LiveRanges.max("Shooter/StatorCurrentLimit"))
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("ShooterConstants.STATOR_CURRENT_LIMIT")

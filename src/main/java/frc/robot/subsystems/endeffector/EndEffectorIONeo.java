@@ -9,6 +9,7 @@ import com.revrobotics.spark.config.SparkBaseConfig.IdleMode;
 import com.revrobotics.spark.config.SparkMaxConfig;
 
 import frc.robot.Constants.EndEffectorConstants;
+import frc.robot.hardware.Resolved;
 import frc.robot.util.SparkUtil;
 
 /**
@@ -25,7 +26,7 @@ public class EndEffectorIONeo implements EndEffectorIO {
         config
             .inverted(EndEffectorConstants.INVERTED)
             .idleMode(IdleMode.kBrake) // hold a piece when stopped
-            .smartCurrentLimit(EndEffectorConstants.SUPPLY_CURRENT_LIMIT)
+            .smartCurrentLimit((int) Math.round(Resolved.EndEffector.supplyCurrentLimit()))
             .voltageCompensation(12.0);
         SparkUtil.tryUntilOk(5, () ->
             motor.configure(config, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters));
@@ -46,10 +47,12 @@ public class EndEffectorIONeo implements EndEffectorIO {
 
     @Override
     public void setCurrentLimits(double supplyAmps, double statorAmps) {
-        // ONE limit on a Spark MAX, and it already acts on motor current, so the
-        // stator number is the one that means anything here (see ArmIONeo).
+        // ONE limit on a SPARK: the smart limit, which acts on motor current.
+        // It comes from the SUPPLY field, as in the constructor, because that is
+        // the value the boot check holds to the motor's ceiling (a NEO 550's
+        // 30 A). The stator value is for the TalonFX IOs and is not applied here.
         SparkMaxConfig config = new SparkMaxConfig();
-        config.smartCurrentLimit((int) Math.round(statorAmps));
+        config.smartCurrentLimit((int) Math.round(supplyAmps));
         SparkUtil.tryUntilOk(3, () ->
             motor.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }

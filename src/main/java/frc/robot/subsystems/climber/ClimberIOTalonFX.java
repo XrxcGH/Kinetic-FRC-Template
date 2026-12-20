@@ -27,15 +27,18 @@ import edu.wpi.first.wpilibj.simulation.DCMotorSim;
 
 import frc.robot.Constants;
 import frc.robot.Constants.ClimberConstants;
+import frc.robot.Constants.SwerveConstants;
+import frc.robot.hardware.Resolved;
 import frc.robot.util.BootSeed;
 import frc.robot.util.PhoenixUtil;
 
 /** Real + simulated hardware for the {@link Climber} (Kraken X60 winch, brake mode, soft limits). */
 public class ClimberIOTalonFX implements ClimberIO {
 
-    private final TalonFX motor = new TalonFX(ClimberConstants.MOTOR_ID);
-    private final PositionVoltage positionRequest = new PositionVoltage(0).withSlot(0);
-    private final DutyCycleOut dutyCycleRequest = new DutyCycleOut(0);
+    private final TalonFX motor = new TalonFX(ClimberConstants.MOTOR_ID, SwerveConstants.CAN_BUS_HANDLE);
+    private final PositionVoltage positionRequest = new PositionVoltage(0).withSlot(0)
+        .withEnableFOC(Resolved.Climber.foc());
+    private final DutyCycleOut dutyCycleRequest = new DutyCycleOut(0).withEnableFOC(Resolved.Climber.foc());
     private final NeutralOut neutralRequest = new NeutralOut();
     private final DCMotorSim sim;
     private final Slot0Configs appliedSlot0; // retained for live gain re-application
@@ -52,11 +55,11 @@ public class ClimberIOTalonFX implements ClimberIO {
         config.MotorOutput.Inverted = ClimberConstants.INVERTED
             ? InvertedValue.Clockwise_Positive : InvertedValue.CounterClockwise_Positive;
         config.MotorOutput.NeutralMode = NeutralModeValue.Brake;
-        config.CurrentLimits.SupplyCurrentLimit = ClimberConstants.SUPPLY_CURRENT_LIMIT;
+        config.CurrentLimits.SupplyCurrentLimit = Resolved.Climber.supplyCurrentLimit();
         config.CurrentLimits.SupplyCurrentLimitEnable = true;
         // A climber holding the robot's weight is a near-stalled motor, which is
         // exactly the case the supply limit cannot see. See ElevatorConstants.
-        config.CurrentLimits.StatorCurrentLimit = ClimberConstants.STATOR_CURRENT_LIMIT;
+        config.CurrentLimits.StatorCurrentLimit = Resolved.Climber.statorCurrentLimit();
         config.CurrentLimits.StatorCurrentLimitEnable = true;
         config.Feedback.SensorToMechanismRatio = ClimberConstants.GEAR_RATIO;
         config.Slot0.kP = ClimberConstants.kP;
@@ -67,6 +70,7 @@ public class ClimberIOTalonFX implements ClimberIO {
         config.SoftwareLimitSwitch.ReverseSoftLimitThreshold = ClimberConstants.MIN_POSITION;
         config.SoftwareLimitSwitch.ReverseSoftLimitEnable = true;
         PhoenixUtil.tryUntilOk(5, () -> motor.getConfigurator().apply(config));
+        PhoenixUtil.warnIfUnlicensed(Resolved.Climber.foc(), "Climber", motor);
         appliedSlot0 = config.Slot0;
         // Seed ONLY on a real power-up - see BootSeed. Zeroing a partly extended
         // winch after a redeploy moves both soft limits with it.
@@ -88,8 +92,8 @@ public class ClimberIOTalonFX implements ClimberIO {
 
         sim = RobotBase.isSimulation()
             ? new DCMotorSim(
-                LinearSystemId.createDCMotorSystem(DCMotor.getKrakenX60(1), 0.05, ClimberConstants.GEAR_RATIO),
-                DCMotor.getKrakenX60(1))
+                LinearSystemId.createDCMotorSystem(Resolved.Climber.dcMotor(), 0.05, ClimberConstants.GEAR_RATIO),
+                Resolved.Climber.dcMotor())
             : null;
     }
 

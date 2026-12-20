@@ -16,24 +16,30 @@ import frc.robot.hardware.Derived;
 import frc.robot.hardware.Resolved;
 
 /**
- * Keeps {@code deploy/pathplanner/settings.json} - which PathPlanner reads AT
- * RUNTIME through {@code RobotConfig.fromGUISettings()} - agreeing with the Java
- * constants. Multiple real repos have shipped a {@code maxDriveSpeed} in the GUI
- * JSON that disagreed with the code; every path then accelerates to a speed the
+ * Keeps {@code deploy/pathplanner/settings.json} agreeing with the Java
+ * constants. The robot builds PathPlanner's {@code RobotConfig} in code
+ * ({@code Swerve.pathPlannerConfig()}), so this file no longer steers the
+ * robot, but the PathPlanner GUI still plans and previews every path against
+ * it. Multiple real repos have shipped a {@code maxDriveSpeed} in the GUI JSON
+ * that disagreed with the code; every path then accelerates to a speed the
  * feedforward model doesn't match, and nothing names the mismatch. This does.
  *
  * The current-limit and motor-type checks are here because of the README's
  * headline feature: flip {@link Hardware#DRIVE_MOTOR} to NEO and the robot's
- * real drive limit becomes the NEO default, but this JSON keeps describing a
- * Kraken at its old limit. PathPlanner sizes achievable
- * acceleration from those numbers, so it plans feedforwards the robot cannot
- * follow and the robot silently runs behind its own path - which looks exactly
- * like badly tuned path-following gains and wastes an afternoon.
+ * real drive limit becomes the NEO default. PathPlanner sizes achievable
+ * acceleration from those numbers, so a JSON still describing a Kraken plans
+ * paths the robot cannot follow.
  *
- * Everything asserted here is edited in the PathPlanner GUI's settings panel, not
- * by hand. When one of these fails, open PathPlanner and change the number there.
+ * The build writes every field checked here ({@code syncPathPlannerSettings},
+ * which {@code test} and every deploy run first), so these pass after a
+ * one-constant motor swap. A failure means the file was edited by hand after
+ * the build wrote it: rerun the build, or change the constant instead.
  */
 class PathPlannerSettingsSyncTest {
+
+    /** Appended to every failure: the build owns these fields. */
+    private static final String RERUN = ". The build writes this field (syncPathPlannerSettings); settings.json was"
+        + " edited after it ran. Rerun ./gradlew build, or change the constant instead of the file.";
 
     private static String settingsJson() throws Exception {
         return Files.readString(Path.of("src", "main", "deploy", "pathplanner", "settings.json"));
@@ -57,23 +63,23 @@ class PathPlannerSettingsSyncTest {
 
         assertEquals(Resolved.Swerve.maxLinearSpeedMps(), jsonNumber(json, "maxDriveSpeed"), 1e-6,
             "settings.json maxDriveSpeed must equal SwerveConstants.MAX_LINEAR_SPEED_MPS (as resolved)"
-                + " (PathPlanner builds its kinematic model from the JSON, the robot drives on the constant)");
+                + " (the PathPlanner GUI plans every path from the JSON, the robot drives on the constant)" + RERUN);
 
         assertEquals(SwerveConstants.ROBOT_MASS_KG, jsonNumber(json, "robotMass"), 1e-6,
-            "settings.json robotMass must equal SwerveConstants.ROBOT_MASS_KG");
+            "settings.json robotMass must equal SwerveConstants.ROBOT_MASS_KG" + RERUN);
         assertEquals(Resolved.Swerve.robotMoi(), jsonNumber(json, "robotMOI"), 1e-6,
-            "settings.json robotMOI must equal SwerveConstants.ROBOT_MOI (as resolved)");
+            "settings.json robotMOI must equal SwerveConstants.ROBOT_MOI (as resolved)" + RERUN);
         assertEquals(SwerveConstants.WHEEL_COF, jsonNumber(json, "wheelCOF"), 1e-6,
-            "settings.json wheelCOF must equal SwerveConstants.WHEEL_COF");
+            "settings.json wheelCOF must equal SwerveConstants.WHEEL_COF" + RERUN);
         assertEquals(SwerveConstants.BUMPER_WIDTH_METERS, jsonNumber(json, "robotWidth"), 1e-6,
-            "settings.json robotWidth must equal SwerveConstants.BUMPER_WIDTH_METERS");
+            "settings.json robotWidth must equal SwerveConstants.BUMPER_WIDTH_METERS" + RERUN);
         assertEquals(SwerveConstants.BUMPER_LENGTH_METERS, jsonNumber(json, "robotLength"), 1e-6,
-            "settings.json robotLength must equal SwerveConstants.BUMPER_LENGTH_METERS");
+            "settings.json robotLength must equal SwerveConstants.BUMPER_LENGTH_METERS" + RERUN);
         assertEquals(Resolved.Swerve.wheelRadiusMeters(), jsonNumber(json, "driveWheelRadius"), 1e-6,
-            "settings.json driveWheelRadius must equal half of SwerveConstants.WHEEL_DIAMETER_METERS (as resolved)");
+            "settings.json driveWheelRadius must equal half of SwerveConstants.WHEEL_DIAMETER_METERS (as resolved)" + RERUN);
         assertEquals(Resolved.Swerve.driveGearRatio(), jsonNumber(json, "driveGearing"), 1e-6,
             "settings.json driveGearing must equal SwerveConstants.DRIVE_GEAR_RATIO (as resolved)"
-                + " (it converts motor torque into wheel force, so a wrong ratio scales every acceleration limit)");
+                + " (it converts motor torque into wheel force, so a wrong ratio scales every acceleration limit)" + RERUN);
     }
 
     /**
@@ -87,15 +93,15 @@ class PathPlannerSettingsSyncTest {
         String json = settingsJson();
 
         assertEquals(SwerveConstants.TRACK_WIDTH_METERS, jsonNumber(json, "robotTrackwidth"), 1e-6,
-            "settings.json robotTrackwidth must equal SwerveConstants.TRACK_WIDTH_METERS");
+            "settings.json robotTrackwidth must equal SwerveConstants.TRACK_WIDTH_METERS" + RERUN);
 
         String[] keys = {"flModuleX", "flModuleY", "frModuleX", "frModuleY",
                          "blModuleX", "blModuleY", "brModuleX", "brModuleY"};
         for (int i = 0; i < SwerveConstants.MODULE_TRANSLATIONS.length; i++) {
             assertEquals(SwerveConstants.MODULE_TRANSLATIONS[i].getX(), jsonNumber(json, keys[i * 2]), 1e-6,
-                "settings.json " + keys[i * 2] + " must equal SwerveConstants.MODULE_TRANSLATIONS[" + i + "].getX()");
+                "settings.json " + keys[i * 2] + " must equal SwerveConstants.MODULE_TRANSLATIONS[" + i + "].getX()" + RERUN);
             assertEquals(SwerveConstants.MODULE_TRANSLATIONS[i].getY(), jsonNumber(json, keys[i * 2 + 1]), 1e-6,
-                "settings.json " + keys[i * 2 + 1] + " must equal SwerveConstants.MODULE_TRANSLATIONS[" + i + "].getY()");
+                "settings.json " + keys[i * 2 + 1] + " must equal SwerveConstants.MODULE_TRANSLATIONS[" + i + "].getY()" + RERUN);
         }
     }
 
@@ -121,12 +127,12 @@ class PathPlannerSettingsSyncTest {
         if (expected != null) {
             assertEquals(expected, motorType,
                 "Hardware.DRIVE_MOTOR is " + Hardware.DRIVE_MOTOR + ", so settings.json driveMotorType must be \""
-                    + expected + "\"; set it in the PathPlanner GUI");
+                    + expected + "\"" + RERUN);
         }
         assertEquals(Resolved.Swerve.driveCurrentLimit(), currentLimit, 1e-6,
             "settings.json driveCurrentLimit must equal SwerveConstants.DRIVE_CURRENT_LIMIT (as resolved for "
                 + Hardware.DRIVE_MOTOR + "). PathPlanner sizes achievable acceleration from this number, and"
                 + " planning against another motor's limit makes every path ask for acceleration the robot"
-                + " cannot deliver");
+                + " cannot deliver" + RERUN);
     }
 }

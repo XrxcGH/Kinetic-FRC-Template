@@ -11,7 +11,6 @@ import com.revrobotics.spark.SparkMax;
 import com.revrobotics.spark.config.SparkBaseConfig.IdleMode;
 import com.revrobotics.spark.config.SparkMaxConfig;
 
-import edu.wpi.first.math.system.plant.DCMotor;
 import edu.wpi.first.math.util.Units;
 import edu.wpi.first.wpilibj.RobotBase;
 import edu.wpi.first.wpilibj.RobotController;
@@ -19,6 +18,7 @@ import edu.wpi.first.wpilibj.simulation.ElevatorSim;
 
 import frc.robot.Constants;
 import frc.robot.Constants.ElevatorConstants;
+import frc.robot.hardware.Resolved;
 import frc.robot.util.BootSeed;
 import frc.robot.util.SparkUtil;
 
@@ -60,16 +60,16 @@ public class ElevatorIONeo implements ElevatorIO {
         leaderConfig
             .inverted(ElevatorConstants.LEADER_INVERTED)
             .idleMode(IdleMode.kBrake)
-            .smartCurrentLimit(ElevatorConstants.SUPPLY_CURRENT_LIMIT)
+            .smartCurrentLimit((int) Math.round(Resolved.Elevator.supplyCurrentLimit()))
             .voltageCompensation(12.0);
         leaderConfig.encoder
             .positionConversionFactor(INCHES_PER_MOTOR_ROTATION)
             .velocityConversionFactor(INCHES_PER_MOTOR_ROTATION / 60.0);
         applyGains(leaderConfig, ElevatorConstants.kP, ElevatorConstants.kI, ElevatorConstants.kD,
-            ElevatorConstants.kS, ElevatorConstants.kV, ElevatorConstants.kG);
+            ElevatorConstants.kS, Resolved.Elevator.kV(), ElevatorConstants.kG);
         leaderConfig.closedLoop.maxMotion
-            .cruiseVelocity(ElevatorConstants.MAX_VELOCITY)
-            .maxAcceleration(ElevatorConstants.MAX_ACCELERATION)
+            .cruiseVelocity(Resolved.Elevator.maxVelocity())
+            .maxAcceleration(Resolved.Elevator.maxAcceleration())
             // Profile-REGENERATION tolerance, NOT the at-target deadband (see ArmIONeo).
             .allowedProfileError(ElevatorConstants.MAXMOTION_PROFILE_TOLERANCE);
         leaderConfig.softLimit
@@ -106,14 +106,14 @@ public class ElevatorIONeo implements ElevatorIO {
         boolean simulation = RobotBase.isSimulation();
         sim = simulation
             ? new ElevatorSim(
-                DCMotor.getNEO(2), ElevatorConstants.GEAR_RATIO, ElevatorConstants.SIM_CARRIAGE_MASS_KG,
+                Resolved.Elevator.dcMotor(), ElevatorConstants.GEAR_RATIO, ElevatorConstants.SIM_CARRIAGE_MASS_KG,
                 SIM_DRUM_RADIUS_METERS,
                 Units.inchesToMeters(ElevatorConstants.MIN_POSITION),
                 Units.inchesToMeters(ElevatorConstants.MAX_POSITION),
                 true, Units.inchesToMeters(ElevatorConstants.MIN_POSITION))
             : null;
-        sparkSim = simulation ? new SparkMaxSim(leader, DCMotor.getNEO(2)) : null;
-        followerSparkSim = simulation ? new SparkMaxSim(follower, DCMotor.getNEO(2)) : null;
+        sparkSim = simulation ? new SparkMaxSim(leader, Resolved.Elevator.dcMotor()) : null;
+        followerSparkSim = simulation ? new SparkMaxSim(follower, Resolved.Elevator.dcMotor()) : null;
     }
 
     /** Phoenix-unit gains -> REV native units, applied to a config object. */
@@ -205,11 +205,12 @@ public class ElevatorIONeo implements ElevatorIO {
 
     @Override
     public void setCurrentLimits(double supplyAmps, double statorAmps) {
-        // A Spark MAX has ONE limit and it already acts on motor current, so the
-        // stator number is the meaningful one here and the supply number is
-        // ignored. See ArmIONeo's constructor for the full explanation.
+        // ONE limit on a SPARK: the smart limit, which acts on motor current.
+        // It comes from the SUPPLY field, as in the constructor, because that is
+        // the value the boot check holds to the motor's ceiling (a NEO 550's
+        // 30 A). The stator value is for the TalonFX IOs and is not applied here.
         SparkMaxConfig config = new SparkMaxConfig();
-        config.smartCurrentLimit((int) Math.round(statorAmps));
+        config.smartCurrentLimit((int) Math.round(supplyAmps));
         SparkUtil.tryUntilOk(3, () ->
             leader.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
         SparkUtil.tryUntilOk(3, () ->

@@ -11,7 +11,6 @@ import com.ctre.phoenix6.hardware.TalonFX;
 import com.ctre.phoenix6.signals.InvertedValue;
 import com.ctre.phoenix6.signals.NeutralModeValue;
 
-import edu.wpi.first.math.system.plant.DCMotor;
 import edu.wpi.first.math.system.plant.LinearSystemId;
 import edu.wpi.first.math.util.Units;
 import edu.wpi.first.units.measure.AngularVelocity;
@@ -23,14 +22,17 @@ import edu.wpi.first.wpilibj.simulation.FlywheelSim;
 
 import frc.robot.Constants;
 import frc.robot.Constants.ShooterConstants;
+import frc.robot.Constants.SwerveConstants;
+import frc.robot.hardware.Resolved;
 import frc.robot.util.PhoenixUtil;
 
 /** Real + simulated hardware for the {@link Shooter}: two Kraken X60 flywheels, VelocityVoltage. */
 public class ShooterIOTalonFX implements ShooterIO {
 
-    private final TalonFX top = new TalonFX(ShooterConstants.TOP_ID);
-    private final TalonFX bottom = new TalonFX(ShooterConstants.BOTTOM_ID);
-    private final VelocityVoltage velocityRequest = new VelocityVoltage(0).withSlot(0);
+    private final TalonFX top = new TalonFX(ShooterConstants.TOP_ID, SwerveConstants.CAN_BUS_HANDLE);
+    private final TalonFX bottom = new TalonFX(ShooterConstants.BOTTOM_ID, SwerveConstants.CAN_BUS_HANDLE);
+    private final VelocityVoltage velocityRequest = new VelocityVoltage(0).withSlot(0)
+        .withEnableFOC(Resolved.Shooter.foc());
     private final NeutralOut neutralRequest = new NeutralOut();
     private final FlywheelSim topSim;
     private final FlywheelSim bottomSim;
@@ -66,28 +68,29 @@ public class ShooterIOTalonFX implements ShooterIO {
 
     private static FlywheelSim makeSim() {
         return new FlywheelSim(
-            LinearSystemId.createFlywheelSystem(DCMotor.getKrakenX60(1), ShooterConstants.SIM_MOI_KG_M2, ShooterConstants.GEAR_RATIO),
-            DCMotor.getKrakenX60(1));
+            LinearSystemId.createFlywheelSystem(Resolved.Shooter.dcMotor(), ShooterConstants.SIM_MOI_KG_M2, ShooterConstants.GEAR_RATIO),
+            Resolved.Shooter.dcMotor());
     }
 
     private void configure(TalonFX motor, boolean inverted) {
         TalonFXConfiguration config = new TalonFXConfiguration();
         config.MotorOutput.Inverted = inverted ? InvertedValue.Clockwise_Positive : InvertedValue.CounterClockwise_Positive;
         config.MotorOutput.NeutralMode = NeutralModeValue.Coast;
-        config.CurrentLimits.SupplyCurrentLimit = ShooterConstants.SUPPLY_CURRENT_LIMIT;
+        config.CurrentLimits.SupplyCurrentLimit = Resolved.Shooter.supplyCurrentLimit();
         config.CurrentLimits.SupplyCurrentLimitEnable = true;
         // Protects the flywheel motor from a jammed wheel, and leaves enough
         // headroom for the hard current pull of recovering after a shot. See
         // ElevatorConstants.
-        config.CurrentLimits.StatorCurrentLimit = ShooterConstants.STATOR_CURRENT_LIMIT;
+        config.CurrentLimits.StatorCurrentLimit = Resolved.Shooter.statorCurrentLimit();
         config.CurrentLimits.StatorCurrentLimitEnable = true;
         config.Feedback.SensorToMechanismRatio = ShooterConstants.GEAR_RATIO;
         config.Slot0.kP = ShooterConstants.kP;
         config.Slot0.kI = ShooterConstants.kI;
         config.Slot0.kD = ShooterConstants.kD;
         config.Slot0.kS = ShooterConstants.kS;
-        config.Slot0.kV = ShooterConstants.kV;
+        config.Slot0.kV = Resolved.Shooter.kV();
         PhoenixUtil.tryUntilOk(5, () -> motor.getConfigurator().apply(config));
+        PhoenixUtil.warnIfUnlicensed(Resolved.Shooter.foc(), "Shooter", motor);
     }
 
     @Override

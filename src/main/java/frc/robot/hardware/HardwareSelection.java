@@ -154,7 +154,7 @@ public record HardwareSelection(
     }
 
     /** The typed values a mechanism has. Only the current limits may be AUTO; the rest stay typed (U6). */
-    public enum Quantity { KV, CRUISE, ACCELERATION, SUPPLY_LIMIT, STATOR_LIMIT }
+    public enum Quantity { KV, CRUISE, ACCELERATION, SUPPLY_LIMIT, STATOR_LIMIT, STALL_CURRENT }
 
     /**
      * One typed field behind a {@link Quantity}.
@@ -314,7 +314,8 @@ public record HardwareSelection(
             1.0, null, 1.0, "rot",
             fields("Intake", "IntakeConstants",
                 Quantity.SUPPLY_LIMIT, "RollerSupplyCurrentLimit", "ROLLER_SUPPLY_CURRENT_LIMIT", IntakeConstants.ROLLER_SUPPLY_CURRENT_LIMIT,
-                Quantity.STATOR_LIMIT, "RollerStatorCurrentLimit", "ROLLER_STATOR_CURRENT_LIMIT", IntakeConstants.ROLLER_STATOR_CURRENT_LIMIT),
+                Quantity.STATOR_LIMIT, "RollerStatorCurrentLimit", "ROLLER_STATOR_CURRENT_LIMIT", IntakeConstants.ROLLER_STATOR_CURRENT_LIMIT,
+                Quantity.STALL_CURRENT, "StallCurrent", "ROLLER_STALL_CURRENT_AMPS", IntakeConstants.ROLLER_STALL_CURRENT_AMPS),
             Double.NaN, Double.NaN));
         mechs.add(new MechanismInputs("Indexer", "IndexerConstants.MOTOR",
             IndexerConstants.MOTOR, 1,

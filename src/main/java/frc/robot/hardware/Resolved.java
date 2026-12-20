@@ -245,6 +245,11 @@ public final class Resolved {
         public Value supplyCurrentLimit() { return value(Quantity.SUPPLY_LIMIT); }
 
         public Value statorCurrentLimit() { return value(Quantity.STATOR_LIMIT); }
+
+        public Value stallCurrent() { return value(Quantity.STALL_CURRENT); }
+
+        /** The current limit the motor runs (stator on a TalonFX, smart on a SPARK), or null. */
+        public Value appliedCurrentLimit() { return Resolved.appliedCurrentLimit(motor(), values); }
     }
 
     private final HardwareSelection selection;
@@ -294,6 +299,18 @@ public final class Resolved {
             out.addAll(m.values().values());
         }
         return out;
+    }
+
+    /** The mechanism that has a value logged under {@code key}, or null. */
+    public MechanismValues mechanismFor(String key) {
+        for (MechanismValues m : mechanisms.values()) {
+            for (Value v : m.values().values()) {
+                if (v.key().equals(key)) {
+                    return m;
+                }
+            }
+        }
+        return null;
     }
 
     /** The resolved value logged under {@code key}, or null. */
@@ -419,6 +436,19 @@ public final class Resolved {
             g, gs, d, speed, driveKv, odo, driveCurrent, steerCurrent, moi, vMax, omega);
     }
 
+    /**
+     * The current limit a mechanism's motor actually runs: the stator limit on
+     * a TalonFX, the smart limit (the supply field) on a SPARK. Null when the
+     * motor or the limit is not resolved.
+     */
+    static Value appliedCurrentLimit(Motor motor, Map<Quantity, Value> values) {
+        if (!resolvable(motor)) {
+            return null;
+        }
+        Value v = values.get(motor.controller().isSpark() ? Quantity.SUPPLY_LIMIT : Quantity.STATOR_LIMIT);
+        return v == null || !Double.isFinite(v.value()) ? null : v;
+    }
+
     private static String familyBasis(Motor m) {
         if (!resolvable(m)) {
             return "motor not resolved";
@@ -475,6 +505,16 @@ public final class Resolved {
                     ? ", not applied on a SPARK" : ""),
                 "A"));
         }
+        // A jam threshold follows the limit the motor runs, which a jam pins at.
+        TypedField stall = m.typed().get(Quantity.STALL_CURRENT);
+        if (stall != null) {
+            Value applied = appliedCurrentLimit(motor, values);
+            values.put(Quantity.STALL_CURRENT, resolve(stall.key(), stall.field(), stall.value(),
+                applied == null ? Double.NaN : Derived.stallCurrent(applied.value()),
+                applied == null ? "applied current limit not resolved"
+                    : fmt(Derived.STALL_FRACTION) + " x " + applied.key() + " " + fmt(applied.value()) + " A",
+                "A"));
+        }
 
         double kG = ok && Double.isFinite(m.gravityMassKg()) && Double.isFinite(m.gravityRadiusMeters())
             ? Derived.kGSuggestion(motor, foc, m.gearRatio(), m.motorCount(), m.gravityMassKg(),
@@ -517,6 +557,18 @@ public final class Resolved {
 
         public static double driveKv() { return v().driveKv().value(); }
 
+        /** The physics drive kV (V per wheel rad/s), even when DRIVE_kV is typed. The simulator's plant matches it. */
+        public static double derivedDriveKv() { return v().driveKv().derived(); }
+
+        /** The motor's free speed through the ratio and the wheel (m/s), whatever MAX_LINEAR_SPEED_MPS says. */
+        public static double theoreticalMaxSpeedMps() { return v().theoreticalMaxSpeedMps(); }
+
+        /** True when the drive TalonFXs request FOC: PHOENIX_PRO and a motor that can run it. */
+        public static boolean driveFoc() { return v().driveFoc(); }
+
+        /** True when the steer TalonFXs request FOC. */
+        public static boolean steerFoc() { return v().steerFoc(); }
+
         public static double odometryFrequencyHz() { return v().odometryFrequencyHz().value(); }
 
         public static double driveCurrentLimit() { return v().driveCurrentLimit().value(); }
@@ -553,6 +605,9 @@ public final class Resolved {
 
         public static DCMotor dcMotor() { return m("Elevator").dcMotor(); }
 
+        /** True when the TalonFX requests ask for FOC (Phoenix Pro, and a motor with an FOC curve). */
+        public static boolean foc() { return m("Elevator").foc(); }
+
         public static double freeSpeed() { return m("Elevator").freeSpeed(); }
 
         public static double kV() { return m("Elevator").kV().value(); }
@@ -575,6 +630,9 @@ public final class Resolved {
         public static Motor motor() { return m("Arm").motor(); }
 
         public static DCMotor dcMotor() { return m("Arm").dcMotor(); }
+
+        /** True when the TalonFX requests ask for FOC (Phoenix Pro, and a motor with an FOC curve). */
+        public static boolean foc() { return m("Arm").foc(); }
 
         public static double freeSpeed() { return m("Arm").freeSpeed(); }
 
@@ -599,6 +657,9 @@ public final class Resolved {
 
         public static DCMotor dcMotor() { return m("Wrist").dcMotor(); }
 
+        /** True when the TalonFX requests ask for FOC (Phoenix Pro, and a motor with an FOC curve). */
+        public static boolean foc() { return m("Wrist").foc(); }
+
         public static double freeSpeed() { return m("Wrist").freeSpeed(); }
 
         public static double kV() { return m("Wrist").kV().value(); }
@@ -622,6 +683,9 @@ public final class Resolved {
 
         public static DCMotor dcMotor() { return m("EndEffector").dcMotor(); }
 
+        /** True when the TalonFX requests ask for FOC (Phoenix Pro, and a motor with an FOC curve). */
+        public static boolean foc() { return m("EndEffector").foc(); }
+
         public static double freeSpeed() { return m("EndEffector").freeSpeed(); }
 
         public static double supplyCurrentLimit() { return m("EndEffector").supplyCurrentLimit().value(); }
@@ -636,6 +700,9 @@ public final class Resolved {
         public static Motor motor() { return m("Turret").motor(); }
 
         public static DCMotor dcMotor() { return m("Turret").dcMotor(); }
+
+        /** True when the TalonFX requests ask for FOC (Phoenix Pro, and a motor with an FOC curve). */
+        public static boolean foc() { return m("Turret").foc(); }
 
         public static double freeSpeed() { return m("Turret").freeSpeed(); }
 
@@ -654,6 +721,9 @@ public final class Resolved {
 
         public static DCMotor dcMotor() { return m("Shooter").dcMotor(); }
 
+        /** True when the TalonFX requests ask for FOC (Phoenix Pro, and a motor with an FOC curve). */
+        public static boolean foc() { return m("Shooter").foc(); }
+
         public static double freeSpeed() { return m("Shooter").freeSpeed(); }
 
         public static double kV() { return m("Shooter").kV().value(); }
@@ -670,6 +740,9 @@ public final class Resolved {
         public static Motor motor() { return m("IntakePivot").motor(); }
 
         public static DCMotor dcMotor() { return m("IntakePivot").dcMotor(); }
+
+        /** True when the TalonFX requests ask for FOC (Phoenix Pro, and a motor with an FOC curve). */
+        public static boolean foc() { return m("IntakePivot").foc(); }
 
         public static double freeSpeed() { return m("IntakePivot").freeSpeed(); }
 
@@ -692,11 +765,17 @@ public final class Resolved {
 
         public static DCMotor dcMotor() { return m("IntakeRoller").dcMotor(); }
 
+        /** True when the TalonFX requests ask for FOC (Phoenix Pro, and a motor with an FOC curve). */
+        public static boolean foc() { return m("IntakeRoller").foc(); }
+
         public static double freeSpeed() { return m("IntakeRoller").freeSpeed(); }
 
         public static double supplyCurrentLimit() { return m("IntakeRoller").supplyCurrentLimit().value(); }
 
         public static double statorCurrentLimit() { return m("IntakeRoller").statorCurrentLimit().value(); }
+
+        /** The jam threshold, amps: typed, or a fraction of the limit the roller runs. */
+        public static double stallCurrent() { return m("IntakeRoller").stallCurrent().value(); }
     }
 
     /** The shipped indexer roller. */
@@ -706,6 +785,9 @@ public final class Resolved {
         public static Motor motor() { return m("Indexer").motor(); }
 
         public static DCMotor dcMotor() { return m("Indexer").dcMotor(); }
+
+        /** True when the TalonFX requests ask for FOC (Phoenix Pro, and a motor with an FOC curve). */
+        public static boolean foc() { return m("Indexer").foc(); }
 
         public static double freeSpeed() { return m("Indexer").freeSpeed(); }
 
@@ -721,6 +803,9 @@ public final class Resolved {
         public static Motor motor() { return m("Climber").motor(); }
 
         public static DCMotor dcMotor() { return m("Climber").dcMotor(); }
+
+        /** True when the TalonFX requests ask for FOC (Phoenix Pro, and a motor with an FOC curve). */
+        public static boolean foc() { return m("Climber").foc(); }
 
         public static double freeSpeed() { return m("Climber").freeSpeed(); }
 

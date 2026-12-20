@@ -13,7 +13,6 @@ import com.revrobotics.spark.SparkMax;
 import com.revrobotics.spark.config.SparkBaseConfig.IdleMode;
 import com.revrobotics.spark.config.SparkMaxConfig;
 
-import edu.wpi.first.math.system.plant.DCMotor;
 import edu.wpi.first.math.system.plant.LinearSystemId;
 import edu.wpi.first.math.util.Units;
 import edu.wpi.first.wpilibj.RobotBase;
@@ -22,6 +21,7 @@ import edu.wpi.first.wpilibj.simulation.FlywheelSim;
 
 import frc.robot.Constants;
 import frc.robot.Constants.ShooterConstants;
+import frc.robot.hardware.Resolved;
 import frc.robot.util.SparkUtil;
 
 /**
@@ -53,7 +53,7 @@ public class ShooterIONeo implements ShooterIO {
     private final SparkMaxSim bottomSparkSim;
 
     private double kSVolts = ShooterConstants.kS;
-    private double kVVoltsPerRps = ShooterConstants.kV;
+    private double kVVoltsPerRps = Resolved.Shooter.kV();
 
     public ShooterIONeo() {
         configure(top, ShooterConstants.TOP_INVERTED);
@@ -66,14 +66,14 @@ public class ShooterIONeo implements ShooterIO {
         boolean simulation = RobotBase.isSimulation();
         topSim = simulation ? makeSim() : null;
         bottomSim = simulation ? makeSim() : null;
-        topSparkSim = simulation ? new SparkMaxSim(top, DCMotor.getNEO(1)) : null;
-        bottomSparkSim = simulation ? new SparkMaxSim(bottom, DCMotor.getNEO(1)) : null;
+        topSparkSim = simulation ? new SparkMaxSim(top, Resolved.Shooter.dcMotor()) : null;
+        bottomSparkSim = simulation ? new SparkMaxSim(bottom, Resolved.Shooter.dcMotor()) : null;
     }
 
     private static FlywheelSim makeSim() {
         return new FlywheelSim(
-            LinearSystemId.createFlywheelSystem(DCMotor.getNEO(1), ShooterConstants.SIM_MOI_KG_M2, ShooterConstants.GEAR_RATIO),
-            DCMotor.getNEO(1));
+            LinearSystemId.createFlywheelSystem(Resolved.Shooter.dcMotor(), ShooterConstants.SIM_MOI_KG_M2, ShooterConstants.GEAR_RATIO),
+            Resolved.Shooter.dcMotor());
     }
 
     private void configure(SparkMax motor, boolean inverted) {
@@ -81,7 +81,7 @@ public class ShooterIONeo implements ShooterIO {
         config
             .inverted(inverted)
             .idleMode(IdleMode.kCoast) // let flywheels spin down freely
-            .smartCurrentLimit(ShooterConstants.SUPPLY_CURRENT_LIMIT)
+            .smartCurrentLimit((int) Math.round(Resolved.Shooter.supplyCurrentLimit()))
             .voltageCompensation(12.0);
         config.encoder
             .positionConversionFactor(1.0 / ShooterConstants.GEAR_RATIO)
@@ -145,10 +145,12 @@ public class ShooterIONeo implements ShooterIO {
 
     @Override
     public void setCurrentLimits(double supplyAmps, double statorAmps) {
-        // ONE limit on a Spark MAX, and it already acts on motor current, so the
-        // stator number is the one that means anything here (see ArmIONeo).
+        // ONE limit on a SPARK: the smart limit, which acts on motor current.
+        // It comes from the SUPPLY field, as in the constructor, because that is
+        // the value the boot check holds to the motor's ceiling (a NEO 550's
+        // 30 A). The stator value is for the TalonFX IOs and is not applied here.
         SparkMaxConfig config = new SparkMaxConfig();
-        config.smartCurrentLimit((int) Math.round(statorAmps));
+        config.smartCurrentLimit((int) Math.round(supplyAmps));
         SparkUtil.tryUntilOk(3, () ->
             top.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
         SparkUtil.tryUntilOk(3, () ->

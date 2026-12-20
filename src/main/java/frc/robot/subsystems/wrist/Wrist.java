@@ -4,6 +4,8 @@ import org.littletonrobotics.junction.AutoLogOutput;
 import org.littletonrobotics.junction.Logger;
 
 import frc.robot.Constants.WristConstants;
+import frc.robot.hardware.LiveRanges;
+import frc.robot.hardware.Resolved;
 import frc.robot.util.LoggedTunableNumber;
 import frc.robot.util.TunableSpec;
 
@@ -86,11 +88,11 @@ public class Wrist {
                     + "Raise it until a tiny command actually produces motion.")
             .build());
     private final LoggedTunableNumber kV = new LoggedTunableNumber(
-        TunableSpec.number("Wrist/kV", WristConstants.kV)
+        TunableSpec.number("Wrist/kV", Resolved.Wrist.kV())
             .label("Wrist: voltage per unit of speed")
             .group(GROUP)
             .unit("volts per rotation/sec")
-            .range(0.0, 5.0)
+            .range(LiveRanges.min("Wrist/kV"), LiveRanges.max("Wrist/kV"))
             .step(0.01)
             .constant("WristConstants.kV")
             .describe("How much voltage it takes to hold a given pitch speed. Set this well "
@@ -112,22 +114,22 @@ public class Wrist {
             .build());
 
     private final LoggedTunableNumber maxVelocity = new LoggedTunableNumber(
-        TunableSpec.number("Wrist/MaxVelocity", WristConstants.MAX_VELOCITY)
+        TunableSpec.number("Wrist/MaxVelocity", Resolved.Wrist.maxVelocity())
             .label("Wrist: top pitch speed")
             .group(GROUP)
             .unit("degrees per second")
-            .range(10.0, 900.0)
+            .range(LiveRanges.min("Wrist/MaxVelocity"), LiveRanges.max("Wrist/MaxVelocity"))
             .step(10.0)
             .constant("WristConstants.MAX_VELOCITY")
             .describe("How fast the wrist is allowed to pitch between angles. A wrist carries "
                     + "much less than an arm, so it can usually be quicker.")
             .build());
     private final LoggedTunableNumber maxAcceleration = new LoggedTunableNumber(
-        TunableSpec.number("Wrist/MaxAcceleration", WristConstants.MAX_ACCELERATION)
+        TunableSpec.number("Wrist/MaxAcceleration", Resolved.Wrist.maxAcceleration())
             .label("Wrist: how briskly it gets up to speed")
             .group(GROUP)
             .unit("degrees per second squared")
-            .range(20.0, 3000.0)
+            .range(LiveRanges.min("Wrist/MaxAcceleration"), LiveRanges.max("Wrist/MaxAcceleration"))
             .step(20.0)
             .constant("WristConstants.MAX_ACCELERATION")
             .describe("How hard the wrist is allowed to start and stop. Lower it first if a "
@@ -197,11 +199,11 @@ public class Wrist {
 
     // ---- Frozen while the robot is enabled (safety contract rule 3) ----
     private final LoggedTunableNumber supplyCurrentLimit = new LoggedTunableNumber(
-        TunableSpec.number("Wrist/SupplyCurrentLimit", WristConstants.SUPPLY_CURRENT_LIMIT)
+        TunableSpec.number("Wrist/SupplyCurrentLimit", Resolved.Wrist.supplyCurrentLimit())
             .label("Wrist: battery current limit")
             .group(GROUP)
             .unit("amps")
-            .range(10.0, 60.0)
+            .range(LiveRanges.min("Wrist/SupplyCurrentLimit"), LiveRanges.max("Wrist/SupplyCurrentLimit"))
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("WristConstants.SUPPLY_CURRENT_LIMIT")
@@ -210,11 +212,11 @@ public class Wrist {
                     + "robot is disabled.")
             .build());
     private final LoggedTunableNumber statorCurrentLimit = new LoggedTunableNumber(
-        TunableSpec.number("Wrist/StatorCurrentLimit", WristConstants.STATOR_CURRENT_LIMIT)
+        TunableSpec.number("Wrist/StatorCurrentLimit", Resolved.Wrist.statorCurrentLimit())
             .label("Wrist: motor current limit")
             .group(GROUP)
             .unit("amps")
-            .range(15.0, 80.0)
+            .range(LiveRanges.min("Wrist/StatorCurrentLimit"), LiveRanges.max("Wrist/StatorCurrentLimit"))
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("WristConstants.STATOR_CURRENT_LIMIT")
