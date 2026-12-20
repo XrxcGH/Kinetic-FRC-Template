@@ -1,0 +1,535 @@
+package frc.robot.subsystems.swerve;
+
+import static edu.wpi.first.units.Units.Second;
+import static edu.wpi.first.units.Units.Volts;
+
+import com.pathplanner.lib.auto.AutoBuilder;
+import com.pathplanner.lib.config.PIDConstants;
+import com.pathplanner.lib.config.RobotConfig;
+import com.pathplanner.lib.controllers.PPHolonomicDriveController;
+import com.pathplanner.lib.util.DriveFeedforwards;
+
+import org.littletonrobotics.junction.AutoLogOutput;
+import org.littletonrobotics.junction.Logger;
+
+import edu.wpi.first.math.Matrix;
+import edu.wpi.first.math.estimator.SwerveDrivePoseEstimator;
+import edu.wpi.first.math.geometry.Pose2d;
+import edu.wpi.first.math.geometry.Rotation2d;
+import edu.wpi.first.math.geometry.Translation2d;
+import edu.wpi.first.math.geometry.Twist2d;
+import edu.wpi.first.math.kinematics.ChassisSpeeds;
+import edu.wpi.first.math.kinematics.SwerveDriveKinematics;
+import edu.wpi.first.math.kinematics.SwerveDriveOdometry;
+import edu.wpi.first.math.kinematics.SwerveModulePosition;
+import edu.wpi.first.math.kinematics.SwerveModuleState;
+import edu.wpi.first.math.numbers.N1;
+import edu.wpi.first.math.numbers.N3;
+import edu.wpi.first.wpilibj.DriverStation;
+import edu.wpi.first.wpilibj2.command.Command;
+import edu.wpi.first.wpilibj2.command.Subsystem;
+import edu.wpi.first.wpilibj2.command.sysid.SysIdRoutine;
+
+import frc.robot.Constants;
+import frc.robot.Constants.AutoConstants;
+import frc.robot.Constants.SwerveConstants;
+import frc.robot.RobotState;
+import frc.robot.util.AllianceFlipUtil;
+import frc.robot.util.LoggedTunableNumber;
+import frc.robot.util.TunableSpec;
+
+/**
+ * AdvantageKit-native swerve drivetrain (replaces the CTRE SwerveDrivetrain
+ * wrapper). Owns a {@link GyroIO} + four {@link Module}s, runs WPILib kinematics
+ * + a {@link SwerveDrivePoseEstimator}, and (because every device is behind an
+ * IO layer) the WHOLE drivetrain now replays deterministically.
+ *
+ * Functionality retained from the previous CTRE version: field-centric teleop
+ * driving (alliance handled by the caller), X-lock brake, PathPlanner AutoBuilder
+ * path following, vision pose fusion via {@link #addVisionMeasurement}, drive
+ * SysId, alliance/operator heading zeroing, and full state logging.
+ *
+ * {@code implements Subsystem} only so SysId + PathPlanner (the command-based
+ * external tools) can require it; it is driven directly (no default command), and
+ * {@link #periodic()} is called manually from RobotContainer.
+ *
+ * Odometry samples arrive from {@link PhoenixOdometryThread} at
+ * {@link SwerveConstants#ODOMETRY_FREQUENCY_HZ} for Kraken modules + the Pigeon
+ * (polled on the rio bus, timesync-blocked on a CANivore CAN FD bus); NEO/sim
+ * modules fall back to one sample per 50 Hz loop. Every sample is fed into the
+ * pose estimator.
+ */
+public class Swerve implements Subsystem {
+
+    private final GyroIO gyroIO;
+    private final GyroIOInputsAutoLogged gyroInputs = new GyroIOInputsAutoLogged();
+    private final Module[] modules = new Module[4]; // FL, FR, BL, BR
+
+    private final SwerveDriveKinematics kinematics = SwerveConstants.KINEMATICS;
+    private final SwerveDrivePoseEstimator poseEstimator;
+    // Wheel-odometry-only twin of the estimator (never sees vision). Logged so
+    // "is vision helping or hurting?" is answerable from any log.
+    private final SwerveDriveOdometry odometryOnly;
+
+    private Rotation2d rawGyroRotation = new Rotation2d();
+    private SwerveModulePosition[] lastModulePositions = new SwerveModulePosition[] {
+        new SwerveModulePosition(), new SwerveModulePosition(),
+        new SwerveModulePosition(), new SwerveModulePosition()
+    };
+
+    private final SysIdRoutine sysId;
+
+    // ------------------------------------------------------------------
+    // LIVE TUNABLES. One set for the whole drivetrain, pushed to all four
+    // modules: four modules that disagree about a gain is a robot that drives
+    // crabbed, so there is deliberately no per-module control here.
+    //
+    // The gains are in the template's ONE source of truth - volts and WHEEL
+    // radians - and each ModuleIO converts them to its controller's units at the
+    // same seam it uses at boot. That matters more here than anywhere else on the
+    // robot: Tuner X reports ROTOR-referenced numbers, and pasting one of those
+    // into a wheel-referenced field is the classic swerve mistake.
+    //
+    // NOT here, and not by oversight: the gear ratios, the wheel radius, the
+    // track width, the CAN IDs, the motor inversions and the CANcoder offsets.
+    // Those describe what the robot IS. See the comments beside them in
+    // SwerveConstants.
+    // ------------------------------------------------------------------
+    private static final String GROUP = "Driving";
+
+    /** True when the modules are NEOs, which changes what a safe current limit is. */
+    private static final boolean NEO_MODULES =
+        SwerveConstants.MODULE_MOTOR == SwerveConstants.ModuleMotor.NEO;
+
+    private final LoggedTunableNumber driveKs = new LoggedTunableNumber(
+        TunableSpec.number("Swerve/DriveKs", SwerveConstants.DRIVE_kS)
+            .label("Drive: voltage to just start rolling")
+            .group(GROUP)
+            .unit("volts")
+            .range(0.0, 2.0)
+            .step(0.01)
+            .constant("SwerveConstants.DRIVE_kS")
+            .describe("The push it takes to beat friction and get the wheels turning at all. "
+                    + "Raise it if the robot ignores very small stick inputs.")
+            .build());
+    private final LoggedTunableNumber driveKv = new LoggedTunableNumber(
+        TunableSpec.number("Swerve/DriveKv", SwerveConstants.DRIVE_kV)
+            .label("Drive: voltage per unit of wheel speed")
+            .group(GROUP)
+            .unit("volts per wheel radian/sec")
+            .range(0.0, 0.5)
+            .step(0.001)
+            .constant("SwerveConstants.DRIVE_kV")
+            .describe("How much voltage it takes to hold a given driving speed. This is the "
+                    + "number that makes the robot go as fast as it was asked to; the P gain "
+                    + "below only trims what is left. Above about 0.5 the robot would top out "
+                    + "at walking pace, so nothing up there is a real value.")
+            .build());
+    private final LoggedTunableNumber driveKa = new LoggedTunableNumber(
+        TunableSpec.number("Swerve/DriveKa", SwerveConstants.DRIVE_kA)
+            .label("Drive: extra voltage while speeding up")
+            .group(GROUP)
+            .unit("volts per wheel radian/sec squared")
+            .range(0.0, 0.2)
+            .step(0.001)
+            .constant("SwerveConstants.DRIVE_kA")
+            .describe("Extra push while the robot is changing speed, which helps a path that "
+                    + "asks for hard acceleration. Leave it at zero until SysId gives you a "
+                    + "number. NEO drivetrains ignore it: their controller has no such term.")
+            .build());
+    private final LoggedTunableNumber driveKp = new LoggedTunableNumber(
+        TunableSpec.number("Swerve/DriveKp", SwerveConstants.DRIVE_kP)
+            .label("Drive: how hard it corrects a speed error")
+            .group(GROUP)
+            .unit("volts per wheel radian/sec of error")
+            .range(0.0, 1.0)
+            .step(0.002)
+            .constant("SwerveConstants.DRIVE_kP")
+            .describe("How hard a wheel pushes when it is not going the speed it was asked "
+                    + "for. Raise it if the robot feels sluggish to obey; lower it if the "
+                    + "drivetrain buzzes or fights itself when standing still.")
+            .build());
+    private final LoggedTunableNumber turnKp = new LoggedTunableNumber(
+        TunableSpec.number("Swerve/SteerKp", SwerveConstants.TURN_kP)
+            .label("Steering: how hard it holds its angle")
+            .group(GROUP)
+            .unit("volts per wheel radian of error")
+            .range(0.0, 100.0)
+            .step(0.5)
+            .constant("SwerveConstants.TURN_kP")
+            .describe("How hard each wheel twists to point where it was told. Too low and the "
+                    + "robot drives crabbed on a hard turn; too high and the wheels shudder "
+                    + "and the whole robot shakes while standing still. Lower this one FIRST "
+                    + "when the wheels fight each other.")
+            .build());
+    private final LoggedTunableNumber turnKd = new LoggedTunableNumber(
+        TunableSpec.number("Swerve/SteerKd", SwerveConstants.TURN_kD)
+            .label("Steering: damping")
+            .group(GROUP)
+            .unit("volts per wheel radian/sec of error change")
+            .range(0.0, 5.0)
+            .step(0.01)
+            .constant("SwerveConstants.TURN_kD")
+            .describe("Slows each wheel as it arrives at its angle. Raise it a little if the "
+                    + "wheels overshoot and rock. On a NEO drivetrain the timing of this term "
+                    + "differs from a Kraken, so re-check it after switching motors.")
+            .build());
+
+    // ---- Frozen while the robot is enabled (safety contract rule 3) ----
+    // A current limit is what stands between a module stalled against a wall and
+    // a cooked motor. Changing it mid-push - in either direction - changes how
+    // hard the drivetrain is allowed to shove, under a driver who did not ask for
+    // that. The edit is held and applied at the next disable.
+    private final LoggedTunableNumber driveCurrentLimit = new LoggedTunableNumber(
+        TunableSpec.number("Swerve/DriveCurrentLimit",
+                NEO_MODULES ? SwerveConstants.DRIVE_CURRENT_LIMIT_NEO
+                            : SwerveConstants.DRIVE_STATOR_CURRENT_LIMIT)
+            .label("Drive: motor current limit")
+            .group(GROUP)
+            .unit("amps")
+            // The ceiling is a statement about the motor that is actually fitted:
+            // a NEO held anywhere near the Kraken's 90 A figure overheats, so the
+            // control cannot be dragged there on a NEO robot.
+            .range(20.0, NEO_MODULES ? 80.0 : 120.0)
+            .step(1.0)
+            .unsafeWhileEnabled()
+            .constant(NEO_MODULES ? "SwerveConstants.DRIVE_CURRENT_LIMIT_NEO"
+                                  : "SwerveConstants.DRIVE_STATOR_CURRENT_LIMIT")
+            .describe("How much current each drive motor may pull. Lower it if the robot "
+                    + "browns out, trips breakers or cooks a motor while shoving; raise it if "
+                    + "the robot cannot get out of its own way. Keep pathplanner/settings.json "
+                    + "in step with whatever you settle on. Takes effect the next time the "
+                    + "robot is disabled.")
+            .build());
+    private final LoggedTunableNumber turnCurrentLimit = new LoggedTunableNumber(
+        TunableSpec.number("Swerve/SteerCurrentLimit", SwerveConstants.TURN_STATOR_CURRENT_LIMIT)
+            .label("Steering: motor current limit")
+            .group(GROUP)
+            .unit("amps")
+            .range(10.0, 60.0)
+            .step(1.0)
+            .unsafeWhileEnabled()
+            .constant("SwerveConstants.TURN_STATOR_CURRENT_LIMIT")
+            .describe("How much current each steering motor may pull. Lower it if a steering "
+                    + "motor gets hot from grinding against a jammed wheel. Takes effect the "
+                    + "next time the robot is disabled.")
+            .build());
+
+    // Last commanded module setpoints (autologged each loop; updated in runVelocity).
+    @AutoLogOutput(key = "Swerve/ModuleSetpoints")
+    private SwerveModuleState[] moduleSetpoints = new SwerveModuleState[0];
+    @AutoLogOutput(key = "Swerve/ModuleSetpointsOptimized")
+    private SwerveModuleState[] moduleSetpointsOptimized = new SwerveModuleState[0];
+
+    // Measured states/speeds, cached ONCE per loop at the end of periodic(): they
+    // derive purely from inputs refreshed there, yet are re-read 5+ times per loop
+    // (autolog annotations, Dashboard, RobotState, PathPlanner, aiming, vision
+    // gating) - recomputing kinematics + allocating for each read is pure waste.
+    private SwerveModuleState[] cachedModuleStates = {
+        new SwerveModuleState(), new SwerveModuleState(), new SwerveModuleState(), new SwerveModuleState()};
+    private ChassisSpeeds cachedSpeeds = new ChassisSpeeds();
+
+    public Swerve(GyroIO gyroIO, ModuleIO flIO, ModuleIO frIO, ModuleIO blIO, ModuleIO brIO) {
+        this.gyroIO = gyroIO;
+        modules[0] = new Module(flIO, 0);
+        modules[1] = new Module(frIO, 1);
+        modules[2] = new Module(blIO, 2);
+        modules[3] = new Module(brIO, 3);
+
+        poseEstimator = new SwerveDrivePoseEstimator(
+            kinematics, rawGyroRotation, getModulePositions(), new Pose2d());
+        odometryOnly = new SwerveDriveOdometry(kinematics, rawGyroRotation, getModulePositions());
+
+        configureAutoBuilder();
+
+        sysId = new SysIdRoutine(
+            new SysIdRoutine.Config(null, null, null,
+                state -> Logger.recordOutput("Swerve/SysIdState", state.toString())),
+            new SysIdRoutine.Mechanism(voltage -> runCharacterization(voltage.in(Volts)), null, this));
+
+        // Start high-frequency odometry sampling. No-op unless a real Kraken
+        // module or the Pigeon registered signals (i.e. not in SIM/REPLAY/NEO-only).
+        PhoenixOdometryThread.getInstance().start();
+    }
+
+    private void configureAutoBuilder() {
+        try {
+            RobotConfig config = RobotConfig.fromGUISettings();
+            AutoBuilder.configure(
+                this::getPose,
+                this::resetPose,
+                this::getRobotRelativeSpeeds,
+                (speeds, feedforwards) -> runVelocity(speeds, feedforwards), // wheel-force FF applied per module
+                new PPHolonomicDriveController(
+                    new PIDConstants(AutoConstants.TRANSLATION_kP, AutoConstants.TRANSLATION_kI, AutoConstants.TRANSLATION_kD),
+                    new PIDConstants(AutoConstants.ROTATION_kP, AutoConstants.ROTATION_kI, AutoConstants.ROTATION_kD)),
+                config,
+                // The ONE alliance-flip answer (latched; see AllianceFlipUtil) -
+                // never a second hand-written supplier.
+                AllianceFlipUtil::shouldFlip,
+                this);
+        } catch (Exception ex) {
+            DriverStation.reportError("Failed to load PathPlanner config and configure AutoBuilder", ex.getStackTrace());
+        }
+    }
+
+    /** Refresh IO, update odometry from every high-frequency sample, log. Called each loop. */
+    @Override
+    public void periodic() {
+        // Read all IO under the odometry lock so the sampling thread can't enqueue
+        // a new sample while we drain the queues.
+        PhoenixOdometryThread.odometryLock.lock();
+        try {
+            gyroIO.updateInputs(gyroInputs);
+            for (Module module : modules) {
+                module.periodic();
+            }
+        } finally {
+            PhoenixOdometryThread.odometryLock.unlock();
+        }
+        Logger.processInputs("Swerve/Gyro", gyroInputs);
+
+        // Live tuning, pushed to all four modules at once. Non-short-circuit OR so
+        // every tunable's change edge is consumed each loop; see
+        // TUNING-PROTOCOL.md for why "||" would drop edits. Re-applying a config
+        // does not command motion, which is safety contract rule 4.
+        if (driveKs.hasChanged() | driveKv.hasChanged() | driveKa.hasChanged() | driveKp.hasChanged()) {
+            for (Module module : modules) {
+                module.setDriveGains(driveKs.get(), driveKv.get(), driveKa.get(), driveKp.get());
+            }
+        }
+        if (turnKp.hasChanged() | turnKd.hasChanged()) {
+            for (Module module : modules) {
+                module.setTurnGains(turnKp.get(), turnKd.get());
+            }
+        }
+        // Declared unsafeWhileEnabled, so these two only ever report a change
+        // while the robot is DISABLED; the edit is held until then.
+        if (driveCurrentLimit.hasChanged()) {
+            for (Module module : modules) {
+                module.setDriveCurrentLimit(driveCurrentLimit.get());
+            }
+        }
+        if (turnCurrentLimit.hasChanged()) {
+            for (Module module : modules) {
+                module.setTurnCurrentLimit(turnCurrentLimit.get());
+            }
+        }
+
+        // Feed the pose estimator with EVERY odometry sample gathered this loop
+        // (many per loop on Kraken via the thread; one per loop on NEO/sim).
+        int sampleCount = modules[0].getOdometryTimestamps().length;
+        for (int m = 1; m < 4; m++) {
+            sampleCount = Math.min(sampleCount, modules[m].getOdometryTimestamps().length);
+        }
+        if (gyroInputs.connected) {
+            sampleCount = Math.min(sampleCount, gyroInputs.odometryYawPositions.length);
+        }
+        double[] sampleTimestamps = modules[0].getOdometryTimestamps();
+        for (int i = 0; i < sampleCount; i++) {
+            SwerveModulePosition[] positions = new SwerveModulePosition[4];
+            for (int m = 0; m < 4; m++) {
+                positions[m] = new SwerveModulePosition(
+                    modules[m].getOdometryDrivePositionsRad()[i] * SwerveConstants.WHEEL_RADIUS_METERS,
+                    modules[m].getOdometryTurnPositions()[i]);
+            }
+            if (gyroInputs.connected) {
+                // The gyro may queue MORE samples per loop than the modules (e.g.
+                // NEO modules produce one per loop at 100 Hz gyro sampling). Align
+                // from the NEWEST samples so current wheel positions pair with
+                // current yaw rather than a stale one.
+                int gyroCount = gyroInputs.odometryYawPositions.length;
+                rawGyroRotation = gyroInputs.odometryYawPositions[gyroCount - sampleCount + i];
+            } else {
+                // No gyro: derive the heading change from the module deltas.
+                SwerveModulePosition[] deltas = new SwerveModulePosition[4];
+                for (int m = 0; m < 4; m++) {
+                    deltas[m] = new SwerveModulePosition(
+                        positions[m].distanceMeters - lastModulePositions[m].distanceMeters, positions[m].angle);
+                }
+                Twist2d twist = kinematics.toTwist2d(deltas);
+                rawGyroRotation = rawGyroRotation.plus(new Rotation2d(twist.dtheta));
+            }
+            lastModulePositions = positions;
+            poseEstimator.updateWithTime(sampleTimestamps[i], rawGyroRotation, positions);
+            odometryOnly.update(rawGyroRotation, positions);
+        }
+
+        // Refresh the once-per-loop measured-state caches, then publish the
+        // estimate for anything that reads the global RobotState.
+        SwerveModuleState[] states = new SwerveModuleState[4];
+        for (int i = 0; i < 4; i++) {
+            states[i] = modules[i].getState();
+        }
+        cachedModuleStates = states;
+        cachedSpeeds = kinematics.toChassisSpeeds(states);
+        RobotState.getInstance().update(getPose(), cachedSpeeds);
+    }
+
+    // ------------------------------------------------------------------
+    // Driving
+    // ------------------------------------------------------------------
+    /** Drive with robot-relative chassis speeds (used by teleop + simple callers). */
+    public void runVelocity(ChassisSpeeds speeds) {
+        runVelocity(speeds, null);
+    }
+
+    /**
+     * Drive with robot-relative chassis speeds plus PathPlanner's per-module
+     * wheel-force feedforwards (null = none). This is the ONE actuation funnel -
+     * teleop, autos, and pathfinding all pass through here.
+     */
+    public void runVelocity(ChassisSpeeds speeds, DriveFeedforwards feedforwards) {
+        // A NaN/infinite component would silently latch every module controller
+        // into an unrecoverable state - stop instead, loudly.
+        if (!Double.isFinite(speeds.vxMetersPerSecond) || !Double.isFinite(speeds.vyMetersPerSecond)
+                || !Double.isFinite(speeds.omegaRadiansPerSecond)) {
+            DriverStation.reportError("[Swerve] non-finite ChassisSpeeds commanded - stopping", false);
+            speeds = new ChassisSpeeds();
+            feedforwards = null;
+        }
+        // Malformed feedforward arrays (wrong backend config, PathPlanner edge
+        // cases) degrade to no-FF instead of an index crash mid-path.
+        if (feedforwards != null
+                && (feedforwards.robotRelativeForcesXNewtons().length < 4
+                    || feedforwards.robotRelativeForcesYNewtons().length < 4)) {
+            feedforwards = null;
+        }
+        ChassisSpeeds discrete = ChassisSpeeds.discretize(speeds, Constants.LOOP_PERIOD_SECS);
+        SwerveModuleState[] setpoints = kinematics.toSwerveModuleStates(discrete);
+        SwerveDriveKinematics.desaturateWheelSpeeds(setpoints, SwerveConstants.MAX_LINEAR_SPEED_MPS);
+        SwerveModuleState[] optimized = new SwerveModuleState[4];
+        for (int i = 0; i < 4; i++) {
+            Translation2d wheelForce = feedforwards == null ? Translation2d.kZero
+                : new Translation2d(
+                    feedforwards.robotRelativeForcesXNewtons()[i],
+                    feedforwards.robotRelativeForcesYNewtons()[i]);
+            optimized[i] = modules[i].runSetpoint(setpoints[i], wheelForce);
+        }
+        moduleSetpoints = setpoints;
+        moduleSetpointsOptimized = optimized;
+    }
+
+    /** Drive with field-relative chassis speeds (used by teleop). */
+    public void driveFieldRelative(ChassisSpeeds fieldRelative) {
+        runVelocity(ChassisSpeeds.fromFieldRelativeSpeeds(fieldRelative, getRotation()));
+    }
+
+    /** Stop all motion. */
+    public void stop() {
+        runVelocity(new ChassisSpeeds());
+    }
+
+    /** X-lock: point the wheels toward the center so the robot resists pushing. */
+    public void stopWithX() {
+        for (int i = 0; i < 4; i++) {
+            modules[i].runSetpoint(new SwerveModuleState(0.0, SwerveConstants.MODULE_TRANSLATIONS[i].getAngle()));
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // SysId (drive characterization)
+    // ------------------------------------------------------------------
+    public void runCharacterization(double volts) {
+        for (Module module : modules) {
+            module.runCharacterization(volts);
+        }
+    }
+
+    public Command sysIdQuasistatic(SysIdRoutine.Direction direction) { return sysId.quasistatic(direction); }
+    public Command sysIdDynamic(SysIdRoutine.Direction direction) { return sysId.dynamic(direction); }
+
+    // ------------------------------------------------------------------
+    // State + odometry
+    // ------------------------------------------------------------------
+    @AutoLogOutput(key = "Swerve/Pose")
+    public Pose2d getPose() { return poseEstimator.getEstimatedPosition(); }
+    public Rotation2d getRotation() { return getPose().getRotation(); }
+
+    public void resetPose(Pose2d pose) {
+        poseEstimator.resetPosition(rawGyroRotation, getModulePositions(), pose);
+        odometryOnly.resetPosition(rawGyroRotation, getModulePositions(), pose);
+    }
+
+    /**
+     * Zero the heading so the robot's current facing becomes the DRIVER's
+     * "forward". Poses live in the blue-origin field frame, where a red-alliance
+     * driver facing downfield is at 180 deg - zeroing to blue-frame 0 on red
+     * would put the pose (and MegaTag2) 180 deg off.
+     */
+    public void zeroHeading() {
+        Rotation2d fieldForward = AllianceFlipUtil.apply(Rotation2d.kZero);
+        gyroIO.setYaw(fieldForward.getDegrees());
+        rawGyroRotation = fieldForward;
+        resetPose(new Pose2d(getPose().getTranslation(), fieldForward));
+    }
+
+    /** The gyro-plus-offset heading, NEVER corrected by vision while enabled -
+     *  see {@link frc.robot.subsystems.vision.Vision} for why MegaTag2 needs this. */
+    public Rotation2d getRawGyroRotation() {
+        return rawGyroRotation;
+    }
+
+    /** Wheel-odometry-only pose (no vision). Logged for vision-divergence triage. */
+    @AutoLogOutput(key = "Swerve/OdometryOnlyPose")
+    public Pose2d getOdometryOnlyPose() {
+        return odometryOnly.getPoseMeters();
+    }
+
+    /** Distance (m) between the fused estimate and pure wheel odometry. */
+    @AutoLogOutput(key = "Swerve/VisionDivergenceMeters")
+    public double getVisionDivergenceMeters() {
+        return getPose().getTranslation().getDistance(odometryOnly.getPoseMeters().getTranslation());
+    }
+
+    public boolean isGyroConnected() {
+        return gyroInputs.connected;
+    }
+
+    /** True when every module's drive + steer motor is responding. */
+    public boolean areModulesConnected() {
+        for (Module module : modules) {
+            if (!module.isConnected()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Measured chassis speeds, cached once per loop in {@link #periodic()}. */
+    @AutoLogOutput(key = "Swerve/Speeds")
+    public ChassisSpeeds getRobotRelativeSpeeds() {
+        return cachedSpeeds;
+    }
+
+    /** Measured module states, cached once per loop in {@link #periodic()}. */
+    @AutoLogOutput(key = "Swerve/ModuleStates")
+    public SwerveModuleState[] getModuleStates() {
+        return cachedModuleStates;
+    }
+
+    public SwerveModulePosition[] getModulePositions() {
+        SwerveModulePosition[] positions = new SwerveModulePosition[4];
+        for (int i = 0; i < 4; i++) {
+            positions[i] = modules[i].getPosition();
+        }
+        return positions;
+    }
+
+    /**
+     * Fuse a vision pose measurement (called by the Vision subsystem). WPILib's
+     * pose estimator uses the FPGA timebase directly - no conversion needed.
+     * ALL filtering (distance, bounds, staleness, rotation rate) happens in
+     * {@link frc.robot.subsystems.vision.Vision}, where every rejection is
+     * counted and named - nothing is silently dropped here.
+     */
+    public void addVisionMeasurement(Pose2d visionPose, double timestampSeconds, Matrix<N3, N1> stdDevs) {
+        poseEstimator.addVisionMeasurement(visionPose, timestampSeconds, stdDevs);
+    }
+
+    public void setBrakeMode(boolean enable) {
+        for (Module module : modules) {
+            module.setBrakeMode(enable);
+        }
+    }
+}

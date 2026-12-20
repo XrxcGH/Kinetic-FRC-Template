@@ -1,0 +1,213 @@
+package frc.robot.subsystems.swerve;
+
+import java.util.Queue;
+
+import com.ctre.phoenix6.BaseStatusSignal;
+import com.ctre.phoenix6.StatusSignal;
+import com.ctre.phoenix6.configs.CANcoderConfiguration;
+import com.ctre.phoenix6.configs.CurrentLimitsConfigs;
+import com.ctre.phoenix6.configs.TalonFXConfiguration;
+import com.ctre.phoenix6.controls.PositionVoltage;
+import com.ctre.phoenix6.controls.VelocityVoltage;
+import com.ctre.phoenix6.controls.VoltageOut;
+import com.ctre.phoenix6.hardware.CANcoder;
+import com.ctre.phoenix6.hardware.TalonFX;
+import com.ctre.phoenix6.signals.FeedbackSensorSourceValue;
+import com.ctre.phoenix6.signals.InvertedValue;
+import com.ctre.phoenix6.signals.NeutralModeValue;
+import com.ctre.phoenix6.signals.SensorDirectionValue;
+
+import edu.wpi.first.math.geometry.Rotation2d;
+import edu.wpi.first.units.measure.Angle;
+import edu.wpi.first.units.measure.AngularVelocity;
+import edu.wpi.first.units.measure.Current;
+import edu.wpi.first.units.measure.Voltage;
+
+import frc.robot.Constants.SwerveConstants;
+import frc.robot.Constants.SwerveConstants.ModuleConfig;
+
+/**
+ * Kraken X60 (TalonFX) swerve module: drive in closed-loop velocity, steer in
+ * closed-loop position with a fused CANcoder (continuous wrap). Selected on the
+ * real robot when {@link SwerveConstants#MODULE_MOTOR} is KRAKEN. Feeds the
+ * high-frequency {@link PhoenixOdometryThread} with its position signals.
+ */
+public class ModuleIOTalonFX implements ModuleIO {
+
+    private final TalonFX driveTalon;
+    private final TalonFX turnTalon;
+    private final CANcoder cancoder;
+
+    // Cached status signals (registered with the odometry thread for position).
+    private final StatusSignal<Angle> drivePosition;
+    private final StatusSignal<AngularVelocity> driveVelocity;
+    private final StatusSignal<Voltage> driveAppliedVolts;
+    private final StatusSignal<Current> driveCurrent;
+    private final StatusSignal<Angle> turnPosition;
+    private final StatusSignal<AngularVelocity> turnVelocity;
+    private final StatusSignal<Voltage> turnAppliedVolts;
+    private final StatusSignal<Current> turnCurrent;
+    private final StatusSignal<Angle> turnAbsolutePosition;
+
+    private final Queue<Double> timestampQueue;
+    private final Queue<Double> drivePositionQueue;
+    private final Queue<Double> turnPositionQueue;
+
+    private final VelocityVoltage driveVelocityRequest = new VelocityVoltage(0).withSlot(0);
+    private final VoltageOut driveVoltageRequest = new VoltageOut(0);
+    private final PositionVoltage turnPositionRequest = new PositionVoltage(0).withSlot(0);
+    private final VoltageOut turnVoltageRequest = new VoltageOut(0);
+
+    private final TalonFXConfiguration driveConfig = new TalonFXConfiguration();
+    private final TalonFXConfiguration turnConfig = new TalonFXConfiguration();
+
+    public ModuleIOTalonFX(ModuleConfig cfg) {
+        driveTalon = new TalonFX(cfg.driveId(), SwerveConstants.CAN_BUS_HANDLE);
+        turnTalon = new TalonFX(cfg.turnId(), SwerveConstants.CAN_BUS_HANDLE);
+        cancoder = new CANcoder(cfg.cancoderId(), SwerveConstants.CAN_BUS_HANDLE);
+
+        CANcoderConfiguration cc = new CANcoderConfiguration();
+        cc.MagnetSensor.MagnetOffset = cfg.encoderOffsetRotations();
+        cc.MagnetSensor.SensorDirection = SensorDirectionValue.CounterClockwise_Positive;
+        cancoder.getConfigurator().apply(cc);
+
+        driveConfig.MotorOutput.Inverted = cfg.driveInverted()
+            ? InvertedValue.Clockwise_Positive : InvertedValue.CounterClockwise_Positive;
+        driveConfig.MotorOutput.NeutralMode = NeutralModeValue.Brake;
+        driveConfig.Feedback.SensorToMechanismRatio = SwerveConstants.DRIVE_GEAR_RATIO;
+        driveConfig.CurrentLimits.StatorCurrentLimit = SwerveConstants.DRIVE_STATOR_CURRENT_LIMIT;
+        driveConfig.CurrentLimits.StatorCurrentLimitEnable = true;
+        // Constants are V per wheel RADIAN(/s); this loop runs in wheel ROTATIONS
+        // (SensorToMechanismRatio above), so scale by 2*PI rad/rot.
+        driveConfig.Slot0.kS = SwerveConstants.DRIVE_kS;
+        driveConfig.Slot0.kV = SwerveConstants.DRIVE_kV * 2.0 * Math.PI;
+        driveConfig.Slot0.kA = SwerveConstants.DRIVE_kA * 2.0 * Math.PI;
+        driveConfig.Slot0.kP = SwerveConstants.DRIVE_kP * 2.0 * Math.PI;
+        driveTalon.getConfigurator().apply(driveConfig);
+        driveTalon.setPosition(0);
+
+        turnConfig.MotorOutput.Inverted = cfg.turnInverted()
+            ? InvertedValue.Clockwise_Positive : InvertedValue.CounterClockwise_Positive;
+        turnConfig.MotorOutput.NeutralMode = NeutralModeValue.Brake;
+        turnConfig.Feedback.FeedbackRemoteSensorID = cfg.cancoderId();
+        turnConfig.Feedback.FeedbackSensorSource = FeedbackSensorSourceValue.FusedCANcoder;
+        turnConfig.Feedback.RotorToSensorRatio = SwerveConstants.TURN_GEAR_RATIO;
+        turnConfig.ClosedLoopGeneral.ContinuousWrap = true;
+        turnConfig.CurrentLimits.StatorCurrentLimit = SwerveConstants.TURN_STATOR_CURRENT_LIMIT;
+        turnConfig.CurrentLimits.StatorCurrentLimitEnable = true;
+        turnConfig.Slot0.kP = SwerveConstants.TURN_kP * 2.0 * Math.PI; // V/rad -> V/rot
+        turnConfig.Slot0.kD = SwerveConstants.TURN_kD * 2.0 * Math.PI;
+        turnTalon.getConfigurator().apply(turnConfig);
+
+        drivePosition = driveTalon.getPosition();
+        driveVelocity = driveTalon.getVelocity();
+        driveAppliedVolts = driveTalon.getMotorVoltage();
+        driveCurrent = driveTalon.getSupplyCurrent();
+        turnPosition = turnTalon.getPosition();
+        turnVelocity = turnTalon.getVelocity();
+        turnAppliedVolts = turnTalon.getMotorVoltage();
+        turnCurrent = turnTalon.getSupplyCurrent();
+        turnAbsolutePosition = cancoder.getAbsolutePosition();
+
+        // Position signals run at the odometry rate; everything else at 50 Hz.
+        BaseStatusSignal.setUpdateFrequencyForAll(SwerveConstants.ODOMETRY_FREQUENCY_HZ, drivePosition, turnPosition);
+        BaseStatusSignal.setUpdateFrequencyForAll(50.0,
+            driveVelocity, driveAppliedVolts, driveCurrent, turnVelocity, turnAppliedVolts, turnCurrent, turnAbsolutePosition);
+        driveTalon.optimizeBusUtilization();
+        turnTalon.optimizeBusUtilization();
+        cancoder.optimizeBusUtilization();
+
+        // Register with the high-frequency odometry thread.
+        timestampQueue = PhoenixOdometryThread.getInstance().makeTimestampQueue();
+        drivePositionQueue = PhoenixOdometryThread.getInstance().registerSignal(drivePosition);
+        turnPositionQueue = PhoenixOdometryThread.getInstance().registerSignal(turnPosition);
+    }
+
+    @Override
+    public void updateInputs(ModuleIOInputs inputs) {
+        inputs.driveConnected = BaseStatusSignal.refreshAll(drivePosition, driveVelocity, driveAppliedVolts, driveCurrent).isOK();
+        inputs.drivePositionRad = drivePosition.getValueAsDouble() * 2.0 * Math.PI;
+        inputs.driveVelocityRadPerSec = driveVelocity.getValueAsDouble() * 2.0 * Math.PI;
+        inputs.driveAppliedVolts = driveAppliedVolts.getValueAsDouble();
+        inputs.driveCurrentAmps = driveCurrent.getValueAsDouble();
+
+        inputs.turnConnected = BaseStatusSignal.refreshAll(turnPosition, turnVelocity, turnAppliedVolts, turnCurrent).isOK();
+        inputs.turnEncoderConnected = BaseStatusSignal.refreshAll(turnAbsolutePosition).isOK();
+        inputs.turnAbsolutePosition = Rotation2d.fromRotations(turnAbsolutePosition.getValueAsDouble());
+        inputs.turnPosition = Rotation2d.fromRotations(turnPosition.getValueAsDouble());
+        inputs.turnVelocityRadPerSec = turnVelocity.getValueAsDouble() * 2.0 * Math.PI;
+        inputs.turnAppliedVolts = turnAppliedVolts.getValueAsDouble();
+        inputs.turnCurrentAmps = turnCurrent.getValueAsDouble();
+
+        // Drain the high-frequency odometry samples collected since last loop.
+        inputs.odometryTimestamps = timestampQueue.stream().mapToDouble(Double::doubleValue).toArray();
+        inputs.odometryDrivePositionsRad = drivePositionQueue.stream().mapToDouble(v -> v * 2.0 * Math.PI).toArray();
+        inputs.odometryTurnPositions = turnPositionQueue.stream().map(Rotation2d::fromRotations).toArray(Rotation2d[]::new);
+        timestampQueue.clear();
+        drivePositionQueue.clear();
+        turnPositionQueue.clear();
+    }
+
+    @Override
+    public void setDriveVelocity(double velocityRadPerSec, double feedforwardVolts) {
+        driveTalon.setControl(driveVelocityRequest
+            .withVelocity(velocityRadPerSec / (2.0 * Math.PI))
+            .withFeedForward(feedforwardVolts));
+    }
+
+    @Override public void setDriveOpenLoop(double volts) { driveTalon.setControl(driveVoltageRequest.withOutput(volts)); }
+    @Override public void setTurnPosition(Rotation2d rotation) { turnTalon.setControl(turnPositionRequest.withPosition(rotation.getRotations())); }
+    @Override public void setTurnOpenLoop(double volts) { turnTalon.setControl(turnVoltageRequest.withOutput(volts)); }
+
+    @Override
+    public void setDriveBrakeMode(boolean enable) {
+        driveConfig.MotorOutput.NeutralMode = enable ? NeutralModeValue.Brake : NeutralModeValue.Coast;
+        driveTalon.getConfigurator().apply(driveConfig.MotorOutput);
+    }
+
+    @Override
+    public void setTurnBrakeMode(boolean enable) {
+        turnConfig.MotorOutput.NeutralMode = enable ? NeutralModeValue.Brake : NeutralModeValue.Coast;
+        turnTalon.getConfigurator().apply(turnConfig.MotorOutput);
+    }
+
+    @Override
+    public void setDriveGains(double kS, double kV, double kA, double kP) {
+        // Same 2*PI rad/rot conversion as the constructor, and for the same
+        // reason: the constants are per wheel RADIAN, this loop runs in wheel
+        // ROTATIONS. Getting this wrong is the rotor-vs-wheel gain trap
+        // SwerveUnitTest exists to catch, so it is written once, here.
+        driveConfig.Slot0.kS = kS;
+        driveConfig.Slot0.kV = kV * 2.0 * Math.PI;
+        driveConfig.Slot0.kA = kA * 2.0 * Math.PI;
+        driveConfig.Slot0.kP = kP * 2.0 * Math.PI;
+        driveTalon.getConfigurator().apply(driveConfig.Slot0);
+    }
+
+    @Override
+    public void setTurnGains(double kP, double kD) {
+        turnConfig.Slot0.kP = kP * 2.0 * Math.PI; // V/rad -> V/rot
+        turnConfig.Slot0.kD = kD * 2.0 * Math.PI;
+        turnTalon.getConfigurator().apply(turnConfig.Slot0);
+    }
+
+    @Override
+    public void setDriveCurrentLimit(double amps) {
+        // Stator only, matching the constructor: on a Kraken that is the limit
+        // that binds when a module is pushed into a stall, and it is the number
+        // PathPlanner sizes its acceleration limits from.
+        driveTalon.getConfigurator().apply(statorLimit(amps));
+    }
+
+    @Override
+    public void setTurnCurrentLimit(double amps) {
+        turnTalon.getConfigurator().apply(statorLimit(amps));
+    }
+
+    private static CurrentLimitsConfigs statorLimit(double amps) {
+        CurrentLimitsConfigs limits = new CurrentLimitsConfigs();
+        limits.StatorCurrentLimit = amps;
+        limits.StatorCurrentLimitEnable = true;
+        return limits;
+    }
+}

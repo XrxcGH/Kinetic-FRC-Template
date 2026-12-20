@@ -1,0 +1,418 @@
+package frc.robot.subsystems.elevator;
+
+import static edu.wpi.first.units.Units.Volts;
+
+import org.littletonrobotics.junction.AutoLogOutput;
+import org.littletonrobotics.junction.Logger;
+
+import edu.wpi.first.wpilibj2.command.Command;
+import edu.wpi.first.wpilibj2.command.Subsystem;
+import edu.wpi.first.wpilibj2.command.sysid.SysIdRoutine;
+
+import frc.robot.Constants.ElevatorConstants;
+import frc.robot.util.LoggedTunableNumber;
+import frc.robot.util.TunableSpec;
+
+/**
+ * EXAMPLE MECHANISM (state-based + AdvantageKit IO): a linear elevator, two
+ * Kraken X60 (right following left), Motion Magic in inches with static gravity
+ * compensation. Copy this whole package for any linear position mechanism.
+ *
+ * {@code implements Subsystem} ONLY so SysId (a command-based external tool) can
+ * require it during characterization - it is never registered with the scheduler
+ * and has no default command. This is the CHARACTERIZATION EXEMPLAR for
+ * mechanisms: run the SysId routines from Test mode, fit kS/kV/kG/kA in the
+ * WPILib SysId tool, and copy the pattern to other mechanisms as needed.
+ */
+public class Elevator implements Subsystem {
+
+    private enum ControlMode { POSITION, DUTY_CYCLE, NEUTRAL, CHARACTERIZING }
+
+    private final ElevatorIO io;
+    private final ElevatorIOInputsAutoLogged inputs = new ElevatorIOInputsAutoLogged();
+
+    private ControlMode mode = ControlMode.NEUTRAL;
+    private double targetInches = 0.0;
+    private double manualOutput = 0.0;
+
+    // ------------------------------------------------------------------
+    // LIVE TUNABLES (TUNING-PROTOCOL.md; Shooter.java is the worked example)
+    //
+    // The group is "Reaching and placing" rather than "Elevator" on purpose. A
+    // driver does not think in Java packages; they think "the thing that lifts
+    // the game piece up to score it", which on this robot is the elevator, the
+    // arm and the wrist working together. Putting the three in one group means
+    // the person raising a scoring height finds the arm angle that goes with it
+    // on the same screen.
+    //
+    // Every range below is a statement about THIS mechanism, not a round number:
+    // the travel bounds come from the shipped soft limits, the height presets
+    // cannot be dragged outside the travel, and each gain stops where the value
+    // stops meaning anything rather than at the next power of ten.
+    // ------------------------------------------------------------------
+    private static final String GROUP = "Reaching and placing";
+
+    private final LoggedTunableNumber kP = new LoggedTunableNumber(
+        TunableSpec.number("Elevator/kP", ElevatorConstants.kP)
+            .label("Elevator: how hard it pushes to its height (P)")
+            .group(GROUP)
+            .unit("volts per drum rotation of error")
+            .range(0.0, 60.0)
+            .step(0.25)
+            .constant("ElevatorConstants.kP")
+            .describe("How hard the elevator pushes when it is not where it was told to be. "
+                    + "Raise it if the carriage stops short; lower it if the carriage "
+                    + "bounces past the height and shakes.")
+            .build());
+    private final LoggedTunableNumber kI = new LoggedTunableNumber(
+        TunableSpec.number("Elevator/kI", ElevatorConstants.kI)
+            .label("Elevator: fixes a small permanent error (I)")
+            .group(GROUP)
+            .unit("volts per drum rotation of accumulated error")
+            .range(0.0, 5.0)
+            .step(0.01)
+            .constant("ElevatorConstants.kI")
+            .describe("Slowly builds up extra push when the carriage settles a little below "
+                    + "its target every time. Usually leave it at zero and raise the "
+                    + "gravity number instead.")
+            .build());
+    private final LoggedTunableNumber kD = new LoggedTunableNumber(
+        TunableSpec.number("Elevator/kD", ElevatorConstants.kD)
+            .label("Elevator: damping (D)")
+            .group(GROUP)
+            .unit("volts per drum rotation/sec of error change")
+            .range(0.0, 5.0)
+            .step(0.01)
+            .constant("ElevatorConstants.kD")
+            .describe("Slows the carriage as it approaches the target. Raise it if the "
+                    + "elevator overshoots and rocks back and forth.")
+            .build());
+    private final LoggedTunableNumber kS = new LoggedTunableNumber(
+        TunableSpec.number("Elevator/kS", ElevatorConstants.kS)
+            .label("Elevator: voltage to just start moving")
+            .group(GROUP)
+            .unit("volts")
+            .range(0.0, 2.0)
+            .step(0.01)
+            .constant("ElevatorConstants.kS")
+            .describe("The push it takes to beat friction and get the carriage creeping at "
+                    + "all. Raise it until a tiny command actually produces motion.")
+            .build());
+    private final LoggedTunableNumber kV = new LoggedTunableNumber(
+        TunableSpec.number("Elevator/kV", ElevatorConstants.kV)
+            .label("Elevator: voltage per unit of speed")
+            .group(GROUP)
+            .unit("volts per drum rotation/sec")
+            .range(0.0, 1.0)
+            .step(0.005)
+            .constant("ElevatorConstants.kV")
+            .describe("How much voltage it takes to hold a given climbing speed. Set this "
+                    + "well and the P number only has to trim.")
+            .build());
+    private final LoggedTunableNumber kG = new LoggedTunableNumber(
+        TunableSpec.number("Elevator/kG", ElevatorConstants.kG)
+            .label("Elevator: voltage to hold itself up")
+            .group(GROUP)
+            .unit("volts")
+            .range(0.0, 6.0)
+            .step(0.02)
+            .constant("ElevatorConstants.kG")
+            .describe("Constant push that cancels the weight of the carriage. Set it so the "
+                    + "elevator stays put on its own, then tune everything else. Too high "
+                    + "and it creeps upward when told to hold still.")
+            .build());
+
+    private final LoggedTunableNumber maxVelocity = new LoggedTunableNumber(
+        TunableSpec.number("Elevator/MaxVelocity", ElevatorConstants.MAX_VELOCITY)
+            .label("Elevator: top travel speed")
+            .group(GROUP)
+            .unit("inches per second")
+            .range(2.0, 80.0)
+            .step(1.0)
+            .constant("ElevatorConstants.MAX_VELOCITY")
+            .describe("How fast the carriage is allowed to move between heights. Lower it if "
+                    + "the whole robot rocks when the elevator runs.")
+            .build());
+    private final LoggedTunableNumber maxAcceleration = new LoggedTunableNumber(
+        TunableSpec.number("Elevator/MaxAcceleration", ElevatorConstants.MAX_ACCELERATION)
+            .label("Elevator: how briskly it gets up to speed")
+            .group(GROUP)
+            .unit("inches per second squared")
+            .range(5.0, 400.0)
+            .step(5.0)
+            .constant("ElevatorConstants.MAX_ACCELERATION")
+            .describe("How hard the carriage is allowed to start and stop. This is usually "
+                    + "the number to lower first when the robot tips or a belt skips.")
+            .build());
+    // NEO only; a no-op on a Kraken. See ElevatorIO.setProfileTolerance.
+    private final LoggedTunableNumber profileTolerance = new LoggedTunableNumber(
+        TunableSpec.number("Elevator/ProfileTolerance", ElevatorConstants.MAXMOTION_PROFILE_TOLERANCE)
+            .label("Elevator: NEO profile lag allowance")
+            .group(GROUP)
+            .unit("inches")
+            .range(0.5, 20.0)
+            .step(0.5)
+            .constant("ElevatorConstants.MAXMOTION_PROFILE_TOLERANCE")
+            .describe("NEO motors only, and it does nothing on a Kraken. How far behind plan "
+                    + "the carriage may fall before the plan is redrawn. Keep it LOOSE: too "
+                    + "SMALL a value makes a NEO elevator crawl.")
+            .build());
+
+    private final LoggedTunableNumber allowedError = new LoggedTunableNumber(
+        TunableSpec.number("Elevator/AllowedError", ElevatorConstants.ALLOWED_ERROR)
+            .label("Elevator: how close counts as arrived")
+            .group(GROUP)
+            .unit("inches")
+            .range(0.05, 3.0)
+            .step(0.05)
+            .constant("ElevatorConstants.ALLOWED_ERROR")
+            .describe("How near the target height the carriage must be before the robot "
+                    + "calls itself ready to score. Too big and it scores early and misses.")
+            .build());
+    private final LoggedTunableNumber atTargetMaxVelocity = new LoggedTunableNumber(
+        TunableSpec.number("Elevator/AtTargetMaxVelocity", ElevatorConstants.AT_TARGET_MAX_VELOCITY)
+            .label("Elevator: how slow counts as stopped")
+            .group(GROUP)
+            .unit("inches per second")
+            .range(0.1, 10.0)
+            .step(0.1)
+            .constant("ElevatorConstants.AT_TARGET_MAX_VELOCITY")
+            .describe("The carriage must also be moving slower than this to count as arrived. "
+                    + "Without it the robot says \"ready\" while swinging through the height. "
+                    + "Lower it if \"ready\" flickers on while the elevator is still moving.")
+            .build());
+    private final LoggedTunableNumber syncTolerance = new LoggedTunableNumber(
+        TunableSpec.number("Elevator/SyncTolerance", ElevatorConstants.SYNC_TOLERANCE_INCHES)
+            .label("Elevator: allowed disagreement between the two motors")
+            .group(GROUP)
+            .unit("inches")
+            .range(0.1, 6.0)
+            .step(0.1)
+            .constant("ElevatorConstants.SYNC_TOLERANCE_INCHES")
+            .describe("If the two sides of the elevator report heights further apart than "
+                    + "this, a belt is slipping or something is binding, and the dashboard "
+                    + "says so. Lower it to catch slip earlier.")
+            .build());
+    private final LoggedTunableNumber manualSpeedLimit = new LoggedTunableNumber(
+        TunableSpec.number("Elevator/ManualSpeedLimit", ElevatorConstants.MANUAL_SPEED_LIMIT)
+            .label("Elevator: manual stick speed cap")
+            .group(GROUP)
+            .unit("fraction of full power")
+            .range(0.05, 1.0)
+            .step(0.05)
+            .constant("ElevatorConstants.MANUAL_SPEED_LIMIT")
+            .describe("The most power the operator's stick can send when driving the "
+                    + "elevator by hand. Keep it low; this mode has no profile to protect "
+                    + "the mechanism.")
+            .build());
+
+    // Preset heights. Bounded by the SHIPPED travel, not by the live soft limits:
+    // widening where a robot may go is a redeploy-level decision, and a preset
+    // that could be dragged past the shipped travel would be a preset that
+    // commands the carriage into a hard stop the moment somebody also widened the
+    // soft limit. Within the travel, these are the single most-adjusted numbers
+    // on any robot at an event.
+    private final LoggedTunableNumber stowedHeight = presetHeight(
+        "Elevator/StowedHeight", ElevatorConstants.Preset.STOWED, "stowed",
+        "Where the carriage sits when the robot is just driving around. Usually all "
+            + "the way down.");
+    private final LoggedTunableNumber lowHeight = presetHeight(
+        "Elevator/LowHeight", ElevatorConstants.Preset.LOW, "low",
+        "The height the elevator goes to for the LOW scoring position.");
+    private final LoggedTunableNumber midHeight = presetHeight(
+        "Elevator/MidHeight", ElevatorConstants.Preset.MID, "middle",
+        "The height the elevator goes to for the MIDDLE scoring position.");
+    private final LoggedTunableNumber highHeight = presetHeight(
+        "Elevator/HighHeight", ElevatorConstants.Preset.HIGH, "high",
+        "The height the elevator goes to for the HIGH scoring position.");
+
+    // ---- Frozen while the robot is enabled (safety contract rule 3) ----
+    private final LoggedTunableNumber supplyCurrentLimit = new LoggedTunableNumber(
+        TunableSpec.number("Elevator/SupplyCurrentLimit", ElevatorConstants.SUPPLY_CURRENT_LIMIT)
+            .label("Elevator: battery current limit")
+            .group(GROUP)
+            .unit("amps")
+            .range(10.0, 60.0)
+            .step(1.0)
+            .unsafeWhileEnabled()
+            .constant("ElevatorConstants.SUPPLY_CURRENT_LIMIT")
+            .describe("How much current the elevator may draw from the battery. Protects the "
+                    + "battery and the breaker, not the motor. Takes effect the next time the "
+                    + "robot is disabled.")
+            .build());
+    private final LoggedTunableNumber statorCurrentLimit = new LoggedTunableNumber(
+        TunableSpec.number("Elevator/StatorCurrentLimit", ElevatorConstants.STATOR_CURRENT_LIMIT)
+            .label("Elevator: motor current limit")
+            .group(GROUP)
+            .unit("amps")
+            .range(15.0, 120.0)
+            .step(1.0)
+            .unsafeWhileEnabled()
+            .constant("ElevatorConstants.STATOR_CURRENT_LIMIT")
+            .describe("The limit that actually protects the motors and gearbox when the "
+                    + "carriage jams. Lower it if a motor gets hot or a gearbox strips; raise "
+                    + "it only if the elevator cannot lift its own weight. Takes effect the "
+                    + "next time the robot is disabled.")
+            .build());
+    private final LoggedTunableNumber minPosition = new LoggedTunableNumber(
+        TunableSpec.number("Elevator/MinPosition", ElevatorConstants.MIN_POSITION)
+            .label("Elevator: lowest it may go")
+            .group(GROUP)
+            .unit("inches")
+            .range(-5.0, 20.0)
+            .step(0.25)
+            .unsafeWhileEnabled()
+            .constant("ElevatorConstants.MIN_POSITION")
+            .describe("The software floor. The elevator refuses to be driven below it. Takes "
+                    + "effect the next time the robot is disabled.")
+            .build());
+    private final LoggedTunableNumber maxPosition = new LoggedTunableNumber(
+        TunableSpec.number("Elevator/MaxPosition", ElevatorConstants.MAX_POSITION)
+            .label("Elevator: highest it may go")
+            .group(GROUP)
+            .unit("inches")
+            .range(1.0, 80.0)
+            .step(0.25)
+            .unsafeWhileEnabled()
+            .constant("ElevatorConstants.MAX_POSITION")
+            .describe("The software ceiling, which is what stops the carriage hitting the top "
+                    + "of its travel. Measure before you raise it. Takes effect the next time "
+                    + "the robot is disabled.")
+            .build());
+
+    /** One scoring height, bounded by the shipped travel. See the block comment above. */
+    private static LoggedTunableNumber presetHeight(
+            String key, ElevatorConstants.Preset preset, String name, String description) {
+        return new LoggedTunableNumber(
+            TunableSpec.number(key, preset.inches())
+                .label("Elevator: " + name + " height")
+                .group(GROUP)
+                .unit("inches")
+                .range(ElevatorConstants.MIN_POSITION, ElevatorConstants.MAX_POSITION)
+                .step(0.25)
+                .constant("ElevatorConstants.Preset." + preset.name())
+                .describe(description)
+                .build());
+    }
+
+    // SysId characterization: drives raw volts through the IO (soft limits stay
+    // active as the safety net) and logs the state for the WPILib SysId tool.
+    private final SysIdRoutine sysId;
+
+    public Elevator(ElevatorIO io) {
+        this.io = io;
+        sysId = new SysIdRoutine(
+            new SysIdRoutine.Config(null, null, null,
+                state -> Logger.recordOutput("Elevator/SysIdState", state.toString())),
+            new SysIdRoutine.Mechanism(voltage -> this.io.setVolts(voltage.in(Volts)), null, this));
+    }
+
+    public void periodic() {
+        io.updateInputs(inputs);
+        Logger.processInputs("Elevator", inputs);
+
+        // Non-short-circuit OR so every tunable's change edge is consumed each
+        // loop; see TUNING-PROTOCOL.md for why "||" would drop edits.
+        if (kP.hasChanged() | kI.hasChanged() | kD.hasChanged()
+                | kS.hasChanged() | kV.hasChanged() | kG.hasChanged()) {
+            io.setGains(kP.get(), kI.get(), kD.get(), kS.get(), kV.get(), kG.get());
+        }
+        if (maxVelocity.hasChanged() | maxAcceleration.hasChanged()) {
+            io.setMotionProfile(maxVelocity.get(), maxAcceleration.get());
+        }
+        if (profileTolerance.hasChanged()) {
+            io.setProfileTolerance(profileTolerance.get());
+        }
+        // The two below are declared unsafeWhileEnabled, so hasChanged() only ever
+        // reports true while the robot is DISABLED - the edit is held until then.
+        // Nothing here commands motion: re-applying a config does not move a
+        // motor, which is safety contract rule 4.
+        if (supplyCurrentLimit.hasChanged() | statorCurrentLimit.hasChanged()) {
+            io.setCurrentLimits(supplyCurrentLimit.get(), statorCurrentLimit.get());
+        }
+        if (minPosition.hasChanged() | maxPosition.hasChanged()) {
+            io.setSoftLimits(minPosition.get(), maxPosition.get());
+            // Re-clamp the standing target into the new travel. Without this the
+            // subsystem would keep asking for a height the motor controller now
+            // refuses, and "at target" would never come true again.
+            targetInches = clampToTravel(targetInches);
+        }
+
+        switch (mode) {
+            case POSITION: io.setPosition(targetInches); break;
+            case DUTY_CYCLE: io.setDutyCycle(manualOutput); break;
+            case NEUTRAL: io.setNeutral(); break;
+            case CHARACTERIZING: break; // SysId is commanding volts directly
+        }
+    }
+
+    /** SysId quasistatic sweep (run from Test mode; see RobotContainer). */
+    public Command sysIdQuasistatic(SysIdRoutine.Direction direction) {
+        return sysId.quasistatic(direction)
+            .beforeStarting(() -> mode = ControlMode.CHARACTERIZING)
+            .finallyDo(() -> stop());
+    }
+
+    /** SysId dynamic step (run from Test mode; see RobotContainer). */
+    public Command sysIdDynamic(SysIdRoutine.Direction direction) {
+        return sysId.dynamic(direction)
+            .beforeStarting(() -> mode = ControlMode.CHARACTERIZING)
+            .finallyDo(() -> stop());
+    }
+
+    /** Drive to a named height. The heights themselves are live-tunable. */
+    public void setGoal(ElevatorConstants.Preset preset) {
+        switch (preset) {
+            case STOWED: setPosition(stowedHeight.get()); break;
+            case LOW: setPosition(lowHeight.get()); break;
+            case MID: setPosition(midHeight.get()); break;
+            case HIGH: setPosition(highHeight.get()); break;
+        }
+    }
+
+    public void setPosition(double inches) {
+        targetInches = clampToTravel(inches);
+        mode = ControlMode.POSITION;
+    }
+
+    /** The travel bounds, which are themselves live (and frozen while enabled). */
+    private double clampToTravel(double inches) {
+        return Math.max(minPosition.get(), Math.min(maxPosition.get(), inches));
+    }
+
+    public void holdCurrentPosition() { setPosition(getPositionInches()); }
+
+    public void setManual(double speed) {
+        if (Math.abs(speed) >= ElevatorConstants.MANUAL_DEADBAND) {
+            manualOutput = clamp(speed * manualSpeedLimit.get(), 1.0);
+            mode = ControlMode.DUTY_CYCLE;
+        } else if (mode == ControlMode.DUTY_CYCLE) {
+            holdCurrentPosition();
+        }
+    }
+
+    public void stop() { mode = ControlMode.NEUTRAL; }
+
+    public void resetEncoder() { io.resetPosition(0); targetInches = 0.0; }
+
+    private static double clamp(double v, double limit) { return Math.max(-limit, Math.min(limit, v)); }
+
+    public double getPositionInches() { return inputs.positionInches; }
+    public boolean isConnected() { return inputs.leaderConnected; }
+
+    @AutoLogOutput(key = "Elevator/TargetInches")
+    public double getTargetInches() { return targetInches; }
+
+    /** At target means close AND slow (see Arm). Both thresholds are live. */
+    @AutoLogOutput(key = "Elevator/AtTarget")
+    public boolean isAtTarget() {
+        return Math.abs(inputs.positionInches - targetInches) <= allowedError.get()
+            && Math.abs(inputs.velocityInchesPerSec) <= atTargetMaxVelocity.get();
+    }
+
+    /** True when both sides agree; a persistent mismatch means slippage/binding. */
+    public boolean sidesInSync() {
+        return Math.abs(inputs.positionInches - inputs.followerPositionInches)
+            <= syncTolerance.get();
+    }
+}

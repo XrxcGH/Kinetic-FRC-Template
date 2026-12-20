@@ -1,0 +1,192 @@
+plugins {
+    id "java"
+    id "edu.wpi.first.GradleRIO" version "2026.2.1"
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+def ROBOT_MAIN_CLASS = "frc.robot.Main"
+
+// Define my targets (RoboRIO) and artifacts (deployable files)
+// This is added by GradleRIO's backing project DeployUtils.
+deploy {
+    targets {
+        roborio(getTargetTypeClass('RoboRIO')) {
+            // The team number comes from .wpilib/wpilib_preferences.json - that
+            // file is the ONE place it lives, so there is nothing to change here.
+            // The template ships it as 0; see the deploy guard below.
+            team = project.frc.getTeamNumber()
+            debug = project.frc.getDebugOrDefault(false)
+
+            artifacts {
+                // First part is artifact name, 2nd is artifact type
+                // getTargetTypeClass is a shortcut to get the class type using a string
+
+                frcJava(getArtifactTypeClass('FRCJavaArtifact')) {
+                }
+
+                // Static files artifact
+                frcStaticFileDeploy(getArtifactTypeClass('FileTreeArtifact')) {
+                    files = project.fileTree('src/main/deploy')
+                    directory = '/home/lvuser/deploy'
+                    // Delete files on the roboRIO that no longer exist in this
+                    // project's deploy directory. Leaving this false lets stale
+                    // (renamed/deleted) PathPlanner paths linger on the robot,
+                    // which can silently run outdated autos.
+                    deleteOldFiles = true
+                }
+            }
+        }
+    }
+}
+
+// Stop a deploy the moment we can see the team number is still the template's
+// placeholder, and say which file to edit. Without this the deploy spends about
+// a minute looking for roboRIO 0 and then reports a network timeout, which reads
+// like a broken radio instead of a number nobody set. Only deploy tasks are
+// checked, so build / test / simulateJava still work with the placeholder.
+gradle.taskGraph.whenReady { graph ->
+    if (project.frc.getTeamNumber() == 0
+            && graph.allTasks.any { it.name.toLowerCase().startsWith("deploy") }) {
+        throw new GradleException(
+            "Team number is still 0, which is the template placeholder.\n"
+            + "Open .wpilib/wpilib_preferences.json and set \"teamNumber\" to your\n"
+            + "FRC team number, then deploy again. That file is the only place the\n"
+            + "team number lives.")
+    }
+}
+
+def deployArtifact = deploy.targets.roborio.artifacts.frcJava
+
+// Set to true to use debug for JNI.
+wpi.java.debugJni = false
+
+// Set this to true to enable desktop support.
+def includeDesktopSupport = true
+
+// Defining my dependencies. In this case, WPILib (+ friends), and vendor libraries.
+// Also defines JUnit 5.
+dependencies {
+    annotationProcessor wpi.java.deps.wpilibAnnotations()
+    implementation wpi.java.deps.wpilib()
+    implementation wpi.java.vendor.java()
+
+    roborioDebug wpi.java.deps.wpilibJniDebug(wpi.platforms.roborio)
+    roborioDebug wpi.java.vendor.jniDebug(wpi.platforms.roborio)
+
+    roborioRelease wpi.java.deps.wpilibJniRelease(wpi.platforms.roborio)
+    roborioRelease wpi.java.vendor.jniRelease(wpi.platforms.roborio)
+
+    nativeDebug wpi.java.deps.wpilibJniDebug(wpi.platforms.desktop)
+    nativeDebug wpi.java.vendor.jniDebug(wpi.platforms.desktop)
+    simulationDebug wpi.sim.enableDebug()
+
+    nativeRelease wpi.java.deps.wpilibJniRelease(wpi.platforms.desktop)
+    nativeRelease wpi.java.vendor.jniRelease(wpi.platforms.desktop)
+    simulationRelease wpi.sim.enableRelease()
+
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.1'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+
+    // AdvantageKit annotation processor - generates the XxxIOInputsAutoLogged
+    // classes from @AutoLog and enables deterministic log replay. The version is
+    // pulled from the AdvantageKit vendordep so it can never drift out of sync.
+    def akitJson = new groovy.json.JsonSlurper().parseText(
+        new File(projectDir.getAbsolutePath() + "/vendordeps/AdvantageKit.json").text)
+    annotationProcessor "org.littletonrobotics.akit:akit-autolog:$akitJson.version"
+}
+
+// `./gradlew replayWatch` - watches for a new AdvantageScope replay export and
+// re-runs the sim against it (used with the REPLAY mode in Constants/Robot).
+task(replayWatch, type: JavaExec) {
+    mainClass = "org.littletonrobotics.junction.ReplayWatch"
+    classpath = sourceSets.main.runtimeClasspath
+}
+
+// ---- Git provenance (no external plugin, works offline) ----
+// Generates frc/robot/BuildConstants.java so every log can be traced to the
+// exact commit that produced it, and dirty-tree deploys announce themselves
+// (Dashboard raises an alert when GIT_DIRTY is true).
+def buildConstantsDir = file("$buildDir/generated/sources/buildConstants/java")
+def runGit = { List<String> args ->
+    try {
+        def proc = (["git"] + args).execute(null, projectDir)
+        // Drain stdout BEFORE waiting: waiting first can deadlock if the child
+        // fills the pipe buffer (and reading first also lets the child exit).
+        def out = proc.inputStream.text
+        proc.waitFor()
+        return proc.exitValue() == 0 ? out.trim() : "unknown"
+    } catch (Exception e) {
+        return "unknown"
+    }
+}
+tasks.register("generateBuildConstants") {
+    // Always runs (git state is not a declared input), but only rewrites the
+    // file when the content changed, so incremental compiles stay incremental.
+    outputs.upToDateWhen { false }
+    doLast {
+        def sha = runGit(["rev-parse", "HEAD"])
+        def branch = runGit(["rev-parse", "--abbrev-ref", "HEAD"])
+        def status = runGit(["status", "--porcelain"])
+        def dirty = status == "unknown" ? "unknown" : (status.isEmpty() ? "false" : "true")
+        def date = new Date().format("yyyy-MM-dd HH:mm:ss")
+        def f = new File(buildConstantsDir, "frc/robot/BuildConstants.java")
+        def text = """\
+package frc.robot;
+
+/** Generated at build time by generateBuildConstants (build.gradle) - do not edit. */
+public final class BuildConstants {
+    private BuildConstants() {}
+    public static final String GIT_SHA = "$sha";
+    public static final String GIT_BRANCH = "$branch";
+    public static final String GIT_DIRTY = "$dirty";
+    public static final String BUILD_DATE = "$date";
+}
+"""
+        // Skip the (date-bearing) rewrite when nothing meaningful changed.
+        if (!f.exists() || !f.text.contains("GIT_SHA = \"$sha\"")
+                || !f.text.contains("GIT_BRANCH = \"$branch\"")
+                || !f.text.contains("GIT_DIRTY = \"$dirty\"")) {
+            f.parentFile.mkdirs()
+            f.text = text
+        }
+    }
+}
+sourceSets.main.java.srcDir buildConstantsDir
+compileJava.dependsOn "generateBuildConstants"
+
+test {
+    useJUnitPlatform()
+    systemProperty 'junit.jupiter.extensions.autodetection.enabled', 'true'
+    // One JVM per test class: each class creates real (simulated) CAN
+    // devices, and vendor libraries reject duplicate device IDs within a
+    // single process.
+    forkEvery = 1
+}
+
+// Simulation configuration (e.g. environment variables).
+wpi.sim.addGui().defaultEnabled = true
+wpi.sim.addDriverstation()
+
+// Setting up my Jar File. In this case, adding all libraries into the main jar ('fat jar')
+// in order to make them all available at runtime. Also adding the manifest so WPILib
+// knows where to look for our Robot Class.
+jar {
+    from { configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) } }
+    from sourceSets.main.allSource
+    manifest edu.wpi.first.gradlerio.GradleRIOPlugin.javaManifest(ROBOT_MAIN_CLASS)
+    duplicatesStrategy = DuplicatesStrategy.INCLUDE
+}
+
+// Configure jar and deploy tasks
+deployArtifact.jarTask = jar
+wpi.java.configureExecutableTasks(jar)
+wpi.java.configureTestTasks(test)
+
+// Configure string concat to always inline compile
+tasks.withType(JavaCompile) {
+    options.compilerArgs.add '-XDstringConcat=inline'
+}

@@ -1,0 +1,153 @@
+package frc.robot.subsystems.turret;
+
+import com.revrobotics.PersistMode;
+import com.revrobotics.RelativeEncoder;
+import com.revrobotics.ResetMode;
+import com.revrobotics.sim.SparkMaxSim;
+import com.revrobotics.spark.ClosedLoopSlot;
+import com.revrobotics.spark.SparkBase.ControlType;
+import com.revrobotics.spark.SparkClosedLoopController;
+import com.revrobotics.spark.SparkClosedLoopController.ArbFFUnits;
+import com.revrobotics.spark.SparkLowLevel.MotorType;
+import com.revrobotics.spark.SparkMax;
+import com.revrobotics.spark.config.SparkBaseConfig.IdleMode;
+import com.revrobotics.spark.config.SparkMaxConfig;
+
+import edu.wpi.first.math.system.plant.DCMotor;
+import edu.wpi.first.math.system.plant.LinearSystemId;
+import edu.wpi.first.wpilibj.RobotBase;
+import edu.wpi.first.wpilibj.RobotController;
+import edu.wpi.first.wpilibj.simulation.DCMotorSim;
+
+import frc.robot.Constants;
+import frc.robot.Constants.TurretConstants;
+import frc.robot.util.BootSeed;
+import frc.robot.util.SparkUtil;
+
+/**
+ * NEO (Spark MAX) version of the {@link Turret} hardware: closed-loop position
+ * in degrees with soft limits. Selected when {@link TurretConstants#MOTOR_TYPE}
+ * is NEO.
+ *
+ * Gains in {@link TurretConstants} are PHOENIX units (volts per mechanism
+ * rotation), converted at this seam (/360 deg, /12 V). The chassis-omega
+ * counter-rotation feedforward is honored here too (kV * velocity, applied as
+ * arbitrary FF volts) - vendor parity with TurretIOTalonFX, not a silent drop.
+ * Simulation mirrors TurretIOTalonFX via {@link SparkMaxSim}.
+ */
+public class TurretIONeo implements TurretIO {
+
+    private static final double DEGREES_PER_MOTOR_ROTATION = 360.0 / TurretConstants.GEAR_RATIO;
+    private static final double GAIN_SCALE = 1.0 / 360.0 / 12.0;
+
+    private final SparkMax motor = new SparkMax(TurretConstants.MOTOR_ID, MotorType.kBrushless);
+    private final RelativeEncoder encoder;
+    private final SparkClosedLoopController controller;
+    private final DCMotorSim sim;
+    private final SparkMaxSim sparkSim;
+
+    private double kVVoltsPerRps = TurretConstants.kV;
+    private double kSVolts = TurretConstants.kS;
+
+    public TurretIONeo() {
+        SparkMaxConfig config = new SparkMaxConfig();
+        config
+            .inverted(TurretConstants.INVERTED)
+            .idleMode(IdleMode.kBrake)
+            .smartCurrentLimit(TurretConstants.SUPPLY_CURRENT_LIMIT)
+            .voltageCompensation(12.0);
+        config.encoder
+            .positionConversionFactor(DEGREES_PER_MOTOR_ROTATION)
+            .velocityConversionFactor(DEGREES_PER_MOTOR_ROTATION / 60.0);
+        applyGains(config, TurretConstants.kP, TurretConstants.kI, TurretConstants.kD);
+        config.softLimit
+            .forwardSoftLimit(TurretConstants.MAX_ANGLE).forwardSoftLimitEnabled(true)
+            .reverseSoftLimit(TurretConstants.MIN_ANGLE).reverseSoftLimitEnabled(true);
+        SparkUtil.tryUntilOk(5, () ->
+            motor.configure(config, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters));
+
+        encoder = motor.getEncoder();
+        controller = motor.getClosedLoopController();
+        // A Spark MAX keeps its encoder position across a code redeploy, so
+        // redeploying while aimed sideways would call that direction "straight
+        // ahead" for the rest of the power cycle. See BootSeed.
+        if (BootSeed.isFreshPowerCycle("Turret", encoder.getPosition(),
+                Constants.REDEPLOY_DETECT_DEG, "deg")) {
+            encoder.setPosition(0);
+            System.out.println("[Turret] Boot: encoder seeded to 0 deg - the turret must be pointing straight ahead.");
+        }
+
+        boolean simulation = RobotBase.isSimulation();
+        sim = simulation
+            ? new DCMotorSim(
+                LinearSystemId.createDCMotorSystem(
+                    DCMotor.getNEO(1), TurretConstants.SIM_MOI_KG_M2, TurretConstants.GEAR_RATIO),
+                DCMotor.getNEO(1))
+            : null;
+        sparkSim = simulation ? new SparkMaxSim(motor, DCMotor.getNEO(1)) : null;
+    }
+
+    private static void applyGains(SparkMaxConfig config, double kP, double kI, double kD) {
+        config.closedLoop
+            .pid(kP * GAIN_SCALE, kI * GAIN_SCALE, kD * GAIN_SCALE)
+            .outputRange(-1, 1);
+    }
+
+    @Override
+    public void updateInputs(TurretIOInputs inputs) {
+        if (sim != null) {
+            sim.setInputVoltage(sparkSim.getAppliedOutput() * RobotController.getBatteryVoltage());
+            sim.update(Constants.LOOP_PERIOD_SECS);
+            sparkSim.iterate(Math.toDegrees(sim.getAngularVelocityRadPerSec()),
+                RobotController.getBatteryVoltage(), Constants.LOOP_PERIOD_SECS);
+        }
+        inputs.connected = sim != null || motor.getBusVoltage() > 4.0;
+        inputs.positionDeg = encoder.getPosition();
+        inputs.velocityDegPerSec = encoder.getVelocity();
+        inputs.appliedVolts = motor.getAppliedOutput() * motor.getBusVoltage();
+        inputs.supplyCurrentAmps = motor.getOutputCurrent();
+        inputs.temperatureCelsius = motor.getMotorTemperature();
+    }
+
+    @Override
+    public void setAngle(double degrees, double velocityRps) {
+        // Chassis-omega counter-rotation FF in volts (kV is V per mechanism
+        // rot/s) - keeps the turret field-locked while the chassis spins, same
+        // as the Kraken path.
+        double ffVolts = kSVolts * Math.signum(velocityRps) + kVVoltsPerRps * velocityRps;
+        controller.setSetpoint(degrees, ControlType.kPosition,
+            ClosedLoopSlot.kSlot0, ffVolts, ArbFFUnits.kVoltage);
+    }
+
+    @Override
+    public void setGains(double kP, double kI, double kD, double kS, double kV) {
+        kSVolts = kS;
+        kVVoltsPerRps = kV;
+        SparkMaxConfig config = new SparkMaxConfig();
+        applyGains(config, kP, kI, kD);
+        SparkUtil.tryUntilOk(3, () ->
+            motor.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
+    }
+
+    @Override
+    public void setCurrentLimits(double supplyAmps, double statorAmps) {
+        // ONE limit on a Spark MAX, already acting on motor current (see ArmIONeo).
+        SparkMaxConfig config = new SparkMaxConfig();
+        config.smartCurrentLimit((int) Math.round(statorAmps));
+        SparkUtil.tryUntilOk(3, () ->
+            motor.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
+    }
+
+    @Override
+    public void setSoftLimits(double minDegrees, double maxDegrees) {
+        SparkMaxConfig config = new SparkMaxConfig();
+        config.softLimit
+            .forwardSoftLimit(maxDegrees).forwardSoftLimitEnabled(true)
+            .reverseSoftLimit(minDegrees).reverseSoftLimitEnabled(true);
+        SparkUtil.tryUntilOk(3, () ->
+            motor.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
+    }
+
+    @Override public void setDutyCycle(double output) { motor.set(output); }
+    @Override public void setNeutral() { motor.set(0); }
+}

@@ -1,0 +1,20 @@
+{
+  "version": "2025.0",
+  "command": {
+    "type": "sequential",
+    "data": {
+      "commands": [
+        { "type": "path", "data": { "pathName": "Test - Straight 3m" } },
+        { "type": "wait", "data": { "waitTime": 1.0 } },
+        { "type": "path", "data": { "pathName": "Test - Strafe 2m" } },
+        { "type": "wait", "data": { "waitTime": 1.0 } },
+        { "type": "path", "data": { "pathName": "Test - Rotate In Place" } },
+        { "type": "wait", "data": { "waitTime": 1.0 } },
+        { "type": "path", "data": { "pathName": "Test - Square" } }
+      ]
+    }
+  },
+  "resetOdom": false,
+  "folder": "Swerve Tests",
+  "choreoAuto": false
+}

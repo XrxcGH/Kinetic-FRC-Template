@@ -1,0 +1,294 @@
+package frc.robot.subsystems.turret;
+
+import org.littletonrobotics.junction.AutoLogOutput;
+import org.littletonrobotics.junction.Logger;
+
+import frc.robot.Constants.TurretConstants;
+import frc.robot.util.LoggedTunableNumber;
+import frc.robot.util.TunableSpec;
+
+/**
+ * EXAMPLE MECHANISM (state-based + AdvantageKit IO): a limited-travel turret, one
+ * Kraken X60 with a plain position hold (PositionVoltage) and soft limits.
+ * The {@link frc.robot.Superstructure} feeds it the aim angle from
+ * {@link frc.robot.util.AimingCalculator} (shoot on the move).
+ */
+public class Turret {
+
+    private enum ControlMode { POSITION, DUTY_CYCLE, NEUTRAL }
+
+    private final TurretIO io;
+    private final TurretIOInputsAutoLogged inputs = new TurretIOInputsAutoLogged();
+
+    private ControlMode mode = ControlMode.NEUTRAL;
+    private double targetDegrees = 0.0;
+    private double targetVelocityRps = 0.0;
+    private double manualOutput = 0.0;
+    // True when the last requested angle was outside the turret's travel and had
+    // to be trimmed. Without this, a shot the turret physically cannot make looks
+    // perfect: the aim is silently cut to the limit, and isAtTarget() then
+    // measures error against that trimmed number and reports success.
+    private boolean targetClamped = false;
+
+    // ------------------------------------------------------------------
+    // LIVE TUNABLES. Published under /Tuning while the runtime tuning switch is
+    // on (an FMS locks them out), clamped to the declared range ON THE ROBOT, and
+    // re-applied through the IO on change. TUNING-PROTOCOL.md is the contract.
+    //
+    // The group is the job, not the class: a turret exists to point a shot at
+    // something, so it shares a screen with the flywheels. Nobody tunes an aim
+    // without also looking at the shot.
+    //
+    // NOT here: GEAR_RATIO, MOTOR_ID and INVERTED. A gear ratio is a count of
+    // teeth and the other two are wiring. See the comments beside them in
+    // TurretConstants.
+    // ------------------------------------------------------------------
+    private static final String GROUP = "Shooting";
+
+    private final LoggedTunableNumber kP = new LoggedTunableNumber(
+        TunableSpec.number("Turret/kP", TurretConstants.kP)
+            .label("Turret: how hard it holds its aim (P)")
+            .group(GROUP)
+            .unit("volts per rotation of error")
+            .range(0.0, 120.0)
+            .step(0.5)
+            .constant("TurretConstants.kP")
+            .describe("How hard the turret twists when it is not pointing where it was told. "
+                    + "Raise it if the turret is slow to come on target; lower it if the "
+                    + "turret hunts back and forth around the aim.")
+            .build());
+    private final LoggedTunableNumber kI = new LoggedTunableNumber(
+        TunableSpec.number("Turret/kI", TurretConstants.kI)
+            .label("Turret: fixes a small permanent error (I)")
+            .group(GROUP)
+            .unit("volts per rotation of accumulated error")
+            .range(0.0, 20.0)
+            .step(0.05)
+            .constant("TurretConstants.kI")
+            .describe("Builds up extra twist when the turret settles a degree or two off every "
+                    + "time. Try raising the friction number below first.")
+            .build());
+    private final LoggedTunableNumber kD = new LoggedTunableNumber(
+        TunableSpec.number("Turret/kD", TurretConstants.kD)
+            .label("Turret: damping (D)")
+            .group(GROUP)
+            .unit("volts per rotation/sec of error change")
+            .range(0.0, 20.0)
+            .step(0.05)
+            .constant("TurretConstants.kD")
+            .describe("Slows the turret as it arrives. Raise it if the turret swings past the "
+                    + "aim and comes back.")
+            .build());
+    private final LoggedTunableNumber kS = new LoggedTunableNumber(
+        TunableSpec.number("Turret/kS", TurretConstants.kS)
+            .label("Turret: voltage to just start moving")
+            .group(GROUP)
+            .unit("volts")
+            .range(0.0, 2.0)
+            .step(0.01)
+            .constant("TurretConstants.kS")
+            .describe("The push it takes to beat friction and get the turret creeping at all. "
+                    + "A turret that stops a degree short every time usually needs this.")
+            .build());
+    private final LoggedTunableNumber kV = new LoggedTunableNumber(
+        TunableSpec.number("Turret/kV", TurretConstants.kV)
+            .label("Turret: voltage per unit of speed")
+            .group(GROUP)
+            .unit("volts per rotation/sec")
+            .range(0.0, 5.0)
+            .step(0.01)
+            .constant("TurretConstants.kV")
+            .describe("How much voltage it takes to keep the turret turning at a given speed. "
+                    + "It is what lets the turret stay pointed at the target while the whole "
+                    + "robot spins underneath it.")
+            .build());
+
+    private final LoggedTunableNumber allowedError = new LoggedTunableNumber(
+        TunableSpec.number("Turret/AllowedError", TurretConstants.ALLOWED_ERROR)
+            .label("Turret: how close counts as on target")
+            .group(GROUP)
+            .unit("degrees")
+            .range(0.25, 10.0)
+            .step(0.25)
+            .constant("TurretConstants.ALLOWED_ERROR")
+            .describe("How near its aim the turret must be before the robot is willing to "
+                    + "shoot. Tighten it if shots miss left and right; loosen it if the robot "
+                    + "hesitates and never fires.")
+            .build());
+    private final LoggedTunableNumber atTargetMaxVelocity = new LoggedTunableNumber(
+        TunableSpec.number("Turret/AtTargetMaxVelocity", TurretConstants.AT_TARGET_MAX_VELOCITY)
+            .label("Turret: how slow counts as settled")
+            .group(GROUP)
+            .unit("degrees per second")
+            .range(1.0, 120.0)
+            .step(1.0)
+            .constant("TurretConstants.AT_TARGET_MAX_VELOCITY")
+            .describe("The turret must also be turning slower than this to count as on "
+                    + "target. Lower it if the robot fires while the turret is still sweeping "
+                    + "through the aim.")
+            .build());
+    private final LoggedTunableNumber manualSpeedLimit = new LoggedTunableNumber(
+        TunableSpec.number("Turret/ManualSpeedLimit", TurretConstants.MANUAL_SPEED_LIMIT)
+            .label("Turret: manual stick speed cap")
+            .group(GROUP)
+            .unit("fraction of full power")
+            .range(0.02, 0.5)
+            .step(0.01)
+            .constant("TurretConstants.MANUAL_SPEED_LIMIT")
+            .describe("The most power the operator's stick can send when aiming the turret by "
+                    + "hand. Keep it low: hand control drives straight at the travel limits "
+                    + "with nothing slowing it down first.")
+            .build());
+
+    // ---- Frozen while the robot is enabled (safety contract rule 3) ----
+    private final LoggedTunableNumber supplyCurrentLimit = new LoggedTunableNumber(
+        TunableSpec.number("Turret/SupplyCurrentLimit", TurretConstants.SUPPLY_CURRENT_LIMIT)
+            .label("Turret: battery current limit")
+            .group(GROUP)
+            .unit("amps")
+            .range(10.0, 60.0)
+            .step(1.0)
+            .unsafeWhileEnabled()
+            .constant("TurretConstants.SUPPLY_CURRENT_LIMIT")
+            .describe("How much current the turret may draw from the battery. Protects the "
+                    + "battery and the breaker, not the motor. Takes effect the next time the "
+                    + "robot is disabled.")
+            .build());
+    private final LoggedTunableNumber statorCurrentLimit = new LoggedTunableNumber(
+        TunableSpec.number("Turret/StatorCurrentLimit", TurretConstants.STATOR_CURRENT_LIMIT)
+            .label("Turret: motor current limit")
+            .group(GROUP)
+            .unit("amps")
+            .range(15.0, 80.0)
+            .step(1.0)
+            .unsafeWhileEnabled()
+            .constant("TurretConstants.STATOR_CURRENT_LIMIT")
+            .describe("The limit that protects the motor when the turret runs into the end of "
+                    + "its travel and sits there straining. Lower it if the motor gets hot. "
+                    + "Takes effect the next time the robot is disabled.")
+            .build());
+    // These two ARE the wire wrap. Widening them while the turret is spinning is
+    // how a wiring harness gets torn out, which is why the edit waits for the next
+    // disable - and why the range stops well short of a full extra turn.
+    private final LoggedTunableNumber minAngle = new LoggedTunableNumber(
+        TunableSpec.number("Turret/MinAngle", TurretConstants.MIN_ANGLE)
+            .label("Turret: furthest it may turn one way")
+            .group(GROUP)
+            .unit("degrees")
+            .range(-270.0, 0.0)
+            .step(1.0)
+            .unsafeWhileEnabled()
+            .constant("TurretConstants.MIN_ANGLE")
+            .describe("The software stop on one side. Set it inside whatever the wiring can "
+                    + "physically take, because past this point the harness is what stops the "
+                    + "turret. Takes effect the next time the robot is disabled.")
+            .build());
+    private final LoggedTunableNumber maxAngle = new LoggedTunableNumber(
+        TunableSpec.number("Turret/MaxAngle", TurretConstants.MAX_ANGLE)
+            .label("Turret: furthest it may turn the other way")
+            .group(GROUP)
+            .unit("degrees")
+            .range(0.0, 270.0)
+            .step(1.0)
+            .unsafeWhileEnabled()
+            .constant("TurretConstants.MAX_ANGLE")
+            .describe("The software stop on the other side. Same warning as the one above. "
+                    + "Takes effect the next time the robot is disabled.")
+            .build());
+
+    public Turret(TurretIO io) {
+        this.io = io;
+    }
+
+    public void periodic() {
+        io.updateInputs(inputs);
+        Logger.processInputs("Turret", inputs);
+
+        // Non-short-circuit OR so every tunable's change edge is consumed each loop.
+        if (kP.hasChanged() | kI.hasChanged() | kD.hasChanged()
+                | kS.hasChanged() | kV.hasChanged()) {
+            io.setGains(kP.get(), kI.get(), kD.get(), kS.get(), kV.get());
+        }
+        // Declared unsafeWhileEnabled, so these only ever report a change while
+        // the robot is DISABLED; the edit is held until then. Re-applying a config
+        // does not command motion (safety contract rule 4).
+        if (supplyCurrentLimit.hasChanged() | statorCurrentLimit.hasChanged()) {
+            io.setCurrentLimits(supplyCurrentLimit.get(), statorCurrentLimit.get());
+        }
+        if (minAngle.hasChanged() | maxAngle.hasChanged()) {
+            io.setSoftLimits(minAngle.get(), maxAngle.get());
+            // Pull the standing aim back into the new travel. Without this the
+            // turret would keep asking for an angle the controller now refuses and
+            // would never report being on target again. Re-running the clamp also
+            // re-states TargetClamped honestly for the narrowed travel.
+            targetDegrees = clamp(targetDegrees);
+        }
+
+        switch (mode) {
+            case POSITION: io.setAngle(targetDegrees, targetVelocityRps); break;
+            case DUTY_CYCLE: io.setDutyCycle(manualOutput); break;
+            case NEUTRAL: io.setNeutral(); break;
+        }
+    }
+
+    /** Aim to an angle (degrees). */
+    public void setAngle(double degrees) {
+        targetDegrees = clamp(degrees);
+        targetVelocityRps = 0.0;
+        mode = ControlMode.POSITION;
+    }
+
+    /** Aim to a field-locked angle with an omega feedforward to counter chassis rotation. */
+    public void setAngleWithChassisFF(double degrees, double chassisOmegaRadPerSec) {
+        targetDegrees = clamp(degrees);
+        targetVelocityRps = -chassisOmegaRadPerSec / (2.0 * Math.PI); // rad/s -> turret rot/s, counter-rotating
+        mode = ControlMode.POSITION;
+    }
+
+    /**
+     * True when the turret was asked to point somewhere outside its travel and
+     * the request had to be trimmed to a limit. The shooting gate reads this and
+     * refuses to fire: a shot the mechanism cannot physically make should be held
+     * on to, not thrown away.
+     *
+     * A turret with more than a full turn of travel can often reach a "blocked"
+     * bearing by unwrapping the other way around instead of clamping. That is
+     * worth building once your wire management allows it; clamping is the honest
+     * answer until then.
+     */
+    @AutoLogOutput(key = "Turret/TargetClamped")
+    public boolean isTargetClamped() { return targetClamped; }
+
+    public void holdCurrentAngle() { setAngle(getAngleDegrees()); }
+
+    public void setManual(double stickInput) {
+        if (Math.abs(stickInput) >= TurretConstants.MANUAL_DEADBAND) {
+            manualOutput = stickInput * manualSpeedLimit.get();
+            mode = ControlMode.DUTY_CYCLE;
+        } else if (mode == ControlMode.DUTY_CYCLE) {
+            holdCurrentAngle();
+        }
+    }
+
+    public void stop() { mode = ControlMode.NEUTRAL; }
+
+    /** The travel bounds, which are themselves live (and frozen while enabled). */
+    private double clamp(double deg) {
+        double limited = Math.max(minAngle.get(), Math.min(maxAngle.get(), deg));
+        targetClamped = limited != deg;
+        return limited;
+    }
+
+    public double getAngleDegrees() { return inputs.positionDeg; }
+    public boolean isConnected() { return inputs.connected; }
+
+    @AutoLogOutput(key = "Turret/TargetDeg")
+    public double getTargetDegrees() { return targetDegrees; }
+
+    /** At target means close AND slow (see Arm) - this gates live firing. */
+    @AutoLogOutput(key = "Turret/AtTarget")
+    public boolean isAtTarget() {
+        return Math.abs(inputs.positionDeg - targetDegrees) <= allowedError.get()
+            && Math.abs(inputs.velocityDegPerSec) <= atTargetMaxVelocity.get();
+    }
+}

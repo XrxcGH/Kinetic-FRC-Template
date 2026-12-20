@@ -1,0 +1,250 @@
+package frc.robot;
+
+/**
+ * ============================================================================
+ *  SENSOR CATALOG & INTEGRATION GUIDE  (reference only - nothing is wired up)
+ * ============================================================================
+ *
+ * By design, NO subsystem in this template reads a sensor. Mechanisms are pure
+ * actuators, and the {@link Superstructure} advances state on operator input /
+ * timers by default. This file is the catalog: for every popular FRC sensor it
+ * gives (1) an integration note and (2) ready-to-paste reference code, all in
+ * comment blocks so it compiles with zero dependencies and nothing runs until
+ * you choose to add it.
+ *
+ * ---------------------------------------------------------------------------
+ *  READ THIS BEFORE YOU BUY: 2027 AND SYSTEMCORE
+ * ---------------------------------------------------------------------------
+ *  In 2027 SystemCore replaces the roboRIO, and it drops some of the ports and
+ *  classes this catalog uses. A sensor that cannot plug into next year's
+ *  controller is a purchase, not a bug, so no migration tool fixes it. Entries
+ *  below that are affected say so on their own line, and SYSTEMCORE.md at the
+ *  project root is the short checklist to work through before you order parts.
+ *  The short version: CAN sensors are the safe answer, which is why everything
+ *  this template actually drives (Kraken, Spark MAX, CANcoder, Pigeon 2, CANdle)
+ *  is already on CAN.
+ *  DIO (entries 1, 2, 6) still exists on SystemCore through its Smart IO, but
+ *  channel numbers and wiring will not match a roboRIO, so treat every DIO port
+ *  number below as a placeholder to re-check.
+ *
+ * ---------------------------------------------------------------------------
+ *  HOW TO ADD A SENSOR TO A MECHANISM / THE STATE MACHINE  (the general recipe)
+ * ---------------------------------------------------------------------------
+ *  1. Add a field for the sensor to the subsystem's IO layer, OR keep it here in
+ *     a small `Sensors` wrapper the Superstructure owns. For DETERMINISTIC AKit
+ *     REPLAY, the sensor reading must be LOGGED: put it in an IO @AutoLog inputs
+ *     struct (e.g. add `public boolean beamBroken = false;` to IntakeIOInputs and
+ *     fill it in IntakeIOTalonFX.updateInputs), then read `inputs.beamBroken`.
+ *     A sensor read directly here (not through an IO) will NOT replay.
+ *  2. Expose a boolean/double getter (e.g. `hasPiece()`, `distanceMeters()`).
+ *  3. Use it where a decision is made - most often a Superstructure transition,
+ *     e.g. change {@code SuperState.INTAKE} to auto-advance to HOLD:
+ *        if (state == SuperState.INTAKE && intake.hasPiece()) state = HOLD;
+ *  4. Wire "has game piece" into the LEDs supplier in RobotContainer
+ *     (currently a placeholder {@code () -> false}).
+ *
+ *  WHAT TO CHANGE PER SENSOR TYPE:
+ *   - DIGITAL (beam break, limit switch): a channel number (DIO port) and the
+ *     "tripped" polarity (which boolean value means "present"). Output: boolean.
+ *   - CAN (CANrange, CANcoder): a CAN ID and device config; output: a distance or
+ *     angle (double). No DIO/analog channel needed.
+ *   - ANALOG (ultrasonic MaxBotix, potentiometer): an analog channel and a
+ *     voltage->units scale + offset. Output: double.
+ *   - I2C / onboard (REV Color Sensor V3): a port (kOnboard/kMXP); output: a Color
+ *     / proximity. Watch the well-known I2C-lockup caveat (below).
+ *   - ABSOLUTE ENCODER (Through Bore, CANcoder): a channel/ID and a zero offset;
+ *     use it to SEED a mechanism's position at boot (see Arm's note on this).
+ *   - VENDOR ToF (LaserCAN, PlayingWithFusion): also add the vendordep JSON.
+ * ============================================================================
+ *
+ * ---------------------------------------------------------------------------
+ *  1) BEAM BREAK  (digital, DIO) - the most common game-piece detector
+ * ---------------------------------------------------------------------------
+ *  Integration: cheapest, most reliable "is a piece here" sensor. Most break
+ *  the beam -> pull the DIO LOW, so `get()` reads false when a piece is present.
+ *  Change: DIO_PORT; flip TRUE_WHEN_BROKEN if your wiring is inverted.
+ *
+ *    import edu.wpi.first.wpilibj.DigitalInput;
+ *
+ *    private final DigitalInput beamBreak = new DigitalInput(DIO_PORT);
+ *    private static final boolean TRUE_WHEN_BROKEN = true;
+ *    public boolean hasPiece() {
+ *        boolean beamIntact = beamBreak.get();          // true = beam unbroken
+ *        return TRUE_WHEN_BROKEN ? !beamIntact : beamIntact;
+ *    }
+ *    // Debounce single-loop noise:
+ *    //   private final edu.wpi.first.math.filter.Debouncer db =
+ *    //       new edu.wpi.first.math.filter.Debouncer(0.04, Debouncer.DebounceType.kBoth);
+ *    //   ... hasPiece = db.calculate(rawReading);
+ *
+ * ---------------------------------------------------------------------------
+ *  2) LIMIT SWITCH  (digital, DIO) - hard-stop / home detection
+ * ---------------------------------------------------------------------------
+ *  Integration: detect an arm/elevator at a hard stop to zero its encoder.
+ *  Change: DIO_PORT; NORMALLY_OPEN (get()==true when pressed?) per your switch.
+ *
+ *    import edu.wpi.first.wpilibj.DigitalInput;
+ *    private final DigitalInput limit = new DigitalInput(DIO_PORT);
+ *    public boolean atHardStop() { return NORMALLY_OPEN ? limit.get() : !limit.get(); }
+ *    // On the rising edge, re-seed the mechanism: if (atHardStop()) io.resetPosition(0);
+ *    // Tip: a Kraken can also use a hardware reverse/forward limit via
+ *    // HardwareLimitSwitchConfigs (config.HardwareLimitSwitch.*), no DIO needed.
+ *
+ * ---------------------------------------------------------------------------
+ *  3) CTRE CANrange  (CAN, time-of-flight proximity) - 1-300 cm, 100 Hz
+ * ---------------------------------------------------------------------------
+ *  Integration: a CAN distance sensor with on-device proximity detection - great
+ *  for intakes. Uses Phoenix 6 (already a vendordep). For REPLAY, log both
+ *  getIsDetected() and getDistance() into your IO inputs.
+ *  Change: CAN_ID; THRESHOLD_METERS (the "detected" distance).
+ *
+ *    import com.ctre.phoenix6.hardware.CANrange;
+ *    import com.ctre.phoenix6.configs.CANrangeConfiguration;
+ *
+ *    private final CANrange canRange = new CANrange(CAN_ID);
+ *    { // in the constructor:
+ *        CANrangeConfiguration cfg = new CANrangeConfiguration();
+ *        cfg.ProximityParams.ProximityThreshold = THRESHOLD_METERS; // e.g. 0.1
+ *        canRange.getConfigurator().apply(cfg);
+ *    }
+ *    public double distanceMeters() { return canRange.getDistance().getValueAsDouble(); }
+ *    public boolean isDetected()    { return canRange.getIsDetected().getValue(); }
+ *
+ * ---------------------------------------------------------------------------
+ *  4) REV Color Sensor V3  (I2C) - color + IR proximity (game-piece ID)
+ * ---------------------------------------------------------------------------
+ *  Integration: reads color (to tell alliance/game-piece colors apart) and a
+ *  short-range IR proximity. REVLib is already a vendordep.
+ *  Change: PORT (kOnboard or kMXP); compare against known target colors.
+ *  CAUTION: the onboard I2C port has a well-documented lockup risk that can
+ *  hang the roboRIO loop - many teams use the MXP port or avoid I2C entirely.
+ *  2027, NOT VERIFIED: SystemCore has neither the roboRIO onboard I2C port nor
+ *  the MXP connector in the same form, and we could not confirm what the
+ *  replacement path for this sensor is. If telling game pieces apart by color
+ *  matters to your 2027 design, plan on a CAN sensor and read REV's own guidance
+ *  before you order.
+ *
+ *    import com.revrobotics.ColorSensorV3;
+ *    import edu.wpi.first.wpilibj.I2C;
+ *    import edu.wpi.first.wpilibj.util.Color;
+ *
+ *    private final ColorSensorV3 colorSensor = new ColorSensorV3(I2C.Port.kOnboard);
+ *    public Color getColor()      { return colorSensor.getColor(); }
+ *    public int   getProximity()  { return colorSensor.getProximity(); } // higher = closer
+ *    public boolean isTargetColor(Color target, double tol) {
+ *        Color c = getColor();
+ *        return Math.abs(c.red - target.red) < tol
+ *            && Math.abs(c.green - target.green) < tol
+ *            && Math.abs(c.blue - target.blue) < tol;
+ *    }
+ *
+ * ---------------------------------------------------------------------------
+ *  5) ULTRASONIC  (cheap distance) - PREFER A CAN RANGE SENSOR
+ * ---------------------------------------------------------------------------
+ *  Integration: cheap distance, but noisy and cross-talk prone; usually filtered.
+ *  2027: this entry used to show WPILib's ping/echo ultrasonic class. SystemCore
+ *  removes it outright, so a team following that advice would buy a sensor and
+ *  write code with nowhere to run next year. Use a CAN range sensor instead:
+ *  entry 3 (CTRE CANrange), entry 9 (Grapple LaserCAN) or entry 10 (Playing With
+ *  Fusion). They cost more, which is why this is a decision to make before the
+ *  order goes in rather than after.
+ *  Still fine on 2026 if you already own an analog MaxBotix:
+ *  Change: ANALOG_CHANNEL; VOLTS_TO_METERS scale for your specific sensor.
+ *
+ *    import edu.wpi.first.wpilibj.AnalogInput;
+ *    private final AnalogInput ultra = new AnalogInput(ANALOG_CHANNEL);
+ *    public double distanceMeters() { return ultra.getVoltage() * VOLTS_TO_METERS; }
+ *
+ *  NOT VERIFIED: analog INPUT is not on the published 2027 removal list (analog
+ *  output, analog gyro and analog trigger are), but SystemCore has no roboRIO
+ *  analog breakout and routes I/O through Smart IO, so the channel numbering and
+ *  the wiring change even if the class survives. Check the 2027 docs first.
+ *
+ * ---------------------------------------------------------------------------
+ *  6) REV Through Bore ABSOLUTE ENCODER  (duty-cycle on a DIO)
+ * ---------------------------------------------------------------------------
+ *  Integration: absolute shaft angle - use it to SEED a mechanism's position at
+ *  boot so an arm/turret/wrist knows its true angle without a homing move (then
+ *  delete that mechanism's boot-seed to START_ANGLE). For REPLAY, log the angle.
+ *  Change: DIO_PORT; OFFSET_ROTATIONS (reading with the mechanism at 0);
+ *  FULL_RANGE if it rides a geared shaft (not 1:1 on the mechanism).
+ *
+ *    import edu.wpi.first.wpilibj.DutyCycleEncoder;
+ *    private final DutyCycleEncoder throughBore = new DutyCycleEncoder(DIO_PORT);
+ *    public double angleDegrees() {
+ *        return (throughBore.get() - OFFSET_ROTATIONS) * 360.0; // 1:1 on the mechanism
+ *    }
+ *    // Seed at boot:  motor.setPosition(angleDegrees() / 360.0);
+ *
+ * ---------------------------------------------------------------------------
+ *  7) CTRE CANcoder  (CAN absolute encoder)
+ * ---------------------------------------------------------------------------
+ *  Integration: the cleanest absolute angle option on a Phoenix bus. For an arm,
+ *  prefer FUSING it into the TalonFX (FeedbackSensorSource = FusedCANcoder,
+ *  FeedbackRemoteSensorID, RotorToSensorRatio) instead of reading it here.
+ *  Change: CAN_ID; MagnetOffset (rotations); SensorDirection.
+ *
+ *    import com.ctre.phoenix6.hardware.CANcoder;
+ *    import com.ctre.phoenix6.configs.CANcoderConfiguration;
+ *    private final CANcoder cancoder = new CANcoder(CAN_ID);
+ *    { CANcoderConfiguration cfg = new CANcoderConfiguration();
+ *      cfg.MagnetSensor.MagnetOffset = OFFSET_ROTATIONS;
+ *      cancoder.getConfigurator().apply(cfg); }
+ *    public double angleDegrees() { return cancoder.getAbsolutePosition().getValueAsDouble() * 360.0; }
+ *
+ * ---------------------------------------------------------------------------
+ *  8) ANALOG POTENTIOMETER  (analog absolute-ish angle/position)
+ * ---------------------------------------------------------------------------
+ *  Change: ANALOG_CHANNEL; FULL_RANGE (units across 0-5 V) and OFFSET.
+ *
+ *    import edu.wpi.first.wpilibj.AnalogPotentiometer;
+ *    // AnalogPotentiometer(channel, fullRange, offset): scales 0-1 * fullRange + offset
+ *    private final AnalogPotentiometer pot = new AnalogPotentiometer(ANALOG_CHANNEL, FULL_RANGE_DEG, OFFSET_DEG);
+ *    public double angleDegrees() { return pot.get(); }
+ *
+ *  2027, NOT VERIFIED: same analog caveat as entry 5. The class is not on the
+ *  removal list, but SystemCore has no roboRIO analog breakout, so the channel
+ *  and the wiring change. A CANcoder (entry 7) sidesteps the question entirely.
+ *
+ * ---------------------------------------------------------------------------
+ *  9) GRAPPLE LaserCAN  (CAN time-of-flight) - REQUIRES A VENDORDEP
+ * ---------------------------------------------------------------------------
+ *  Integration: popular high-accuracy ToF over CAN. Add the GrappleHook /
+ *  "GrappleRobotics" vendordep first (Install New Libraries -> URL), then:
+ *  Change: CAN_ID; ranging mode / region of interest.
+ *
+ *    // import au.grapplerobotics.LaserCan;
+ *    // private final LaserCan laser = new LaserCan(CAN_ID);
+ *    // public double distanceMeters() {
+ *    //     var m = laser.getMeasurement();
+ *    //     return (m != null && m.status == LaserCan.LASERCAN_STATUS_VALID_MEASUREMENT)
+ *    //         ? m.distance_mm / 1000.0 : Double.NaN;
+ *    // }
+ *
+ * ---------------------------------------------------------------------------
+ * 10) PLAYING WITH FUSION Time-of-Flight  (CAN) - REQUIRES A VENDORDEP
+ * ---------------------------------------------------------------------------
+ *  Integration: add the "Playing With Fusion" vendordep, then:
+ *  Change: CAN_ID; ranging mode; sample time.
+ *
+ *    // import com.playingwithfusion.TimeOfFlight;
+ *    // private final TimeOfFlight tof = new TimeOfFlight(CAN_ID);
+ *    // { tof.setRangingMode(TimeOfFlight.RangingMode.Short, 24); }
+ *    // public double distanceMeters() { return tof.getRange() / 1000.0; } // mm -> m
+ *
+ * ---------------------------------------------------------------------------
+ * 11) IMU  (Pigeon 2 / navX) - NOTE
+ * ---------------------------------------------------------------------------
+ *  The drivetrain already owns a Pigeon 2 (see swerve GyroIOPigeon2 /
+ *  SwerveConstants). Add a standalone IMU only for a non-drive need. Pigeon 2 is Phoenix 6:
+ *  `new com.ctre.phoenix6.hardware.Pigeon2(CAN_ID)`; navX is `AHRS` from the
+ *  Studica/Kauai vendordep.
+ *  2027, NOT VERIFIED: the navX2-MXP is an SPI/MXP device, and SPI plus every SPI
+ *  IMU is removed on SystemCore, which also carries an IMU of its own. We could
+ *  not confirm which navX variants survive, so treat navX as an open question for
+ *  2027 and Pigeon 2 on CAN as the answer that is safe either way.
+ * ============================================================================
+ */
+public final class Sensors {
+    private Sensors() {} // Reference catalog only - never instantiated.
+}

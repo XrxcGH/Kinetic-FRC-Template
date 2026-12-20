@@ -1,0 +1,44 @@
+import org.gradle.internal.os.OperatingSystem
+
+pluginManagement {
+    repositories {
+        mavenLocal()
+        gradlePluginPortal()
+        // The season this project targets. If you change it, change it in
+        // .wpilib/wpilib_preferences.json ("projectYear") and in the JDK path in
+        // gradle.properties too - all three have to name the same year.
+        String frcYear = '2026'
+        File frcHome
+        if (OperatingSystem.current().isWindows()) {
+            String publicFolder = System.getenv('PUBLIC')
+            if (publicFolder == null) {
+                publicFolder = "C:\\Users\\Public"
+            }
+            def homeRoot = new File(publicFolder, "wpilib")
+            frcHome = new File(homeRoot, frcYear)
+        } else {
+            def userFolder = System.getProperty("user.home")
+            def homeRoot = new File(userFolder, "wpilib")
+            frcHome = new File(homeRoot, frcYear)
+        }
+        def frcHomeMaven = new File(frcHome, 'maven')
+        // The WPILib installer leaves an offline copy of every WPILib artifact
+        // here. Say out loud when it is missing: without it the build has to
+        // reach the internet for everything, and on a machine with no connection
+        // it fails at plugin resolution with a message that never mentions
+        // WPILib. Warn instead of failing, because a machine with internet can
+        // still build from the plugin portal.
+        if (!frcHomeMaven.exists()) {
+            println "WARNING: no WPILib ${frcYear} installation found at ${frcHome}"
+            println "         Install WPILib ${frcYear} first, or every dependency has to come"
+            println "         from the internet and an offline build cannot work."
+        }
+        maven {
+            name 'frcHome'
+            url frcHomeMaven
+        }
+    }
+}
+
+Properties props = System.getProperties();
+props.setProperty("org.gradle.internal.native.headers.unresolved.dependencies.ignore", "true");

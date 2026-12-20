@@ -1,0 +1,8 @@
+{
+    "recommendations": [
+        "wpilib.vscode-wpilib",
+        "redhat.java",
+        "vscjava.vscode-java-debug",
+        "vscjava.vscode-java-dependency"
+    ]
+}
