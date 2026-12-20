@@ -106,6 +106,22 @@ task(replayWatch, type: JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
 }
 
+// `./gradlew syncPathPlannerSettings` - writes the derived fields of
+// src/main/deploy/pathplanner/settings.json (max speed, wheel, gearing, drive
+// motor and current limit, frame, mass, MOI, COF) from Constants, so a motor or
+// module swap is a one-file edit. Only those keys change; the GUI's own keys
+// and layout stay. test and every deploy task run it first. The robot builds
+// its PathPlanner config in code and does not read the file; the GUI does.
+def syncPathPlannerSettings = tasks.register("syncPathPlannerSettings", JavaExec) {
+    group = "build"
+    description = "Writes the derived PathPlanner GUI settings from Constants."
+    mainClass = "frc.robot.hardware.PathPlannerSettingsWriter"
+    classpath = sourceSets.main.runtimeClasspath
+    args file("src/main/deploy/pathplanner/settings.json").absolutePath
+}
+test.dependsOn syncPathPlannerSettings
+tasks.matching { it.name.startsWith("deploy") }.configureEach { dependsOn syncPathPlannerSettings }
+
 // ---- Git provenance (no external plugin, works offline) ----
 // Generates frc/robot/BuildConstants.java so every log can be traced to the
 // exact commit that produced it, and dirty-tree deploys announce themselves

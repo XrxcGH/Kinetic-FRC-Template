@@ -67,14 +67,18 @@ public final class PhoenixUtil {
         }
         for (TalonFX device : devices) {
             if (!isProLicensed(device)) {
-                String msg = "PHOENIX_PRO is true but " + what + " TalonFX " + device.getDeviceID()
+                licenseAlert("PHOENIX_PRO is true but " + what + " TalonFX " + device.getDeviceID()
                     + " reports no Pro license; it will refuse the FOC requests. License it or set "
-                    + "Constants.Hardware.PHOENIX_PRO to false.";
-                System.err.println("[PhoenixUtil] " + msg);
-                Alert alert = new Alert("Hardware: " + msg, AlertType.kWarning);
-                alert.set(true);
-                LICENSE_ALERTS.add(alert);
+                    + "Constants.Hardware.PHOENIX_PRO to false.");
             }
         }
+    }
+
+    /** Prints {@code msg} and raises it as a warning alert that stays up. */
+    public static void licenseAlert(String msg) {
+        System.err.println("[PhoenixUtil] " + msg);
+        Alert alert = new Alert("Hardware: " + msg, AlertType.kWarning);
+        alert.set(true);
+        LICENSE_ALERTS.add(alert);
     }
 }

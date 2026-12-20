@@ -4,6 +4,7 @@ import static edu.wpi.first.units.Units.Second;
 import static edu.wpi.first.units.Units.Volts;
 
 import com.pathplanner.lib.auto.AutoBuilder;
+import com.pathplanner.lib.config.ModuleConfig;
 import com.pathplanner.lib.config.PIDConstants;
 import com.pathplanner.lib.config.RobotConfig;
 import com.pathplanner.lib.controllers.PPHolonomicDriveController;
@@ -248,9 +249,29 @@ public class Swerve implements Subsystem {
         PhoenixOdometryThread.getInstance().start();
     }
 
+    /**
+     * PathPlanner's model of this robot, built from the resolved hardware rather
+     * than read from deploy/pathplanner/settings.json, so a motor or module swap
+     * in Constants reaches the path follower with no GUI edit. The build writes
+     * the same numbers into settings.json for the GUI's previews
+     * (syncPathPlannerSettings), and PathPlannerSettingsSyncTest checks the two
+     * agree.
+     */
+    public static RobotConfig pathPlannerConfig() {
+        ModuleConfig module = new ModuleConfig(
+            Resolved.Swerve.wheelRadiusMeters(),
+            Resolved.Swerve.maxLinearSpeedMps(),
+            SwerveConstants.WHEEL_COF,
+            Resolved.Swerve.driveDcMotor(1).withReduction(Resolved.Swerve.driveGearRatio()),
+            Resolved.Swerve.driveCurrentLimit(),
+            1);
+        return new RobotConfig(
+            SwerveConstants.ROBOT_MASS_KG, Resolved.Swerve.robotMoi(), module, SwerveConstants.MODULE_TRANSLATIONS);
+    }
+
     private void configureAutoBuilder() {
         try {
-            RobotConfig config = RobotConfig.fromGUISettings();
+            RobotConfig config = pathPlannerConfig();
             AutoBuilder.configure(
                 this::getPose,
                 this::resetPose,
@@ -265,7 +286,7 @@ public class Swerve implements Subsystem {
                 AllianceFlipUtil::shouldFlip,
                 this);
         } catch (Exception ex) {
-            DriverStation.reportError("Failed to load PathPlanner config and configure AutoBuilder", ex.getStackTrace());
+            DriverStation.reportError("Failed to build the PathPlanner config and configure AutoBuilder", ex.getStackTrace());
         }
     }
 

@@ -22,16 +22,25 @@ import edu.wpi.first.units.measure.Angle;
 import edu.wpi.first.units.measure.AngularVelocity;
 import edu.wpi.first.units.measure.Current;
 import edu.wpi.first.units.measure.Voltage;
+import edu.wpi.first.wpilibj.RobotBase;
 
 import frc.robot.Constants.SwerveConstants;
 import frc.robot.Constants.SwerveConstants.ModuleConfig;
+import frc.robot.hardware.Derived.EncoderMode;
 import frc.robot.hardware.Resolved;
+import frc.robot.util.PhoenixUtil;
 
 /**
  * Kraken X60 (TalonFX) swerve module: drive in closed-loop velocity, steer in
- * closed-loop position with a fused CANcoder (continuous wrap). Selected on the
+ * closed-loop position on the CANcoder (continuous wrap). Selected on the
  * real robot when {@link frc.robot.Constants.Hardware#DRIVE_MOTOR} is a TalonFX motor. Feeds the
  * high-frequency {@link PhoenixOdometryThread} with its position signals.
+ *
+ * <p>The CANcoder is fused into the steer TalonFX when
+ * {@link frc.robot.Constants.Hardware#PHOENIX_PRO} is true, and a remote sensor
+ * otherwise (the resolved encoder mode). A fused module whose steer TalonFX
+ * reports no Pro license falls back to remote and raises an alert. Every
+ * request asks for FOC exactly when the resolved drive or steer motor uses it.
  */
 public class ModuleIOTalonFX implements ModuleIO {
 
@@ -54,10 +63,12 @@ public class ModuleIOTalonFX implements ModuleIO {
     private final Queue<Double> drivePositionQueue;
     private final Queue<Double> turnPositionQueue;
 
-    private final VelocityVoltage driveVelocityRequest = new VelocityVoltage(0).withSlot(0);
-    private final VoltageOut driveVoltageRequest = new VoltageOut(0);
-    private final PositionVoltage turnPositionRequest = new PositionVoltage(0).withSlot(0);
-    private final VoltageOut turnVoltageRequest = new VoltageOut(0);
+    private final VelocityVoltage driveVelocityRequest = new VelocityVoltage(0).withSlot(0)
+        .withEnableFOC(Resolved.Swerve.driveFoc());
+    private final VoltageOut driveVoltageRequest = new VoltageOut(0).withEnableFOC(Resolved.Swerve.driveFoc());
+    private final PositionVoltage turnPositionRequest = new PositionVoltage(0).withSlot(0)
+        .withEnableFOC(Resolved.Swerve.steerFoc());
+    private final VoltageOut turnVoltageRequest = new VoltageOut(0).withEnableFOC(Resolved.Swerve.steerFoc());
 
     private final TalonFXConfiguration driveConfig = new TalonFXConfiguration();
     private final TalonFXConfiguration turnConfig = new TalonFXConfiguration();
@@ -86,12 +97,13 @@ public class ModuleIOTalonFX implements ModuleIO {
         driveConfig.Slot0.kP = SwerveConstants.DRIVE_kP * 2.0 * Math.PI;
         driveTalon.getConfigurator().apply(driveConfig);
         driveTalon.setPosition(0);
+        PhoenixUtil.warnIfUnlicensed(Resolved.Swerve.driveFoc(), "Swerve drive", driveTalon);
 
         turnConfig.MotorOutput.Inverted = cfg.turnInverted()
             ? InvertedValue.Clockwise_Positive : InvertedValue.CounterClockwise_Positive;
         turnConfig.MotorOutput.NeutralMode = NeutralModeValue.Brake;
         turnConfig.Feedback.FeedbackRemoteSensorID = cfg.cancoderId();
-        turnConfig.Feedback.FeedbackSensorSource = FeedbackSensorSourceValue.FusedCANcoder;
+        turnConfig.Feedback.FeedbackSensorSource = steerSensorSource(turnTalon);
         turnConfig.Feedback.RotorToSensorRatio = Resolved.Swerve.turnGearRatio();
         turnConfig.ClosedLoopGeneral.ContinuousWrap = true;
         turnConfig.CurrentLimits.StatorCurrentLimit = Resolved.Swerve.steerCurrentLimit();
@@ -99,6 +111,7 @@ public class ModuleIOTalonFX implements ModuleIO {
         turnConfig.Slot0.kP = SwerveConstants.TURN_kP * 2.0 * Math.PI; // V/rad -> V/rot
         turnConfig.Slot0.kD = SwerveConstants.TURN_kD * 2.0 * Math.PI;
         turnTalon.getConfigurator().apply(turnConfig);
+        PhoenixUtil.warnIfUnlicensed(Resolved.Swerve.steerFoc(), "Swerve steer", turnTalon);
 
         drivePosition = driveTalon.getPosition();
         driveVelocity = driveTalon.getVelocity();
@@ -122,6 +135,24 @@ public class ModuleIOTalonFX implements ModuleIO {
         timestampQueue = PhoenixOdometryThread.getInstance().makeTimestampQueue();
         drivePositionQueue = PhoenixOdometryThread.getInstance().registerSignal(drivePosition);
         turnPositionQueue = PhoenixOdometryThread.getInstance().registerSignal(turnPosition);
+    }
+
+    /**
+     * Fused when the resolved mode says so and the steer TalonFX is licensed;
+     * remote otherwise. Phoenix also falls back on its own, but choosing here
+     * makes the log and the alert say which one is running.
+     */
+    private static FeedbackSensorSourceValue steerSensorSource(TalonFX turn) {
+        if (Resolved.Swerve.encoderMode() != EncoderMode.FUSED_CANCODER) {
+            return FeedbackSensorSourceValue.RemoteCANcoder;
+        }
+        if (RobotBase.isSimulation() || PhoenixUtil.isProLicensed(turn)) {
+            return FeedbackSensorSourceValue.FusedCANcoder;
+        }
+        PhoenixUtil.licenseAlert("PHOENIX_PRO is true but swerve steer TalonFX " + turn.getDeviceID()
+            + " reports no Pro license, so its CANcoder runs as a remote sensor instead of fused. License it or "
+            + "set Constants.Hardware.PHOENIX_PRO to false.");
+        return FeedbackSensorSourceValue.RemoteCANcoder;
     }
 
     @Override

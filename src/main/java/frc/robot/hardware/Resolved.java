@@ -557,6 +557,18 @@ public final class Resolved {
 
         public static double driveKv() { return v().driveKv().value(); }
 
+        /** The physics drive kV (V per wheel rad/s), even when DRIVE_kV is typed. The simulator's plant matches it. */
+        public static double derivedDriveKv() { return v().driveKv().derived(); }
+
+        /** The motor's free speed through the ratio and the wheel (m/s), whatever MAX_LINEAR_SPEED_MPS says. */
+        public static double theoreticalMaxSpeedMps() { return v().theoreticalMaxSpeedMps(); }
+
+        /** True when the drive TalonFXs request FOC: PHOENIX_PRO and a motor that can run it. */
+        public static boolean driveFoc() { return v().driveFoc(); }
+
+        /** True when the steer TalonFXs request FOC. */
+        public static boolean steerFoc() { return v().steerFoc(); }
+
         public static double odometryFrequencyHz() { return v().odometryFrequencyHz().value(); }
 
         public static double driveCurrentLimit() { return v().driveCurrentLimit().value(); }

@@ -283,20 +283,20 @@ public final class Constants {
         public static final double TURN_GEAR_RATIO = AUTO;  // FIXED/AUTO
 
         // --- Speed ---
-        // Free speed (m/s) at 12 V. VERIFY with SysId; keep settings.json "maxDriveSpeed" in sync.
+        // Free speed (m/s) at 12 V.
         // FIXED, and this one is easy to mistake for a knob. It is not a speed
         // limit, it is a statement of how fast this drivetrain CAN go: it scales
-        // every commanded chassis speed, sizes what PathPlanner thinks is
-        // achievable, and is pinned to settings.json by a test. Turning it down
-        // to slow a driver down changes the arithmetic of every path instead.
-        // DRIVE_SPEED_SCALE in OperatorConstants is the one that means "slower".
-        // Typed for now, because deploy/pathplanner/settings.json repeats it by
-        // hand. It becomes AUTO (the motor's free speed through the ratio and the
-        // wheel: 5.958 m/s for the shipped hardware on WPILib 2026's Kraken X60
-        // curve) when the build writes that file. The boot log already shows the
-        // derived value next to this one. 5.95, not the 5.96 this template shipped
-        // with: a typed max speed may not sit above the derived free speed.
-        public static final double MAX_LINEAR_SPEED_MPS = 5.95; // VERIFY/FIXED
+        // every commanded chassis speed and sizes what PathPlanner thinks is
+        // achievable. Turning it down to slow a driver down changes the
+        // arithmetic of every path instead. DRIVE_SPEED_SCALE in
+        // OperatorConstants is the one that means "slower".
+        // AUTO: the drive motor's free speed through the ratio and the wheel
+        // (5.958 m/s for the shipped Kraken X60 on L3+ with a 4 in wheel, on
+        // WPILib 2026's Kraken X60 curve). Type a number only if SysId measures
+        // a different top speed; a typed number may not sit above the derived
+        // free speed. The build writes the resolved value into settings.json
+        // "maxDriveSpeed".
+        public static final double MAX_LINEAR_SPEED_MPS = AUTO; // VERIFY/FIXED/AUTO
 
         // High-frequency odometry sample rate (Hz). Kraken modules feed the pose
         // estimator at this rate via PhoenixOdometryThread; NEO/sim run at the
@@ -347,16 +347,17 @@ public final class Constants {
 
         // --- Robot body (PathPlanner's model of the robot) ---
         // FIXED: a scale reading, two tape-measure readings, and a tread property.
-        // deploy/pathplanner/settings.json repeats these, and a test keeps them equal.
+        // The robot builds PathPlanner's RobotConfig from these in code, and the
+        // build copies them into deploy/pathplanner/settings.json for the GUI.
         public static final double ROBOT_MASS_KG = 68.0;       // VERIFY/FIXED with battery and bumpers
         public static final double BUMPER_LENGTH_METERS = 0.85; // VERIFY/FIXED front to back, bumpers on
         public static final double BUMPER_WIDTH_METERS = 0.85;  // VERIFY/FIXED side to side, bumpers on
         public static final double WHEEL_COF = 1.1;             // VERIFY/FIXED tread on carpet
-        // Moment of inertia about the vertical axis (kg m^2). AUTO would be a box
-        // estimate from the mass and bumpers (8.188 for the numbers above); the
-        // typed 6.883 is a placeholder kept equal to settings.json. Measure it from
-        // CAD or SysId and type it.
-        public static final double ROBOT_MOI = 6.883; // VERIFY/FIXED
+        // Moment of inertia about the vertical axis (kg m^2). AUTO is a box
+        // estimate from the mass and bumpers (8.188 for the numbers above), and
+        // the robot warns at boot until a measured number is typed here. Measure
+        // it from CAD or SysId.
+        public static final double ROBOT_MOI = AUTO; // VERIFY/FIXED/AUTO
 
         // --- Per-module hardware (ADD CAN IDs + VERIFY offsets/inversions) ---
         // encoderOffsetRotations: the CANcoder MagnetOffset (rotations). It is

@@ -29,10 +29,13 @@ import frc.robot.hardware.Resolved;
  */
 public class ModuleIOSim implements ModuleIO {
 
-    // Sim-only control gains (not the real robot's).
+    // Sim-only control gains (not the real robot's). The kV is the physics
+    // value for the resolved drive motor and ratio (V per wheel rad/s, the unit
+    // this plant reports), so the simulated feedforward matches the simulated
+    // motor, whichever motor Constants.Hardware selects.
     private static final double SIM_DRIVE_kP = 0.05;
     private static final double SIM_DRIVE_kS = 0.0;
-    private static final double SIM_DRIVE_kV = 0.12;
+    private static final double SIM_DRIVE_kV = Resolved.Swerve.derivedDriveKv();
     private static final double SIM_TURN_kP = 8.0;
 
     private final DCMotorSim driveSim;
@@ -49,8 +52,8 @@ public class ModuleIOSim implements ModuleIO {
     private double turnAppliedVolts = 0.0;
 
     public ModuleIOSim() {
-        DCMotor driveMotor = DCMotor.getKrakenX60(1);
-        DCMotor turnMotor = DCMotor.getKrakenX60(1);
+        DCMotor driveMotor = Resolved.Swerve.driveDcMotor(1);
+        DCMotor turnMotor = Resolved.Swerve.steerDcMotor(1);
         driveSim = new DCMotorSim(
             LinearSystemId.createDCMotorSystem(driveMotor, 0.025, Resolved.Swerve.driveGearRatio()), driveMotor);
         turnSim = new DCMotorSim(
