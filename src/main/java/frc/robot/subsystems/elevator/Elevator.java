@@ -10,6 +10,8 @@ import edu.wpi.first.wpilibj2.command.Subsystem;
 import edu.wpi.first.wpilibj2.command.sysid.SysIdRoutine;
 
 import frc.robot.Constants.ElevatorConstants;
+import frc.robot.hardware.LiveRanges;
+import frc.robot.hardware.Resolved;
 import frc.robot.util.LoggedTunableNumber;
 import frc.robot.util.TunableSpec;
 
@@ -99,11 +101,11 @@ public class Elevator implements Subsystem {
                     + "all. Raise it until a tiny command actually produces motion.")
             .build());
     private final LoggedTunableNumber kV = new LoggedTunableNumber(
-        TunableSpec.number("Elevator/kV", ElevatorConstants.kV)
+        TunableSpec.number("Elevator/kV", Resolved.Elevator.kV())
             .label("Elevator: voltage per unit of speed")
             .group(GROUP)
             .unit("volts per drum rotation/sec")
-            .range(0.0, 1.0)
+            .range(LiveRanges.min("Elevator/kV"), LiveRanges.max("Elevator/kV"))
             .step(0.005)
             .constant("ElevatorConstants.kV")
             .describe("How much voltage it takes to hold a given climbing speed. Set this "
@@ -123,22 +125,22 @@ public class Elevator implements Subsystem {
             .build());
 
     private final LoggedTunableNumber maxVelocity = new LoggedTunableNumber(
-        TunableSpec.number("Elevator/MaxVelocity", ElevatorConstants.MAX_VELOCITY)
+        TunableSpec.number("Elevator/MaxVelocity", Resolved.Elevator.maxVelocity())
             .label("Elevator: top travel speed")
             .group(GROUP)
             .unit("inches per second")
-            .range(2.0, 80.0)
+            .range(LiveRanges.min("Elevator/MaxVelocity"), LiveRanges.max("Elevator/MaxVelocity"))
             .step(1.0)
             .constant("ElevatorConstants.MAX_VELOCITY")
             .describe("How fast the carriage is allowed to move between heights. Lower it if "
                     + "the whole robot rocks when the elevator runs.")
             .build());
     private final LoggedTunableNumber maxAcceleration = new LoggedTunableNumber(
-        TunableSpec.number("Elevator/MaxAcceleration", ElevatorConstants.MAX_ACCELERATION)
+        TunableSpec.number("Elevator/MaxAcceleration", Resolved.Elevator.maxAcceleration())
             .label("Elevator: how briskly it gets up to speed")
             .group(GROUP)
             .unit("inches per second squared")
-            .range(5.0, 400.0)
+            .range(LiveRanges.min("Elevator/MaxAcceleration"), LiveRanges.max("Elevator/MaxAcceleration"))
             .step(5.0)
             .constant("ElevatorConstants.MAX_ACCELERATION")
             .describe("How hard the carriage is allowed to start and stop. This is usually "
@@ -228,11 +230,11 @@ public class Elevator implements Subsystem {
 
     // ---- Frozen while the robot is enabled (safety contract rule 3) ----
     private final LoggedTunableNumber supplyCurrentLimit = new LoggedTunableNumber(
-        TunableSpec.number("Elevator/SupplyCurrentLimit", ElevatorConstants.SUPPLY_CURRENT_LIMIT)
+        TunableSpec.number("Elevator/SupplyCurrentLimit", Resolved.Elevator.supplyCurrentLimit())
             .label("Elevator: battery current limit")
             .group(GROUP)
             .unit("amps")
-            .range(10.0, 60.0)
+            .range(LiveRanges.min("Elevator/SupplyCurrentLimit"), LiveRanges.max("Elevator/SupplyCurrentLimit"))
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("ElevatorConstants.SUPPLY_CURRENT_LIMIT")
@@ -241,11 +243,11 @@ public class Elevator implements Subsystem {
                     + "robot is disabled.")
             .build());
     private final LoggedTunableNumber statorCurrentLimit = new LoggedTunableNumber(
-        TunableSpec.number("Elevator/StatorCurrentLimit", ElevatorConstants.STATOR_CURRENT_LIMIT)
+        TunableSpec.number("Elevator/StatorCurrentLimit", Resolved.Elevator.statorCurrentLimit())
             .label("Elevator: motor current limit")
             .group(GROUP)
             .unit("amps")
-            .range(15.0, 120.0)
+            .range(LiveRanges.min("Elevator/StatorCurrentLimit"), LiveRanges.max("Elevator/StatorCurrentLimit"))
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("ElevatorConstants.STATOR_CURRENT_LIMIT")

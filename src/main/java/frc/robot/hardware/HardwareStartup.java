@@ -54,7 +54,8 @@ public final class HardwareStartup {
      */
     public static Result check(boolean real) {
         HardwareSelection sel = Resolved.shipped().selection();
-        List<Problem> problems = new ArrayList<>(HardwareValidation.check(sel, List.of(), real).problems());
+        List<Problem> problems = new ArrayList<>(
+            HardwareValidation.check(sel, LiveRanges.of(Resolved.shipped()), real).problems());
         problems.addAll(BackendChoice.notBuiltYet(sel));
         Result r = new Result(problems);
         for (String line : Resolved.shipped().report()) {

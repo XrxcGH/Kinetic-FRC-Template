@@ -20,6 +20,7 @@ import edu.wpi.first.wpilibj.simulation.DCMotorSim;
 
 import frc.robot.Constants;
 import frc.robot.Constants.ClimberConstants;
+import frc.robot.hardware.Resolved;
 import frc.robot.util.BootSeed;
 import frc.robot.util.SparkUtil;
 
@@ -49,7 +50,7 @@ public class ClimberIONeo implements ClimberIO {
         config
             .inverted(ClimberConstants.INVERTED)
             .idleMode(IdleMode.kBrake)
-            .smartCurrentLimit(ClimberConstants.SUPPLY_CURRENT_LIMIT)
+            .smartCurrentLimit((int) Math.round(Resolved.Climber.supplyCurrentLimit()))
             .voltageCompensation(12.0);
         config.encoder
             .positionConversionFactor(MECH_ROT_PER_MOTOR_ROTATION)
@@ -74,10 +75,10 @@ public class ClimberIONeo implements ClimberIO {
         boolean simulation = RobotBase.isSimulation();
         sim = simulation
             ? new DCMotorSim(
-                LinearSystemId.createDCMotorSystem(DCMotor.getNEO(1), 0.05, ClimberConstants.GEAR_RATIO),
-                DCMotor.getNEO(1))
+                LinearSystemId.createDCMotorSystem(Resolved.Climber.dcMotor(), 0.05, ClimberConstants.GEAR_RATIO),
+                Resolved.Climber.dcMotor())
             : null;
-        sparkSim = simulation ? new SparkMaxSim(motor, DCMotor.getNEO(1)) : null;
+        sparkSim = simulation ? new SparkMaxSim(motor, Resolved.Climber.dcMotor()) : null;
     }
 
     private static void applyGains(SparkMaxConfig config, double kP, double kI, double kD) {
@@ -117,10 +118,12 @@ public class ClimberIONeo implements ClimberIO {
 
     @Override
     public void setCurrentLimits(double supplyAmps, double statorAmps) {
-        // ONE limit on a Spark MAX, and it already acts on motor current, so the
-        // stator number is the one that means anything here (see ArmIONeo).
+        // ONE limit on a SPARK: the smart limit, which acts on motor current.
+        // It comes from the SUPPLY field, as in the constructor, because that is
+        // the value the boot check holds to the motor's ceiling (a NEO 550's
+        // 30 A). The stator value is for the TalonFX IOs and is not applied here.
         SparkMaxConfig config = new SparkMaxConfig();
-        config.smartCurrentLimit((int) Math.round(statorAmps));
+        config.smartCurrentLimit((int) Math.round(supplyAmps));
         SparkUtil.tryUntilOk(3, () ->
             motor.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }

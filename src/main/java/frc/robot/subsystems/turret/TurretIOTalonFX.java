@@ -27,15 +27,18 @@ import edu.wpi.first.wpilibj.simulation.DCMotorSim;
 
 import frc.robot.Constants;
 import frc.robot.Constants.TurretConstants;
+import frc.robot.Constants.SwerveConstants;
+import frc.robot.hardware.Resolved;
 import frc.robot.util.BootSeed;
 import frc.robot.util.PhoenixUtil;
 
 /** Real + simulated hardware for the {@link Turret} (Kraken X60, PositionVoltage, no gravity). */
 public class TurretIOTalonFX implements TurretIO {
 
-    private final TalonFX motor = new TalonFX(TurretConstants.MOTOR_ID);
-    private final PositionVoltage positionRequest = new PositionVoltage(0).withSlot(0);
-    private final DutyCycleOut dutyCycleRequest = new DutyCycleOut(0);
+    private final TalonFX motor = new TalonFX(TurretConstants.MOTOR_ID, SwerveConstants.CAN_BUS_HANDLE);
+    private final PositionVoltage positionRequest = new PositionVoltage(0).withSlot(0)
+        .withEnableFOC(Resolved.Turret.foc());
+    private final DutyCycleOut dutyCycleRequest = new DutyCycleOut(0).withEnableFOC(Resolved.Turret.foc());
     private final NeutralOut neutralRequest = new NeutralOut();
     private final DCMotorSim sim;
     private final Slot0Configs appliedSlot0; // retained for live gain re-application
@@ -52,23 +55,24 @@ public class TurretIOTalonFX implements TurretIO {
         config.MotorOutput.Inverted = TurretConstants.INVERTED
             ? InvertedValue.Clockwise_Positive : InvertedValue.CounterClockwise_Positive;
         config.MotorOutput.NeutralMode = NeutralModeValue.Brake;
-        config.CurrentLimits.SupplyCurrentLimit = TurretConstants.SUPPLY_CURRENT_LIMIT;
+        config.CurrentLimits.SupplyCurrentLimit = Resolved.Turret.supplyCurrentLimit();
         config.CurrentLimits.SupplyCurrentLimitEnable = true;
         // A turret pinned against its wire-wrap stop stalls until someone
         // notices; the supply limit never binds there. See ElevatorConstants.
-        config.CurrentLimits.StatorCurrentLimit = TurretConstants.STATOR_CURRENT_LIMIT;
+        config.CurrentLimits.StatorCurrentLimit = Resolved.Turret.statorCurrentLimit();
         config.CurrentLimits.StatorCurrentLimitEnable = true;
         config.Feedback.SensorToMechanismRatio = TurretConstants.GEAR_RATIO;
         config.Slot0.kP = TurretConstants.kP;
         config.Slot0.kI = TurretConstants.kI;
         config.Slot0.kD = TurretConstants.kD;
         config.Slot0.kS = TurretConstants.kS;
-        config.Slot0.kV = TurretConstants.kV;
+        config.Slot0.kV = Resolved.Turret.kV();
         config.SoftwareLimitSwitch.ForwardSoftLimitThreshold = TurretConstants.MAX_ANGLE / 360.0;
         config.SoftwareLimitSwitch.ForwardSoftLimitEnable = true;
         config.SoftwareLimitSwitch.ReverseSoftLimitThreshold = TurretConstants.MIN_ANGLE / 360.0;
         config.SoftwareLimitSwitch.ReverseSoftLimitEnable = true;
         PhoenixUtil.tryUntilOk(5, () -> motor.getConfigurator().apply(config));
+        PhoenixUtil.warnIfUnlicensed(Resolved.Turret.foc(), "Turret", motor);
         appliedSlot0 = config.Slot0;
         // Seed ONLY on a real power-up. Redeploying after a session spent aimed
         // sideways would otherwise call that direction "straight ahead", and
@@ -93,8 +97,8 @@ public class TurretIOTalonFX implements TurretIO {
         sim = RobotBase.isSimulation()
             ? new DCMotorSim(
                 LinearSystemId.createDCMotorSystem(
-                    DCMotor.getKrakenX60(1), TurretConstants.SIM_MOI_KG_M2, TurretConstants.GEAR_RATIO),
-                DCMotor.getKrakenX60(1))
+                    Resolved.Turret.dcMotor(), TurretConstants.SIM_MOI_KG_M2, TurretConstants.GEAR_RATIO),
+                Resolved.Turret.dcMotor())
             : null;
     }
 

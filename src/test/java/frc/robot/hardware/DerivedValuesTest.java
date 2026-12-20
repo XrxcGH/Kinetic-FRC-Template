@@ -187,4 +187,30 @@ class DerivedValuesTest {
         Resolved neo = Resolved.of(b.build());
         assertEquals(12.0 / (5676.0 / 60.0 / 60.0), neo.mechanism("Arm").kV().derived(), 1e-6);
     }
+
+    /** The intake jam threshold follows the limit the roller runs, which a jam pins at. */
+    @Test
+    void theJamThresholdFollowsTheRollerMotor() {
+        HardwareSelection.Builder b = HardwareSelection.shipped().toBuilder();
+        b.mechanism("IntakeRoller", m -> m.withTyped(Quantity.STALL_CURRENT, Double.NaN)
+            .withTyped(Quantity.SUPPLY_LIMIT, Double.NaN).withTyped(Quantity.STATOR_LIMIT, Double.NaN));
+        Resolved kraken = Resolved.of(b.build());
+        assertEquals(45.0, kraken.mechanism("IntakeRoller").stallCurrent().value(), 1e-9,
+            "0.75 of the Kraken's 60 A stator limit: the old typed 45 A");
+        assertEquals(Source.DERIVED, kraken.mechanism("IntakeRoller").stallCurrent().source());
+
+        b.mechanism("IntakePivot", m -> m.withMotor(Motor.NEO));
+        b.mechanism("IntakeRoller", m -> m.withMotor(Motor.NEO));
+        assertEquals(30.0, Resolved.of(b.build()).mechanism("IntakeRoller").stallCurrent().value(), 1e-9,
+            "0.75 of the NEO's 40 A smart limit (the supply field)");
+        b.mechanism("IntakePivot", m -> m.withMotor(Motor.NEO_550));
+        b.mechanism("IntakeRoller", m -> m.withMotor(Motor.NEO_550));
+        assertEquals(15.0, Resolved.of(b.build()).mechanism("IntakeRoller").stallCurrent().value(), 1e-9);
+
+        // A typed roller limit moves it too; a typed threshold wins.
+        b.mechanism("IntakeRoller", m -> m.withTyped(Quantity.SUPPLY_LIMIT, 24.0));
+        assertEquals(18.0, Resolved.of(b.build()).mechanism("IntakeRoller").stallCurrent().value(), 1e-9);
+        b.mechanism("IntakeRoller", m -> m.withTyped(Quantity.STALL_CURRENT, 12.0));
+        assertEquals(12.0, Resolved.of(b.build()).mechanism("IntakeRoller").stallCurrent().value(), 0.0);
+    }
 }

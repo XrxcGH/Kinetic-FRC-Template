@@ -97,7 +97,8 @@ import frc.robot.hardware.VisionBackend;
  *     to rotations inside the subsystem.
  *
  * ============================= CAN ID MAP ====================================
- * All devices share the roboRIO CAN bus unless you move swerve to a CANivore.
+ * All devices share one CAN bus; naming a CANivore moves every CTRE motor,
+ * encoder, and the Pigeon 2 onto it (SPARKs stay on the roboRIO's bus).
  * The bus is chosen in {@link Hardware}: {@link Hardware#CANIVORE_NAME} is blank
  * for the roboRIO's bus, or the CANivore's name. IDs must be UNIQUE across all
  * devices on a bus (0-62 for Phoenix devices). This template ships with a
@@ -242,8 +243,9 @@ public final class Constants {
     public static final class SwerveConstants {
 
         /** The CTRE devices' CAN bus, built from {@link Hardware#CANIVORE_NAME}
-         *  ("" is the roboRIO's bus). Used by the TalonFX, CANcoder, and Pigeon2
-         *  constructors. Edit {@link Hardware#CANIVORE_NAME}, not this line. */
+         *  ("" is the roboRIO's bus). Every TalonFX, CANcoder, and Pigeon 2 is
+         *  built on it, the mechanism TalonFXs included, so a named CANivore
+         *  carries all of them. Edit {@link Hardware#CANIVORE_NAME}, not this line. */
         public static final CANBus CAN_BUS_HANDLE = new CANBus(Hardware.CANIVORE_NAME);
         public static final int PIGEON_ID = 1; // ADD/FIXED: a CAN ID is wiring; a dashboard must not move it
 
@@ -449,10 +451,14 @@ public final class Constants {
         // ON A NEO: a Spark MAX has one "smart current limit" and it already acts
         // on motor current, so it is doing the stator limit's job. That is why
         // the XxxIONeo classes set only one number and the XxxIOTalonFX classes
-        // set two.
-        // LIVE, and frozen while enabled (see Elevator.java for the ranges).
-        public static final int SUPPLY_CURRENT_LIMIT = 40; // TUNE/LIVE amps
-        public static final int STATOR_CURRENT_LIMIT = 60; // TUNE/LIVE amps
+        // set two. The one number is SUPPLY_CURRENT_LIMIT (the field the boot
+        // check holds to the motor's ceiling); a SPARK ignores the stator field.
+        // LIVE, and frozen while enabled (frc.robot.hardware.LiveRanges holds the ranges).
+        // AUTO is the fitted motor's default: 40 A supply and 60 A stator on a
+        // Kraken, a 40 A smart limit on a NEO, 20 A on a NEO 550. Type a number
+        // to override it; one above the motor's ceiling fails the boot check.
+        public static final double SUPPLY_CURRENT_LIMIT = AUTO; // TUNE/LIVE/AUTO amps
+        public static final double STATOR_CURRENT_LIMIT = AUTO; // TUNE/LIVE/AUTO amps
 
         // Motor rotor rotations per one DRUM rotation. VERIFY from the gearbox.
         // FIXED, along with the two rigging numbers under it: they convert motor
@@ -467,6 +473,11 @@ public final class Constants {
         public static final double INCHES_PER_DRUM_ROTATION = DRUM_CIRCUMFERENCE_INCHES * STAGE_MULTIPLIER;
 
         // Motion Magic profile (inches, inches/sec, inches/sec^2).
+        // Typed, not derived: tuning suggests these. The carriage's free speed
+        // (the motor's free speed through GEAR_RATIO and INCHES_PER_DRUM_ROTATION)
+        // is 24.4 in/s for a Kraken at 45:1, so the shipped 40 in/s cannot be
+        // reached and the boot check warns about it until you lower it or gear
+        // the elevator faster. The [Hardware] boot lines print the free speed.
         public static final double MAX_VELOCITY = 40.0;     // TUNE/LIVE (cruise)
         public static final double MAX_ACCELERATION = 80.0; // TUNE/LIVE
 
@@ -477,7 +488,10 @@ public final class Constants {
         public static final double kI = 0.0;  // TUNE/LIVE
         public static final double kD = 0.0;  // TUNE/LIVE: add if it oscillates
         public static final double kS = 0.0;  // TUNE/LIVE: volts to just start motion
-        public static final double kV = 0.0;  // TUNE/LIVE: volts per rotation/sec
+        // Typed, never AUTO: a kV is a measurement. The boot log prints the
+        // datasheet seed beside it as information (12 V over the drum's free
+        // speed, 5.4 for a Kraken at 45:1). Type the SysId value here.
+        public static final double kV = 0.0;  // TUNE/LIVE: volts per drum rotation/sec
         public static final double kG = 0.3;  // TUNE/LIVE: constant volts to hold against gravity (Elevator_Static)
 
         // LIVE, and frozen while enabled: a soft limit is the thing that stops the
@@ -538,14 +552,17 @@ public final class Constants {
         public static final boolean INVERTED = false; // VERIFY/FIXED: positive output must raise the arm
         // Supply protects the battery, stator protects the motor when the arm
         // runs into a hard stop - see ElevatorConstants for the arithmetic.
-        // Both LIVE, both frozen while enabled.
-        public static final int SUPPLY_CURRENT_LIMIT = 40; // TUNE/LIVE amps
-        public static final int STATOR_CURRENT_LIMIT = 60; // TUNE/LIVE amps
+        // Both LIVE, both frozen while enabled. AUTO is the fitted motor's
+        // default (see ElevatorConstants).
+        public static final double SUPPLY_CURRENT_LIMIT = AUTO; // TUNE/LIVE/AUTO amps
+        public static final double STATOR_CURRENT_LIMIT = AUTO; // TUNE/LIVE/AUTO amps
 
         // FIXED: teeth, not behavior. Also the scale factor the encoder reads
         // through, so a wrong value moves the arm's whole angle coordinate system.
         public static final double GEAR_RATIO = 60.0; // VERIFY/FIXED (rotor rot per arm rot)
 
+        // Typed, not derived: tuning suggests these (free speed 600 deg/s for a
+        // Kraken at 60:1; the boot check warns about a cruise above it).
         public static final double MAX_VELOCITY = 180.0;     // TUNE/LIVE (deg/s)
         public static final double MAX_ACCELERATION = 360.0; // TUNE/LIVE (deg/s^2)
 
@@ -555,7 +572,7 @@ public final class Constants {
         public static final double kI = 0.0;  // TUNE/LIVE
         public static final double kD = 0.0;  // TUNE/LIVE
         public static final double kS = 0.0;  // TUNE/LIVE
-        public static final double kV = 0.0;  // TUNE/LIVE
+        public static final double kV = 0.0;  // TUNE/LIVE (typed; seed 7.2 for a Kraken at 60:1, see ElevatorConstants.kV)
         // Arm_Cosine gravity: applied as kG*cos(angle from horizontal). Only
         // correct when 0 deg = arm horizontal (see START_ANGLE); else leave 0.
         public static final double kG = 0.0;  // TUNE/LIVE
@@ -616,11 +633,14 @@ public final class Constants {
 
         public static final boolean INVERTED = false; // VERIFY/FIXED: positive output raises the wrist
         // See ElevatorConstants for why both limits exist. LIVE, frozen while enabled.
-        public static final int SUPPLY_CURRENT_LIMIT = 30; // TUNE/LIVE amps
-        public static final int STATOR_CURRENT_LIMIT = 40; // TUNE/LIVE amps
+        // Typed below the motor default on purpose: a wrist is small.
+        public static final double SUPPLY_CURRENT_LIMIT = 30; // TUNE/LIVE amps
+        public static final double STATOR_CURRENT_LIMIT = 40; // TUNE/LIVE amps
 
         public static final double GEAR_RATIO = 40.0; // VERIFY/FIXED (rotor rot per wrist rot)
 
+        // Typed, not derived: tuning suggests these (free speed 900 deg/s for a
+        // Kraken at 40:1; the boot check warns about a cruise above it).
         public static final double MAX_VELOCITY = 300.0;     // TUNE/LIVE (deg/s)
         public static final double MAX_ACCELERATION = 600.0; // TUNE/LIVE (deg/s^2)
 
@@ -628,7 +648,7 @@ public final class Constants {
         public static final double kI = 0.0;  // TUNE/LIVE
         public static final double kD = 0.0;  // TUNE/LIVE
         public static final double kS = 0.0;  // TUNE/LIVE
-        public static final double kV = 0.0;  // TUNE/LIVE
+        public static final double kV = 0.0;  // TUNE/LIVE (typed; seed 4.8 for a Kraken at 40:1, see ElevatorConstants.kV)
         public static final double kG = 0.0;  // TUNE/LIVE (Arm_Cosine; needs 0 deg = horizontal)
 
         // FIXED, for the same reason as ArmConstants.START_ANGLE: this pair
@@ -678,8 +698,8 @@ public final class Constants {
         // The stator limit is the one that matters here: a claw holding a piece
         // is a stalled motor by definition. See ElevatorConstants.
         // LIVE, frozen while enabled - this is the number a gripper squeezes at.
-        public static final int SUPPLY_CURRENT_LIMIT = 30; // TUNE/LIVE amps
-        public static final int STATOR_CURRENT_LIMIT = 40; // TUNE/LIVE amps
+        public static final double SUPPLY_CURRENT_LIMIT = 30; // TUNE/LIVE amps
+        public static final double STATOR_CURRENT_LIMIT = 40; // TUNE/LIVE amps
 
         // All three LIVE: "grab harder", "hold lighter", "spit it out faster" are
         // things a drive team asks for between matches.
@@ -706,8 +726,8 @@ public final class Constants {
         // A turret that reaches its wire-wrap hard stop stalls against it until
         // someone notices. See ElevatorConstants for why the stator limit is the
         // one that stops that. LIVE, frozen while enabled.
-        public static final int SUPPLY_CURRENT_LIMIT = 30; // TUNE/LIVE amps
-        public static final int STATOR_CURRENT_LIMIT = 40; // TUNE/LIVE amps
+        public static final double SUPPLY_CURRENT_LIMIT = 30; // TUNE/LIVE amps
+        public static final double STATOR_CURRENT_LIMIT = 40; // TUNE/LIVE amps
 
         public static final double GEAR_RATIO = 20.0; // VERIFY/FIXED (rotor rot per turret rot)
 
@@ -715,7 +735,7 @@ public final class Constants {
         public static final double kI = 0.0;  // TUNE/LIVE
         public static final double kD = 0.2;  // TUNE/LIVE
         public static final double kS = 0.0;  // TUNE/LIVE
-        public static final double kV = 0.0;  // TUNE/LIVE
+        public static final double kV = 0.0;  // TUNE/LIVE (typed; seed 2.4 for a Kraken at 20:1, see ElevatorConstants.kV)
 
         // LIVE, frozen while enabled. These are the wire wrap: the turret refuses
         // to aim past them, and the shot gate refuses to fire a shot that was
@@ -766,9 +786,11 @@ public final class Constants {
         // at a time, falling back to a safe steady value. It is left out here
         // because it is two more numbers to explain and the stator limit is what
         // actually protects the motor.
-        // LIVE, frozen while enabled.
-        public static final int SUPPLY_CURRENT_LIMIT = 40;  // TUNE/LIVE amps
-        public static final int STATOR_CURRENT_LIMIT = 80;  // TUNE/LIVE amps
+        // LIVE, frozen while enabled. The supply limit is AUTO (the fitted
+        // motor's default, see ElevatorConstants); the stator limit is typed
+        // above the default on purpose.
+        public static final double SUPPLY_CURRENT_LIMIT = AUTO; // TUNE/LIVE/AUTO amps
+        public static final double STATOR_CURRENT_LIMIT = 80;   // TUNE/LIVE amps
 
         public static final double GEAR_RATIO = 1.0; // VERIFY/FIXED (rotor rot per wheel rot; 1.0 = direct)
 
@@ -778,7 +800,7 @@ public final class Constants {
         public static final double kI = 0.0;  // TUNE/LIVE
         public static final double kD = 0.0;  // TUNE/LIVE
         public static final double kS = 0.0;  // TUNE/LIVE
-        public static final double kV = 0.12; // TUNE/LIVE (volts per rotation/sec)
+        public static final double kV = 0.12; // TUNE/LIVE (volts per rotation/sec; seed 0.12 for a direct Kraken)
 
         // Speed the flywheel holds while the robot is carrying a piece it intends
         // to shoot (the HOLD state). Spinning all the way down between cycles is
@@ -886,16 +908,21 @@ public final class Constants {
         public static final boolean ROLLER_INVERTED = false; // VERIFY/FIXED: positive output must INTAKE
         // See ElevatorConstants for why both limits exist. The pivot's stator
         // limit is generous because it has to break the arm free of its hard
-        // stop; the roller's is the number a jammed roller pins at, which is why
-        // ROLLER_STALL_CURRENT_AMPS below is set relative to it.
-        // All four LIVE, all four frozen while enabled.
-        public static final int PIVOT_SUPPLY_CURRENT_LIMIT = 30;  // TUNE/LIVE amps
-        public static final int PIVOT_STATOR_CURRENT_LIMIT = 60;  // TUNE/LIVE amps
-        public static final int ROLLER_SUPPLY_CURRENT_LIMIT = 40; // TUNE/LIVE amps
-        public static final int ROLLER_STATOR_CURRENT_LIMIT = 60; // TUNE/LIVE amps
+        // stop; the roller's is the number a jammed roller pins at (on a SPARK
+        // the supply field, its one smart limit), which is why
+        // ROLLER_STALL_CURRENT_AMPS below is derived from it.
+        // All four LIVE, all four frozen while enabled. AUTO is the fitted
+        // motor's default (see ElevatorConstants); the pivot's supply limit is
+        // typed below it on purpose.
+        public static final double PIVOT_SUPPLY_CURRENT_LIMIT = 30;    // TUNE/LIVE amps
+        public static final double PIVOT_STATOR_CURRENT_LIMIT = AUTO;  // TUNE/LIVE/AUTO amps
+        public static final double ROLLER_SUPPLY_CURRENT_LIMIT = AUTO; // TUNE/LIVE/AUTO amps
+        public static final double ROLLER_STATOR_CURRENT_LIMIT = AUTO; // TUNE/LIVE/AUTO amps
 
         public static final double PIVOT_GEAR_RATIO = 30.0; // VERIFY/FIXED (rotor rot per pivot rot)
 
+        // Typed, not derived: tuning suggests these (free speed 1200 deg/s for a
+        // Kraken at 30:1; the boot check warns about a cruise above it).
         public static final double PIVOT_MAX_VELOCITY = 360.0;     // TUNE/LIVE (deg/s)
         public static final double PIVOT_MAX_ACCELERATION = 720.0; // TUNE/LIVE (deg/s^2)
 
@@ -948,15 +975,19 @@ public final class Constants {
         // Together they can only mean the motor is pushing hard against
         // something that will not move.
         //
-        // The current threshold sits below ROLLER_STATOR_CURRENT_LIMIT with
+        // The current threshold sits below the roller's current limit with
         // headroom, so a real stall (which pins AT the limit) trips it reliably.
-        // If you change the stator limit, change this too.
+        // AUTO is 0.75 x the limit the roller runs: the stator limit on a
+        // TalonFX (45 A of the Kraken's 60 A), the smart limit on a SPARK (30 A
+        // of a NEO's 40 A, 15 A of a NEO 550's 20 A), so it follows a motor
+        // swap and a typed limit. A typed threshold at or above that limit
+        // fails the boot check.
         //
         // All four jam-clearing numbers are LIVE, and they are the strongest case
         // in the whole template for live tuning: the only honest way to set them
         // is to jam the intake on purpose and watch Intake/Jammed, which is a
         // dozen redeploys otherwise.
-        public static final double ROLLER_STALL_CURRENT_AMPS = 45.0; // TUNE/LIVE (below the stator limit)
+        public static final double ROLLER_STALL_CURRENT_AMPS = AUTO; // TUNE/LIVE/AUTO amps (below the roller's limit)
         // Rotor rotations/sec. The roller has no gear ratio configured, so this
         // is motor shaft speed; free speed at ROLLER_INTAKE_SPEED is roughly
         // 75 rot/s, which is why 8 really does mean "basically not turning".
@@ -991,8 +1022,8 @@ public final class Constants {
 
         public static final boolean INVERTED = false; // VERIFY/FIXED: positive output feeds toward the shooter
         // See ElevatorConstants for why both limits exist. LIVE, frozen while enabled.
-        public static final int SUPPLY_CURRENT_LIMIT = 30; // TUNE/LIVE amps
-        public static final int STATOR_CURRENT_LIMIT = 40; // TUNE/LIVE amps
+        public static final double SUPPLY_CURRENT_LIMIT = 30; // TUNE/LIVE amps
+        public static final double STATOR_CURRENT_LIMIT = 40; // TUNE/LIVE amps
 
         // All three LIVE. Feed speed in particular is a real match-day knob: too
         // slow and the shooter waits, too fast and two pieces arrive at once.
@@ -1018,8 +1049,8 @@ public final class Constants {
         // doing real work here. See ElevatorConstants. LIVE, frozen while enabled -
         // and on this mechanism the freeze matters most, because "enabled" is
         // exactly when the robot is hanging off it.
-        public static final int SUPPLY_CURRENT_LIMIT = 60; // TUNE/LIVE amps (climbing pulls hard)
-        public static final int STATOR_CURRENT_LIMIT = 80; // TUNE/LIVE amps
+        public static final double SUPPLY_CURRENT_LIMIT = 60; // TUNE/LIVE amps (climbing pulls hard)
+        public static final double STATOR_CURRENT_LIMIT = 80; // TUNE/LIVE amps
 
         public static final double GEAR_RATIO = 100.0; // VERIFY/FIXED (rotor rot per mechanism rot)
 

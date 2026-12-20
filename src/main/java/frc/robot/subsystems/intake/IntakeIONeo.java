@@ -13,7 +13,6 @@ import com.revrobotics.spark.SparkMax;
 import com.revrobotics.spark.config.SparkBaseConfig.IdleMode;
 import com.revrobotics.spark.config.SparkMaxConfig;
 
-import edu.wpi.first.math.system.plant.DCMotor;
 import edu.wpi.first.math.util.Units;
 import edu.wpi.first.wpilibj.RobotBase;
 import edu.wpi.first.wpilibj.RobotController;
@@ -21,6 +20,7 @@ import edu.wpi.first.wpilibj.simulation.SingleJointedArmSim;
 
 import frc.robot.Constants;
 import frc.robot.Constants.IntakeConstants;
+import frc.robot.hardware.Resolved;
 import frc.robot.util.BootSeed;
 import frc.robot.util.SparkUtil;
 
@@ -53,15 +53,15 @@ public class IntakeIONeo implements IntakeIO {
         pivotConfig
             .inverted(IntakeConstants.PIVOT_INVERTED)
             .idleMode(IdleMode.kBrake)
-            .smartCurrentLimit(IntakeConstants.PIVOT_SUPPLY_CURRENT_LIMIT)
+            .smartCurrentLimit((int) Math.round(Resolved.IntakePivot.supplyCurrentLimit()))
             .voltageCompensation(12.0);
         pivotConfig.encoder
             .positionConversionFactor(DEGREES_PER_MOTOR_ROTATION)
             .velocityConversionFactor(DEGREES_PER_MOTOR_ROTATION / 60.0);
         applyPivotGains(pivotConfig, IntakeConstants.PIVOT_kP, IntakeConstants.PIVOT_kI, IntakeConstants.PIVOT_kD);
         pivotConfig.closedLoop.maxMotion
-            .cruiseVelocity(IntakeConstants.PIVOT_MAX_VELOCITY)
-            .maxAcceleration(IntakeConstants.PIVOT_MAX_ACCELERATION)
+            .cruiseVelocity(Resolved.IntakePivot.maxVelocity())
+            .maxAcceleration(Resolved.IntakePivot.maxAcceleration())
             // Profile-REGENERATION tolerance, NOT the at-target deadband (see ArmIONeo).
             .allowedProfileError(IntakeConstants.PIVOT_MAXMOTION_PROFILE_TOLERANCE);
         pivotConfig.softLimit
@@ -74,7 +74,7 @@ public class IntakeIONeo implements IntakeIO {
         rollerConfig
             .inverted(IntakeConstants.ROLLER_INVERTED)
             .idleMode(IdleMode.kBrake)
-            .smartCurrentLimit(IntakeConstants.ROLLER_SUPPLY_CURRENT_LIMIT)
+            .smartCurrentLimit((int) Math.round(Resolved.IntakeRoller.supplyCurrentLimit()))
             .voltageCompensation(12.0);
         SparkUtil.tryUntilOk(5, () ->
             roller.configure(rollerConfig, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters));
@@ -95,14 +95,14 @@ public class IntakeIONeo implements IntakeIO {
         boolean simulation = RobotBase.isSimulation();
         pivotSim = simulation
             ? new SingleJointedArmSim(
-                DCMotor.getNEO(1), IntakeConstants.PIVOT_GEAR_RATIO,
+                Resolved.IntakePivot.dcMotor(), IntakeConstants.PIVOT_GEAR_RATIO,
                 SingleJointedArmSim.estimateMOI(IntakeConstants.SIM_ARM_LENGTH_METERS, IntakeConstants.SIM_ARM_MASS_KG),
                 IntakeConstants.SIM_ARM_LENGTH_METERS,
                 Units.degreesToRadians(IntakeConstants.PIVOT_MIN_ANGLE),
                 Units.degreesToRadians(IntakeConstants.PIVOT_MAX_ANGLE),
                 false, Units.degreesToRadians(IntakeConstants.PIVOT_START_ANGLE))
             : null;
-        pivotSparkSim = simulation ? new SparkMaxSim(pivot, DCMotor.getNEO(1)) : null;
+        pivotSparkSim = simulation ? new SparkMaxSim(pivot, Resolved.IntakePivot.dcMotor()) : null;
         if (pivotSparkSim != null) {
             pivotSparkSim.setPosition(IntakeConstants.PIVOT_START_ANGLE); // align sim integrator with the seed
         }
@@ -188,14 +188,16 @@ public class IntakeIONeo implements IntakeIO {
     @Override
     public void setCurrentLimits(double pivotSupplyAmps, double pivotStatorAmps,
             double rollerSupplyAmps, double rollerStatorAmps) {
-        // ONE limit per Spark MAX, and it already acts on motor current, so the
-        // stator numbers are the ones that mean anything here (see ArmIONeo).
+        // ONE limit on a SPARK: the smart limit, which acts on motor current.
+        // It comes from the SUPPLY field, as in the constructor, because that is
+        // the value the boot check holds to the motor's ceiling (a NEO 550's
+        // 30 A). The stator value is for the TalonFX IOs and is not applied here.
         SparkMaxConfig pivotConfig = new SparkMaxConfig();
-        pivotConfig.smartCurrentLimit((int) Math.round(pivotStatorAmps));
+        pivotConfig.smartCurrentLimit((int) Math.round(pivotSupplyAmps));
         SparkUtil.tryUntilOk(3, () ->
             pivot.configure(pivotConfig, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
         SparkMaxConfig rollerConfig = new SparkMaxConfig();
-        rollerConfig.smartCurrentLimit((int) Math.round(rollerStatorAmps));
+        rollerConfig.smartCurrentLimit((int) Math.round(rollerSupplyAmps));
         SparkUtil.tryUntilOk(3, () ->
             roller.configure(rollerConfig, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }

@@ -25,6 +25,14 @@ public final class Derived {
     /** Battery voltage the kV seeds are computed at, volts. */
     public static final double NOMINAL_VOLTAGE = 12.0;
 
+    /**
+     * A roller's jam threshold as a fraction of the current limit the roller
+     * actually runs (the stator limit on a TalonFX, the smart limit on a SPARK).
+     * A jammed roller pins at that limit, so the threshold must sit below it;
+     * 0.75 of the Kraken's 60 A stator default is the shipped 45 A.
+     */
+    public static final double STALL_FRACTION = 0.75;
+
     /** Phoenix signal rate on a CANivore (CAN FD), Hz. */
     public static final double ODOMETRY_HZ_CANIVORE = 250.0;
 
@@ -173,6 +181,11 @@ public final class Derived {
      */
     public static double mechanismKv(Motor motor, boolean foc, double gearRatio) {
         return NOMINAL_VOLTAGE / (motor.freeSpeedRps(foc) / gearRatio);
+    }
+
+    /** A roller's jam threshold, amps: {@code STALL_FRACTION * the applied current limit}. */
+    public static double stallCurrent(double appliedCurrentLimit) {
+        return STALL_FRACTION * appliedCurrentLimit;
     }
 
     /**

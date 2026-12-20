@@ -14,13 +14,15 @@ import edu.wpi.first.units.measure.Current;
 import edu.wpi.first.units.measure.Voltage;
 
 import frc.robot.Constants.IndexerConstants;
+import frc.robot.Constants.SwerveConstants;
+import frc.robot.hardware.Resolved;
 import frc.robot.util.PhoenixUtil;
 
 /** Real hardware for the {@link Indexer}: one Kraken X60 roller (open loop). */
 public class IndexerIOTalonFX implements IndexerIO {
 
-    private final TalonFX motor = new TalonFX(IndexerConstants.MOTOR_ID);
-    private final DutyCycleOut request = new DutyCycleOut(0);
+    private final TalonFX motor = new TalonFX(IndexerConstants.MOTOR_ID, SwerveConstants.CAN_BUS_HANDLE);
+    private final DutyCycleOut request = new DutyCycleOut(0).withEnableFOC(Resolved.Indexer.foc());
 
     // Cached status signals (fixed rates + batched refresh; see ModuleIOTalonFX).
     private final StatusSignal<AngularVelocity> velocity;
@@ -32,13 +34,14 @@ public class IndexerIOTalonFX implements IndexerIO {
         config.MotorOutput.Inverted = IndexerConstants.INVERTED
             ? InvertedValue.Clockwise_Positive : InvertedValue.CounterClockwise_Positive;
         config.MotorOutput.NeutralMode = NeutralModeValue.Brake;
-        config.CurrentLimits.SupplyCurrentLimit = IndexerConstants.SUPPLY_CURRENT_LIMIT;
+        config.CurrentLimits.SupplyCurrentLimit = Resolved.Indexer.supplyCurrentLimit();
         config.CurrentLimits.SupplyCurrentLimitEnable = true;
         // A game piece stuck in the indexer stalls this motor; the supply limit
         // never binds there. See ElevatorConstants.
-        config.CurrentLimits.StatorCurrentLimit = IndexerConstants.STATOR_CURRENT_LIMIT;
+        config.CurrentLimits.StatorCurrentLimit = Resolved.Indexer.statorCurrentLimit();
         config.CurrentLimits.StatorCurrentLimitEnable = true;
         PhoenixUtil.tryUntilOk(5, () -> motor.getConfigurator().apply(config));
+        PhoenixUtil.warnIfUnlicensed(Resolved.Indexer.foc(), "Indexer", motor);
 
         velocity = motor.getVelocity();
         appliedVolts = motor.getMotorVoltage();

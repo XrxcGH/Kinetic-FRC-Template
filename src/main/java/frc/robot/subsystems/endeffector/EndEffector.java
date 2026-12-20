@@ -4,6 +4,8 @@ import org.littletonrobotics.junction.AutoLogOutput;
 import org.littletonrobotics.junction.Logger;
 
 import frc.robot.Constants.EndEffectorConstants;
+import frc.robot.hardware.LiveRanges;
+import frc.robot.hardware.Resolved;
 import frc.robot.util.LoggedTunableNumber;
 import frc.robot.util.TunableSpec;
 
@@ -73,11 +75,11 @@ public class EndEffector {
 
     // ---- Frozen while the robot is enabled (safety contract rule 3) ----
     private final LoggedTunableNumber supplyCurrentLimit = new LoggedTunableNumber(
-        TunableSpec.number("EndEffector/SupplyCurrentLimit", EndEffectorConstants.SUPPLY_CURRENT_LIMIT)
+        TunableSpec.number("EndEffector/SupplyCurrentLimit", Resolved.EndEffector.supplyCurrentLimit())
             .label("Claw: battery current limit")
             .group(GROUP)
             .unit("amps")
-            .range(10.0, 60.0)
+            .range(LiveRanges.min("EndEffector/SupplyCurrentLimit"), LiveRanges.max("EndEffector/SupplyCurrentLimit"))
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("EndEffectorConstants.SUPPLY_CURRENT_LIMIT")
@@ -86,11 +88,11 @@ public class EndEffector {
                     + "robot is disabled.")
             .build());
     private final LoggedTunableNumber statorCurrentLimit = new LoggedTunableNumber(
-        TunableSpec.number("EndEffector/StatorCurrentLimit", EndEffectorConstants.STATOR_CURRENT_LIMIT)
+        TunableSpec.number("EndEffector/StatorCurrentLimit", Resolved.EndEffector.statorCurrentLimit())
             .label("Claw: motor current limit")
             .group(GROUP)
             .unit("amps")
-            .range(15.0, 80.0)
+            .range(LiveRanges.min("EndEffector/StatorCurrentLimit"), LiveRanges.max("EndEffector/StatorCurrentLimit"))
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("EndEffectorConstants.STATOR_CURRENT_LIMIT")

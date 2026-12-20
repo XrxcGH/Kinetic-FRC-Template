@@ -66,8 +66,8 @@ public enum Motor {
      * @param swerveSteer        swerve steer default (TalonFX stator, SPARK smart limit).
      * @param swerveSteerCeiling the top of the live Swerve/SteerCurrentLimit range.
      * @param mechanismSupply    mechanism supply default on a TalonFX; on a SPARK this
-     *                           is the smart limit, which the SPARK IOs read from the
-     *                           supply field today.
+     *                           is the smart limit, which the SPARK IOs take from the
+     *                           supply field at construction and on every live edit.
      * @param mechanismStator    mechanism stator default. Applied only by the TalonFX
      *                           IOs; a SPARK has one smart limit, so on a SPARK this
      *                           only keeps the shared stator key's default finite.

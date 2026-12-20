@@ -6,6 +6,8 @@ import org.littletonrobotics.junction.Logger;
 import edu.wpi.first.wpilibj.Timer;
 
 import frc.robot.Constants.IntakeConstants;
+import frc.robot.hardware.LiveRanges;
+import frc.robot.hardware.Resolved;
 import frc.robot.util.LoggedTunableNumber;
 import frc.robot.util.TunableSpec;
 
@@ -105,11 +107,11 @@ public class Intake {
             .build());
 
     private final LoggedTunableNumber pivotMaxVelocity = new LoggedTunableNumber(
-        TunableSpec.number("Intake/PivotMaxVelocity", IntakeConstants.PIVOT_MAX_VELOCITY)
+        TunableSpec.number("Intake/PivotMaxVelocity", Resolved.IntakePivot.maxVelocity())
             .label("Intake: top deploy speed")
             .group(GROUP)
             .unit("degrees per second")
-            .range(20.0, 900.0)
+            .range(LiveRanges.min("Intake/PivotMaxVelocity"), LiveRanges.max("Intake/PivotMaxVelocity"))
             .step(10.0)
             .constant("IntakeConstants.PIVOT_MAX_VELOCITY")
             .describe("How fast the intake is allowed to swing down and back up. A quick "
@@ -117,11 +119,11 @@ public class Intake {
                     + "on the robot.")
             .build());
     private final LoggedTunableNumber pivotMaxAcceleration = new LoggedTunableNumber(
-        TunableSpec.number("Intake/PivotMaxAcceleration", IntakeConstants.PIVOT_MAX_ACCELERATION)
+        TunableSpec.number("Intake/PivotMaxAcceleration", Resolved.IntakePivot.maxAcceleration())
             .label("Intake: how briskly it gets up to speed")
             .group(GROUP)
             .unit("degrees per second squared")
-            .range(40.0, 3000.0)
+            .range(LiveRanges.min("Intake/PivotMaxAcceleration"), LiveRanges.max("Intake/PivotMaxAcceleration"))
             .step(20.0)
             .constant("IntakeConstants.PIVOT_MAX_ACCELERATION")
             .describe("How hard the intake is allowed to start and stop. Lower it first if the "
@@ -178,11 +180,11 @@ public class Intake {
 
     // ---- Automatic jam clearing ----
     private final LoggedTunableNumber stallCurrentAmps = new LoggedTunableNumber(
-        TunableSpec.number("Intake/StallCurrent", IntakeConstants.ROLLER_STALL_CURRENT_AMPS)
+        TunableSpec.number("Intake/StallCurrent", Resolved.IntakeRoller.stallCurrent())
             .label("Intake: current that means jammed")
             .group(GROUP)
             .unit("amps")
-            .range(10.0, 80.0)
+            .range(LiveRanges.min("Intake/StallCurrent"), LiveRanges.max("Intake/StallCurrent"))
             .step(1.0)
             .constant("IntakeConstants.ROLLER_STALL_CURRENT_AMPS")
             .describe("How hard the roller has to be straining before the robot calls it a "
@@ -241,11 +243,11 @@ public class Intake {
 
     // ---- Frozen while the robot is enabled (safety contract rule 3) ----
     private final LoggedTunableNumber pivotSupplyCurrentLimit = new LoggedTunableNumber(
-        TunableSpec.number("Intake/PivotSupplyCurrentLimit", IntakeConstants.PIVOT_SUPPLY_CURRENT_LIMIT)
+        TunableSpec.number("Intake/PivotSupplyCurrentLimit", Resolved.IntakePivot.supplyCurrentLimit())
             .label("Intake arm: battery current limit")
             .group(GROUP)
             .unit("amps")
-            .range(10.0, 60.0)
+            .range(LiveRanges.min("Intake/PivotSupplyCurrentLimit"), LiveRanges.max("Intake/PivotSupplyCurrentLimit"))
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("IntakeConstants.PIVOT_SUPPLY_CURRENT_LIMIT")
@@ -254,11 +256,11 @@ public class Intake {
                     + "robot is disabled.")
             .build());
     private final LoggedTunableNumber pivotStatorCurrentLimit = new LoggedTunableNumber(
-        TunableSpec.number("Intake/PivotStatorCurrentLimit", IntakeConstants.PIVOT_STATOR_CURRENT_LIMIT)
+        TunableSpec.number("Intake/PivotStatorCurrentLimit", Resolved.IntakePivot.statorCurrentLimit())
             .label("Intake arm: motor current limit")
             .group(GROUP)
             .unit("amps")
-            .range(15.0, 100.0)
+            .range(LiveRanges.min("Intake/PivotStatorCurrentLimit"), LiveRanges.max("Intake/PivotStatorCurrentLimit"))
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("IntakeConstants.PIVOT_STATOR_CURRENT_LIMIT")
@@ -267,11 +269,11 @@ public class Intake {
                     + "effect the next time the robot is disabled.")
             .build());
     private final LoggedTunableNumber rollerSupplyCurrentLimit = new LoggedTunableNumber(
-        TunableSpec.number("Intake/RollerSupplyCurrentLimit", IntakeConstants.ROLLER_SUPPLY_CURRENT_LIMIT)
+        TunableSpec.number("Intake/RollerSupplyCurrentLimit", Resolved.IntakeRoller.supplyCurrentLimit())
             .label("Intake roller: battery current limit")
             .group(GROUP)
             .unit("amps")
-            .range(10.0, 60.0)
+            .range(LiveRanges.min("Intake/RollerSupplyCurrentLimit"), LiveRanges.max("Intake/RollerSupplyCurrentLimit"))
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("IntakeConstants.ROLLER_SUPPLY_CURRENT_LIMIT")
@@ -280,11 +282,11 @@ public class Intake {
                     + "robot is disabled.")
             .build());
     private final LoggedTunableNumber rollerStatorCurrentLimit = new LoggedTunableNumber(
-        TunableSpec.number("Intake/RollerStatorCurrentLimit", IntakeConstants.ROLLER_STATOR_CURRENT_LIMIT)
+        TunableSpec.number("Intake/RollerStatorCurrentLimit", Resolved.IntakeRoller.statorCurrentLimit())
             .label("Intake roller: motor current limit")
             .group(GROUP)
             .unit("amps")
-            .range(15.0, 100.0)
+            .range(LiveRanges.min("Intake/RollerStatorCurrentLimit"), LiveRanges.max("Intake/RollerStatorCurrentLimit"))
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("IntakeConstants.ROLLER_STATOR_CURRENT_LIMIT")

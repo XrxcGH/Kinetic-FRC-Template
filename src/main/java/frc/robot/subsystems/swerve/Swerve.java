@@ -34,6 +34,7 @@ import frc.robot.Constants;
 import frc.robot.Constants.AutoConstants;
 import frc.robot.Constants.SwerveConstants;
 import frc.robot.RobotState;
+import frc.robot.hardware.LiveRanges;
 import frc.robot.hardware.Resolved;
 import frc.robot.util.AllianceFlipUtil;
 import frc.robot.util.LoggedTunableNumber;
@@ -114,7 +115,7 @@ public class Swerve implements Subsystem {
             .label("Drive: voltage per unit of wheel speed")
             .group(GROUP)
             .unit("volts per wheel radian/sec")
-            .range(0.0, 0.5)
+            .range(LiveRanges.min("Swerve/DriveKv"), LiveRanges.max("Swerve/DriveKv"))
             .step(0.001)
             .constant("SwerveConstants.DRIVE_kV")
             .describe("How much voltage it takes to hold a given driving speed. This is the "
@@ -186,7 +187,7 @@ public class Swerve implements Subsystem {
             // a NEO held anywhere near the Kraken's 90 A figure overheats, so the
             // control cannot be dragged there on a NEO robot (120 A on a Kraken,
             // 80 A on a NEO; see frc.robot.hardware.Motor).
-            .range(20.0, Resolved.Swerve.driveCurrentCeiling())
+            .range(LiveRanges.min("Swerve/DriveCurrentLimit"), LiveRanges.max("Swerve/DriveCurrentLimit"))
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("SwerveConstants.DRIVE_CURRENT_LIMIT")
@@ -201,7 +202,7 @@ public class Swerve implements Subsystem {
             .label("Steering: motor current limit")
             .group(GROUP)
             .unit("amps")
-            .range(10.0, Resolved.Swerve.steerCurrentCeiling())
+            .range(LiveRanges.min("Swerve/SteerCurrentLimit"), LiveRanges.max("Swerve/SteerCurrentLimit"))
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("SwerveConstants.TURN_STATOR_CURRENT_LIMIT")

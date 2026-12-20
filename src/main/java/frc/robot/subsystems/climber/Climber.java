@@ -4,6 +4,8 @@ import org.littletonrobotics.junction.AutoLogOutput;
 import org.littletonrobotics.junction.Logger;
 
 import frc.robot.Constants.ClimberConstants;
+import frc.robot.hardware.LiveRanges;
+import frc.robot.hardware.Resolved;
 import frc.robot.util.LoggedTunableNumber;
 import frc.robot.util.TunableSpec;
 
@@ -131,11 +133,11 @@ public class Climber {
     // precisely when the robot is hanging off it, and a current or travel limit
     // that moved under a hanging robot is a robot on the floor.
     private final LoggedTunableNumber supplyCurrentLimit = new LoggedTunableNumber(
-        TunableSpec.number("Climber/SupplyCurrentLimit", ClimberConstants.SUPPLY_CURRENT_LIMIT)
+        TunableSpec.number("Climber/SupplyCurrentLimit", Resolved.Climber.supplyCurrentLimit())
             .label("Climber: battery current limit")
             .group(GROUP)
             .unit("amps")
-            .range(20.0, 80.0)
+            .range(LiveRanges.min("Climber/SupplyCurrentLimit"), LiveRanges.max("Climber/SupplyCurrentLimit"))
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("ClimberConstants.SUPPLY_CURRENT_LIMIT")
@@ -144,11 +146,11 @@ public class Climber {
                     + "time the robot is disabled.")
             .build());
     private final LoggedTunableNumber statorCurrentLimit = new LoggedTunableNumber(
-        TunableSpec.number("Climber/StatorCurrentLimit", ClimberConstants.STATOR_CURRENT_LIMIT)
+        TunableSpec.number("Climber/StatorCurrentLimit", Resolved.Climber.statorCurrentLimit())
             .label("Climber: motor current limit")
             .group(GROUP)
             .unit("amps")
-            .range(20.0, 120.0)
+            .range(LiveRanges.min("Climber/StatorCurrentLimit"), LiveRanges.max("Climber/StatorCurrentLimit"))
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("ClimberConstants.STATOR_CURRENT_LIMIT")

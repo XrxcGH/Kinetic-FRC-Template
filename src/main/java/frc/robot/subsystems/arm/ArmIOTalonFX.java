@@ -15,7 +15,6 @@ import com.ctre.phoenix6.signals.GravityTypeValue;
 import com.ctre.phoenix6.signals.InvertedValue;
 import com.ctre.phoenix6.signals.NeutralModeValue;
 
-import edu.wpi.first.math.system.plant.DCMotor;
 import edu.wpi.first.math.util.Units;
 import edu.wpi.first.units.measure.Angle;
 import edu.wpi.first.units.measure.AngularVelocity;
@@ -28,6 +27,8 @@ import edu.wpi.first.wpilibj.simulation.SingleJointedArmSim;
 
 import frc.robot.Constants;
 import frc.robot.Constants.ArmConstants;
+import frc.robot.Constants.SwerveConstants;
+import frc.robot.hardware.Resolved;
 import frc.robot.util.BootSeed;
 import frc.robot.util.PhoenixUtil;
 
@@ -42,9 +43,10 @@ import frc.robot.util.PhoenixUtil;
  */
 public class ArmIOTalonFX implements ArmIO {
 
-    private final TalonFX motor = new TalonFX(ArmConstants.MOTOR_ID);
-    private final MotionMagicVoltage positionRequest = new MotionMagicVoltage(0).withSlot(0);
-    private final DutyCycleOut dutyCycleRequest = new DutyCycleOut(0);
+    private final TalonFX motor = new TalonFX(ArmConstants.MOTOR_ID, SwerveConstants.CAN_BUS_HANDLE);
+    private final MotionMagicVoltage positionRequest = new MotionMagicVoltage(0).withSlot(0)
+        .withEnableFOC(Resolved.Arm.foc());
+    private final DutyCycleOut dutyCycleRequest = new DutyCycleOut(0).withEnableFOC(Resolved.Arm.foc());
     private final NeutralOut neutralRequest = new NeutralOut();
 
     // Cached status signals: fixed rates set in the constructor, batch-refreshed
@@ -63,30 +65,31 @@ public class ArmIOTalonFX implements ArmIO {
         config.MotorOutput.Inverted = ArmConstants.INVERTED
             ? InvertedValue.Clockwise_Positive : InvertedValue.CounterClockwise_Positive;
         config.MotorOutput.NeutralMode = NeutralModeValue.Brake;
-        config.CurrentLimits.SupplyCurrentLimit = ArmConstants.SUPPLY_CURRENT_LIMIT;
+        config.CurrentLimits.SupplyCurrentLimit = Resolved.Arm.supplyCurrentLimit();
         config.CurrentLimits.SupplyCurrentLimitEnable = true;
         // The limit that matters when the arm runs into a hard stop: the supply
         // limit never binds at a stall. See ElevatorConstants for the arithmetic.
-        config.CurrentLimits.StatorCurrentLimit = ArmConstants.STATOR_CURRENT_LIMIT;
+        config.CurrentLimits.StatorCurrentLimit = Resolved.Arm.statorCurrentLimit();
         config.CurrentLimits.StatorCurrentLimitEnable = true;
         config.Feedback.SensorToMechanismRatio = ArmConstants.GEAR_RATIO;
         config.Slot0.kP = ArmConstants.kP;
         config.Slot0.kI = ArmConstants.kI;
         config.Slot0.kD = ArmConstants.kD;
         config.Slot0.kS = ArmConstants.kS;
-        config.Slot0.kV = ArmConstants.kV;
+        config.Slot0.kV = Resolved.Arm.kV();
         config.Slot0.kG = ArmConstants.kG;
         config.Slot0.GravityType = GravityTypeValue.Arm_Cosine;
         // Makes (angle + offset) == 0 at HORIZONTAL, so Arm_Cosine is correct even
         // when the mechanical zero is not horizontal (see Constants).
         config.Slot0.GravityArmPositionOffset = ArmConstants.COSINE_OFFSET_DEG / 360.0;
-        config.MotionMagic.MotionMagicCruiseVelocity = ArmConstants.MAX_VELOCITY / 360.0;
-        config.MotionMagic.MotionMagicAcceleration = ArmConstants.MAX_ACCELERATION / 360.0;
+        config.MotionMagic.MotionMagicCruiseVelocity = Resolved.Arm.maxVelocity() / 360.0;
+        config.MotionMagic.MotionMagicAcceleration = Resolved.Arm.maxAcceleration() / 360.0;
         config.SoftwareLimitSwitch.ForwardSoftLimitThreshold = ArmConstants.MAX_ANGLE / 360.0;
         config.SoftwareLimitSwitch.ForwardSoftLimitEnable = true;
         config.SoftwareLimitSwitch.ReverseSoftLimitThreshold = ArmConstants.MIN_ANGLE / 360.0;
         config.SoftwareLimitSwitch.ReverseSoftLimitEnable = true;
         PhoenixUtil.tryUntilOk(5, () -> motor.getConfigurator().apply(config));
+        PhoenixUtil.warnIfUnlicensed(Resolved.Arm.foc(), "Arm", motor);
         appliedSlot0 = config.Slot0;
         // Seed the encoder ONLY on a real power-up. A redeploy keeps the old
         // position, and overwriting it with START_ANGLE would move the whole
@@ -112,7 +115,7 @@ public class ArmIOTalonFX implements ArmIO {
 
         sim = RobotBase.isSimulation()
             ? new SingleJointedArmSim(
-                DCMotor.getKrakenX60(1),
+                Resolved.Arm.dcMotor(),
                 ArmConstants.GEAR_RATIO,
                 SingleJointedArmSim.estimateMOI(ArmConstants.SIM_ARM_LENGTH_METERS, ArmConstants.SIM_ARM_MASS_KG),
                 ArmConstants.SIM_ARM_LENGTH_METERS,

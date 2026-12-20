@@ -13,7 +13,6 @@ import com.revrobotics.spark.SparkMax;
 import com.revrobotics.spark.config.SparkBaseConfig.IdleMode;
 import com.revrobotics.spark.config.SparkMaxConfig;
 
-import edu.wpi.first.math.system.plant.DCMotor;
 import edu.wpi.first.math.util.Units;
 import edu.wpi.first.wpilibj.RobotBase;
 import edu.wpi.first.wpilibj.RobotController;
@@ -21,6 +20,7 @@ import edu.wpi.first.wpilibj.simulation.SingleJointedArmSim;
 
 import frc.robot.Constants;
 import frc.robot.Constants.ArmConstants;
+import frc.robot.hardware.Resolved;
 import frc.robot.util.BootSeed;
 import frc.robot.util.SparkUtil;
 
@@ -61,16 +61,16 @@ public class ArmIONeo implements ArmIO {
             // it already acts on MOTOR current, so it does the job the TalonFX
             // classes need a separate stator limit for. There is no second number
             // to set here. See ElevatorConstants for what the two limits mean.
-            .smartCurrentLimit(ArmConstants.SUPPLY_CURRENT_LIMIT)
+            .smartCurrentLimit((int) Math.round(Resolved.Arm.supplyCurrentLimit()))
             .voltageCompensation(12.0);
         config.encoder
             .positionConversionFactor(DEGREES_PER_MOTOR_ROTATION)
             .velocityConversionFactor(DEGREES_PER_MOTOR_ROTATION / 60.0);
         applyGains(config, ArmConstants.kP, ArmConstants.kI, ArmConstants.kD,
-            ArmConstants.kS, ArmConstants.kV);
+            ArmConstants.kS, Resolved.Arm.kV());
         config.closedLoop.maxMotion
-            .cruiseVelocity(ArmConstants.MAX_VELOCITY)
-            .maxAcceleration(ArmConstants.MAX_ACCELERATION)
+            .cruiseVelocity(Resolved.Arm.maxVelocity())
+            .maxAcceleration(Resolved.Arm.maxAcceleration())
             // Profile-REGENERATION tolerance, NOT the at-target deadband: feeding
             // the tight ALLOWED_ERROR here regenerates the profile every cycle
             // and throttles the mechanism to a few percent of cruise speed.
@@ -95,7 +95,7 @@ public class ArmIONeo implements ArmIO {
         boolean simulation = RobotBase.isSimulation();
         sim = simulation
             ? new SingleJointedArmSim(
-                DCMotor.getNEO(1), ArmConstants.GEAR_RATIO,
+                Resolved.Arm.dcMotor(), ArmConstants.GEAR_RATIO,
                 SingleJointedArmSim.estimateMOI(ArmConstants.SIM_ARM_LENGTH_METERS, ArmConstants.SIM_ARM_MASS_KG),
                 ArmConstants.SIM_ARM_LENGTH_METERS,
                 Units.degreesToRadians(ArmConstants.MIN_ANGLE),
@@ -103,7 +103,7 @@ public class ArmIONeo implements ArmIO {
                 ArmConstants.SIM_SIMULATE_GRAVITY,
                 Units.degreesToRadians(ArmConstants.START_ANGLE))
             : null;
-        sparkSim = simulation ? new SparkMaxSim(motor, DCMotor.getNEO(1)) : null;
+        sparkSim = simulation ? new SparkMaxSim(motor, Resolved.Arm.dcMotor()) : null;
         if (sparkSim != null) {
             // iterate() integrates position in the SIM's own state, ignoring
             // encoder.setPosition - align it with the boot seed or the seed is a no-op.
@@ -181,10 +181,12 @@ public class ArmIONeo implements ArmIO {
 
     @Override
     public void setCurrentLimits(double supplyAmps, double statorAmps) {
-        // ONE limit on a Spark MAX, and it already acts on motor current, so the
-        // stator number is the one that means anything here (see the constructor).
+        // ONE limit on a SPARK: the smart limit, which acts on motor current.
+        // It comes from the SUPPLY field, as in the constructor, because that is
+        // the value the boot check holds to the motor's ceiling (a NEO 550's
+        // 30 A). The stator value is for the TalonFX IOs and is not applied here.
         SparkMaxConfig config = new SparkMaxConfig();
-        config.smartCurrentLimit((int) Math.round(statorAmps));
+        config.smartCurrentLimit((int) Math.round(supplyAmps));
         SparkUtil.tryUntilOk(3, () ->
             motor.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }

@@ -15,7 +15,6 @@ import com.ctre.phoenix6.signals.GravityTypeValue;
 import com.ctre.phoenix6.signals.InvertedValue;
 import com.ctre.phoenix6.signals.NeutralModeValue;
 
-import edu.wpi.first.math.system.plant.DCMotor;
 import edu.wpi.first.math.util.Units;
 import edu.wpi.first.units.measure.Angle;
 import edu.wpi.first.units.measure.AngularVelocity;
@@ -28,15 +27,18 @@ import edu.wpi.first.wpilibj.simulation.SingleJointedArmSim;
 
 import frc.robot.Constants;
 import frc.robot.Constants.WristConstants;
+import frc.robot.Constants.SwerveConstants;
+import frc.robot.hardware.Resolved;
 import frc.robot.util.BootSeed;
 import frc.robot.util.PhoenixUtil;
 
 /** Real + simulated hardware for the {@link Wrist} (Kraken X60, Motion Magic + cosine gravity). */
 public class WristIOTalonFX implements WristIO {
 
-    private final TalonFX motor = new TalonFX(WristConstants.MOTOR_ID);
-    private final MotionMagicVoltage positionRequest = new MotionMagicVoltage(0).withSlot(0);
-    private final DutyCycleOut dutyCycleRequest = new DutyCycleOut(0);
+    private final TalonFX motor = new TalonFX(WristConstants.MOTOR_ID, SwerveConstants.CAN_BUS_HANDLE);
+    private final MotionMagicVoltage positionRequest = new MotionMagicVoltage(0).withSlot(0)
+        .withEnableFOC(Resolved.Wrist.foc());
+    private final DutyCycleOut dutyCycleRequest = new DutyCycleOut(0).withEnableFOC(Resolved.Wrist.foc());
     private final NeutralOut neutralRequest = new NeutralOut();
     private final SingleJointedArmSim sim;
     private final Slot0Configs appliedSlot0; // retained for live gain re-application
@@ -53,28 +55,29 @@ public class WristIOTalonFX implements WristIO {
         config.MotorOutput.Inverted = WristConstants.INVERTED
             ? InvertedValue.Clockwise_Positive : InvertedValue.CounterClockwise_Positive;
         config.MotorOutput.NeutralMode = NeutralModeValue.Brake;
-        config.CurrentLimits.SupplyCurrentLimit = WristConstants.SUPPLY_CURRENT_LIMIT;
+        config.CurrentLimits.SupplyCurrentLimit = Resolved.Wrist.supplyCurrentLimit();
         config.CurrentLimits.SupplyCurrentLimitEnable = true;
         // The limit that binds when the wrist stalls against a hard stop or a
         // trapped game piece. See ElevatorConstants for the arithmetic.
-        config.CurrentLimits.StatorCurrentLimit = WristConstants.STATOR_CURRENT_LIMIT;
+        config.CurrentLimits.StatorCurrentLimit = Resolved.Wrist.statorCurrentLimit();
         config.CurrentLimits.StatorCurrentLimitEnable = true;
         config.Feedback.SensorToMechanismRatio = WristConstants.GEAR_RATIO;
         config.Slot0.kP = WristConstants.kP;
         config.Slot0.kI = WristConstants.kI;
         config.Slot0.kD = WristConstants.kD;
         config.Slot0.kS = WristConstants.kS;
-        config.Slot0.kV = WristConstants.kV;
+        config.Slot0.kV = Resolved.Wrist.kV();
         config.Slot0.kG = WristConstants.kG;
         config.Slot0.GravityType = GravityTypeValue.Arm_Cosine;
         config.Slot0.GravityArmPositionOffset = WristConstants.COSINE_OFFSET_DEG / 360.0;
-        config.MotionMagic.MotionMagicCruiseVelocity = WristConstants.MAX_VELOCITY / 360.0;
-        config.MotionMagic.MotionMagicAcceleration = WristConstants.MAX_ACCELERATION / 360.0;
+        config.MotionMagic.MotionMagicCruiseVelocity = Resolved.Wrist.maxVelocity() / 360.0;
+        config.MotionMagic.MotionMagicAcceleration = Resolved.Wrist.maxAcceleration() / 360.0;
         config.SoftwareLimitSwitch.ForwardSoftLimitThreshold = WristConstants.MAX_ANGLE / 360.0;
         config.SoftwareLimitSwitch.ForwardSoftLimitEnable = true;
         config.SoftwareLimitSwitch.ReverseSoftLimitThreshold = WristConstants.MIN_ANGLE / 360.0;
         config.SoftwareLimitSwitch.ReverseSoftLimitEnable = true;
         PhoenixUtil.tryUntilOk(5, () -> motor.getConfigurator().apply(config));
+        PhoenixUtil.warnIfUnlicensed(Resolved.Wrist.foc(), "Wrist", motor);
         appliedSlot0 = config.Slot0;
         // Seed ONLY on a real power-up - a redeploy keeps the old position, and
         // overwriting it would move the whole coordinate system. See BootSeed.
@@ -97,7 +100,7 @@ public class WristIOTalonFX implements WristIO {
 
         sim = RobotBase.isSimulation()
             ? new SingleJointedArmSim(
-                DCMotor.getKrakenX60(1), WristConstants.GEAR_RATIO,
+                Resolved.Wrist.dcMotor(), WristConstants.GEAR_RATIO,
                 SingleJointedArmSim.estimateMOI(WristConstants.SIM_ARM_LENGTH_METERS, WristConstants.SIM_ARM_MASS_KG),
                 WristConstants.SIM_ARM_LENGTH_METERS,
                 Units.degreesToRadians(WristConstants.MIN_ANGLE),
