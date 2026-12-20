@@ -510,11 +510,11 @@ public final class Constants {
         // Motion Magic profile (inches, inches/sec, inches/sec^2).
         // Typed, not derived: tuning suggests these. The carriage's free speed
         // (the motor's free speed through GEAR_RATIO and INCHES_PER_DRUM_ROTATION)
-        // is 24.4 in/s for a Kraken at 45:1, so the shipped 40 in/s cannot be
-        // reached and the boot check warns about it until you lower it or gear
-        // the elevator faster. The [Hardware] boot lines print the free speed.
-        public static final double MAX_VELOCITY = 40.0;     // TUNE/LIVE (cruise)
-        public static final double MAX_ACCELERATION = 80.0; // TUNE/LIVE
+        // is 24.4 in/s for a Kraken at 45:1, so the shipped 20 in/s cruise sits
+        // under it. A cruise above the free speed cannot be reached, and the boot
+        // check warns about it. The [Hardware] boot lines print the free speed.
+        public static final double MAX_VELOCITY = 20.0;     // TUNE/LIVE (cruise)
+        public static final double MAX_ACCELERATION = 40.0; // TUNE/LIVE
 
         // PID + feedforward (Phoenix 6 slot 0; error in DRUM ROTATIONS, output volts).
         // All LIVE and all safe while enabled - a gain you cannot change while the
@@ -1155,6 +1155,14 @@ public final class Constants {
         // statement about which field you are standing on, not a value to dial.
         public static final AprilTagFields FIELD_CHOICE = AprilTagFields.kDefaultField; // ADD/FIXED
         public static final AprilTagFieldLayout FIELD_LAYOUT = AprilTagFieldLayout.loadField(FIELD_CHOICE);
+        // FIXED: the frame every pose this robot logs or publishes is in, as
+        // Kinetic spells it. WPILib 2026 loads FIELD_LAYOUT with its origin at
+        // the blue alliance wall, right side, and odometry, the vision bounds
+        // checks, PathPlanner, and Limelight botpose_wpiblue all use that frame.
+        // Dashboard publishes it once at startup. It must describe FIELD_LAYOUT's
+        // origin; the two change together or not at all.
+        public static final String FIELD_FRAME = "wpilib-blue-corner";
+        public static final String FIELD_FRAME_TOPIC = "/Kinetic/FieldFrame";
 
         // Std-dev trust model (shared shape). Bigger = trusted less. [x, y, theta]
         // LIVE as four separate numbers (see Vision.java): the position half and

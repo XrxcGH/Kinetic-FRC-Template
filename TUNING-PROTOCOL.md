@@ -383,7 +383,11 @@ subsystem re-apply identical gains over CAN fifty times a second.
 - Read `/Tuning/_Status/Protocol` (or the manifest's `protocol` field) and refuse
   to drive a robot whose **major** version it does not understand.
 - Build its entire control surface from `_Manifest`. Never hardcode a key, a
-  label, or a range.
+  label, or a range. Defaults and some ranges follow the hardware the robot's
+  code selects in `Constants.Hardware` (a NEO and a Kraken X60 get different
+  current-limit defaults and ceilings, for example), so two robots built from
+  the same template can publish the same key with different defaults and
+  ranges.
 - Write only to an entry's `path`, using the NT type its `type` field names.
   Writing a double to a boolean topic is an NT type error and the write is
   refused.

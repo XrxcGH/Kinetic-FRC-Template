@@ -1,54 +1,61 @@
-# FRC Robot Template (WPILib 2026)
+# Kinetic FRC Template (WPILib 2026, roboRIO)
 
 Robot code lives in [`src/main/java/frc/robot/`](src/main/java/frc/robot).
 
-A batteries-included, **state-based** Java robot template with **full AdvantageKit
-deterministic replay**. It wires up the whole modern toolchain - swerve,
-PathPlanner + Choreo autonomous (with on-the-fly pathfinding), Elastic dashboard,
-AdvantageKit logging → AdvantageScope, Glass, physics simulation, and unit tests
-- and ships **fill-in-the-blank example mechanisms** (elevator, arm, wrist,
-turret, shooter, intake, indexer, end effector, climber, CANdle LEDs), a
-switchable **Limelight / PhotonVision** backend, **shoot-on-the-move** aiming, a
-**sensor catalog**, and a **swerve test suite**.
+A batteries-included, **state-based** Java robot template for FRC teams on
+**WPILib 2026 and the roboRIO**, with **full AdvantageKit deterministic replay**.
+It wires up the modern toolchain (swerve, PathPlanner and Choreo autonomous with
+on-the-fly pathfinding, the Elastic dashboard, AdvantageKit logging for
+AdvantageScope, physics simulation, and unit tests) and ships
+**fill-in-the-blank example mechanisms** (elevator, arm, wrist, turret, shooter,
+intake, indexer, end effector, climber, and CANdle LEDs), **Limelight or
+PhotonVision** vision, **shoot-on-the-move** aiming, a **sensor catalog**, and a
+**swerve test suite**.
 
-Everything is driven from **one `Constants.java`** and coordinated by **one
-`Superstructure` state machine**, and every subsystem - including the swerve
-drivetrain - sits behind an **IO hardware-abstraction layer** so a recorded match
-can be replayed bit-for-bit. Every mechanism (and the swerve modules) has both a
-**Kraken X60** and a **NEO** IO, switchable with **one constant**. The project
-**builds, tests, and simulates out of the box** with placeholders.
+**What is bolted on is one line each** in the `Constants.Hardware` block: the
+drive and steer motors, the swerve module and its gear ratio, the absolute
+encoder, the gyro, the mechanism motors, and the vision backend. Gear ratios,
+wheel size, top speed, current limits, and the PathPlanner model that follow from
+that hardware are worked out for you (`AUTO`), and a number you type always wins.
+The swerve encoder offsets and motor directions are **measured on the robot** by a
+short routine in Test mode, and the robot **refuses to drive** until they are.
 
-> WPILib 2026 / GradleRIO 2026.2.1 · Phoenix 6 v26 · REVLib 2026 ·
-> PathPlanner 2026 · AdvantageKit v26 · PhotonVision v2026.
+> Version 1.0.0 · WPILib 2026 / GradleRIO 2026.2.1 · Java 17 · Phoenix 6 v26 ·
+> REVLib 2026 · PathPlannerLib 2026 · AdvantageKit v26 · PhotonVision v2026.
 
-**Never opened a robot project before?** Do [Start here](#start-here) in order.
-It is about three hours from nothing to a robot driving in simulation, and about
-an hour more to make a real robot drive straight.
+**Who it is for.** An FRC team that programs in Java, has (or is building) a swerve
+drivetrain, and wants a robot project that already logs, replays, simulates,
+tunes, and checks itself, instead of assembling those pieces during build season.
+A team that has never opened a robot project can follow
+[Start here](#start-here) in order: about three hours from nothing to a robot
+driving in simulation, and about an hour more to make a real robot drive straight.
 
 ---
 
 ## Table of contents
 - [Start here](#start-here)
-- [The first hour](#the-first-hour)
+- [The first hour on a real robot](#the-first-hour-on-a-real-robot)
+- [The Hardware block and AUTO](#the-hardware-block-and-auto)
+- [Swerve calibration](#swerve-calibration)
+- [Test mode](#test-mode)
 - [Placeholders and your team number](#placeholders-and-your-team-number)
 - [What's included](#whats-included)
 - [Architecture](#architecture)
-  - [State machine (no commands)](#state-machine-no-commands)
-  - [AdvantageKit IO layers + deterministic replay](#advantagekit-io-layers--deterministic-replay)
 - [Project structure](#project-structure)
-- [The single Constants file](#the-single-constants-file)
 - [What to change when something is wrong](#what-to-change-when-something-is-wrong)
 - [Live tuning](#live-tuning)
 - [Example mechanisms](#example-mechanisms)
 - [Sensor catalog](#sensor-catalog)
 - [Shoot-on-the-move](#shoot-on-the-move)
 - [Vision: Limelight or PhotonVision](#vision-limelight-or-photonvision)
-- [Utilities](#utilities)
 - [Controls](#controls)
-- [Autonomous + the swerve test suite](#autonomous--the-swerve-test-suite)
-- [Dashboard, logging & replay](#dashboard-logging--replay)
-- [Simulation & tests](#simulation--tests)
-- [Adding / removing a mechanism](#adding--removing-a-mechanism)
+- [Autonomous and the swerve test suite](#autonomous-and-the-swerve-test-suite)
+- [AdvantageScope, Elastic, and replay](#advantagescope-elastic-and-replay)
+- [Simulation and tests](#simulation-and-tests)
+- [Kinetic](#kinetic)
+- [Known limits](#known-limits)
+- [Planned next](#planned-next)
+- [Adding or removing a mechanism](#adding-or-removing-a-mechanism)
 - [Dependencies](#dependencies)
 - [Moving to 2027](#moving-to-2027)
 - [First-setup checklist](#first-setup-checklist)
@@ -71,8 +78,8 @@ and most of the long ones are waiting on a download.
 | 6 | Drive it in simulation | 10 min |
 | 7 | Deploy to the real robot | 15 min |
 
-About three hours in total. You can stop after step 6 and still have a robot that
-drives, logs, and runs an autonomous, without owning a robot yet.
+You can stop after step 6 and still have a robot that drives, logs, and runs an
+autonomous, without owning a robot yet.
 
 ### 1. Install WPILib 2026 (30 to 45 minutes, mostly download)
 
@@ -102,7 +109,7 @@ folder exists:
 On GitHub press **Use this template** (or **Fork**), then clone your copy. If you
 have never used git, **Code > Download ZIP** and unzip works fine for now.
 
-Rename the folder to something you will recognize, like `9143-2026-Robot`. The
+Rename the folder to something you will recognize, like `<team>-2026-Robot`. The
 folder name is cosmetic: nothing in the build reads it.
 
 **How to know it worked:** the folder holds `build.gradle`, `gradlew`, and `src/`.
@@ -143,7 +150,7 @@ library once, and until it finishes it reports errors that are not real.
 In the VS Code terminal:
 
 ```bash
-./gradlew build          # compile, then run all eleven test classes
+./gradlew build          # compile, then run all 24 test classes
 ```
 
 On Windows PowerShell that is `.\gradlew build`.
@@ -153,7 +160,7 @@ AdvantageKit, PhotonVision). After that, `./gradlew build --offline` works with 
 connection at all.
 
 **How to know it worked:** the last line is `BUILD SUCCESSFUL`, and
-`build/reports/tests/test/index.html` lists eleven test classes, all passing.
+`build/reports/tests/test/index.html` lists 24 test classes, all passing.
 
 **If it fails, it is almost always one of these three:**
 
@@ -161,7 +168,7 @@ connection at all.
 |---|---|---|
 | `given for org.gradle.java.home is invalid` | [`gradle.properties`](gradle.properties) points Gradle at the Windows WPILib Java, and you are not on Windows or you installed elsewhere | Edit that one line to your own WPILib Java (`~/wpilib/2026/jdk` on macOS and Linux), or delete the line if `JAVA_HOME` is already that Java |
 | `Plugin [id: 'edu.wpi.first.GradleRIO'] was not found` | WPILib 2026 is not installed, and there is no internet to download the plugin instead | Do step 1. The build also prints a warning naming the folder it looked in |
-| `Could not resolve` photonlib or akit-autolog | first build on a machine with no internet | Connect once, build once |
+| `Could not resolve` photonlib or akit-autolog | First build on a machine with no internet | Connect once, build once |
 
 ### 6. Drive it in simulation (10 minutes)
 
@@ -178,7 +185,9 @@ Two windows open: the Sim GUI and its driver station panel. To drive:
 
 **How to know it worked:** `AdvantageKit/RealOutputs/Swerve/Pose` in the Sim
 GUI's NetworkTables view changes while you drive, and the mechanisms move when
-you press the operator buttons on Joystick[1].
+you press the operator buttons on Joystick[1]. The console prints the hardware
+report at boot (every `[Hardware]` line), and in simulation the swerve
+calibration is not used, so the simulated robot drives without one.
 
 Nothing in this step needs a real robot or real numbers, which is why it is the
 step that proves the code is sound before the robot exists.
@@ -196,86 +205,237 @@ If the team number is still `0`, the deploy stops right away and says so, instea
 of spending a minute looking for a roboRIO that does not exist.
 
 **How to know it worked:** the Driver Station's **Robot Code** light turns green.
+If the Hardware block names something impossible, the robot code stops at boot
+and the Driver Station console lists every problem with the field to change
+(see [The Hardware block and AUTO](#the-hardware-block-and-auto)).
 
-The code now runs, but it does not yet know how your robot is built. That is
-[the first hour](#the-first-hour).
+The robot will not drive yet: the swerve has not been calibrated, and an alert
+says so. That is [the first hour](#the-first-hour-on-a-real-robot).
 
 ### The rest of the commands
 
 ```bash
-./gradlew build          # compile + unit tests
-./gradlew deploy         # deploy to the roboRIO
-./gradlew simulateJava   # WPILib Sim GUI, with physics
-./gradlew test           # unit tests only
-./gradlew replayWatch    # watch for an AdvantageScope replay export and re-run it
+./gradlew build                   # compile + unit tests
+./gradlew deploy                  # deploy to the roboRIO
+./gradlew simulateJava            # WPILib Sim GUI, with physics
+./gradlew test                    # unit tests only
+./gradlew syncPathPlannerSettings # rewrite the derived keys of pathplanner/settings.json
+./gradlew replayWatch             # watch for an AdvantageScope replay export and re-run it
 ```
 
 ---
 
-## The first hour
+## The first hour on a real robot
 
 The shortest path from "the code runs" to "the robot drives straight." Do these
-six and skip everything else. Every value is in
-[`Constants.java`](src/main/java/frc/robot/Constants.java) under
-`SwerveConstants`.
+and skip everything else. Every value is in
+[`Constants.java`](src/main/java/frc/robot/Constants.java).
 
-| # | What | Which constants | How long |
+| # | What | Where | How long |
 |---|---|---|---|
-| 1 | Pick your module motor | `MODULE_MOTOR` | 1 min |
-| 2 | Enter the CAN IDs | `FRONT_LEFT` through `BACK_RIGHT`, `PIGEON_ID` | 15 min |
-| 3 | Measure the frame | `TRACK_WIDTH_METERS`, `WHEEL_BASE_METERS`, `WHEEL_RADIUS_METERS` | 5 min |
-| 4 | Enter the gear ratios | `DRIVE_GEAR_RATIO`, `TURN_GEAR_RATIO` | 5 min |
-| 5 | Zero the steering | `encoderOffsetRotations` in each module | 15 min |
+| 1 | Name your hardware | `Constants.Hardware` | 5 min |
+| 2 | Enter the CAN IDs | `SwerveConstants.FRONT_LEFT` through `BACK_RIGHT`, `PIGEON_ID` | 15 min |
+| 3 | Measure the frame | `TRACK_WIDTH_METERS`, `WHEEL_BASE_METERS`, `ROBOT_MASS_KG`, the bumper size | 10 min |
+| 4 | Read the boot report | the Driver Station console | 5 min |
+| 5 | Calibrate the swerve | Test mode, disabled | 10 min |
 | 6 | Test drive | nothing to edit | 15 min |
 
-**1. Pick your module motor.** `MODULE_MOTOR = ModuleMotor.KRAKEN` or
-`ModuleMotor.NEO`. That one value swaps the drive and steer motors on all four
-modules.
+**1. Name your hardware.** Set `DRIVE_MOTOR`, `SWERVE_MODULE`, `MODULE_RATIO`,
+`GYRO`, `MECHANISM_MOTOR`, and `VISION` in the `Hardware` block. The steer motor
+and the absolute encoder follow the module (`AUTO`). See
+[The Hardware block and AUTO](#the-hardware-block-and-auto).
 
-**2. Enter the CAN IDs.** Open CTRE Tuner X (Kraken) or the REV Hardware Client
-(NEO), read the device IDs off the bus, and fill in `FRONT_LEFT`, `FRONT_RIGHT`,
-`BACK_LEFT`, `BACK_RIGHT`, and `PIGEON_ID`. If you type the same ID twice,
-`./gradlew test` fails and names the field that clashed, so run it before you
-deploy.
+**2. Enter the CAN IDs.** Open CTRE Tuner X (Kraken, Falcon, CANcoder, Pigeon 2)
+or the REV Hardware Client (NEO), read the device IDs off the bus, and fill in
+`new ModuleConfig(driveId, steerId, cancoderId)` for each corner and `PIGEON_ID`.
+If you type the same ID twice, `./gradlew test` fails and names the field that
+clashed, so run it before you deploy. A named CANivore goes in
+`Hardware.CANIVORE_NAME`.
 
 **3. Measure the frame.** `TRACK_WIDTH_METERS` is left wheel to right wheel and
 `WHEEL_BASE_METERS` is front wheel to back wheel, both center to center of the
-wheels. `WHEEL_RADIUS_METERS` is the wheel you actually have: a new SDS wheel is
-2 inches, a worn one is not. Your odometry is only as good as these three
-numbers.
+wheels. Weigh the robot with its battery and bumpers for `ROBOT_MASS_KG`. The
+wheel size and the gear ratios come from the module (`AUTO`). Tread wears, so
+measure a wheel and type `WHEEL_DIAMETER_METERS` once the robot drives.
 
-**4. Enter the gear ratios.** From your module's spec sheet, as motor rotations
-per output rotation. The template ships SDS MK4i L3+ numbers, which are probably
-not yours.
+**4. Read the boot report.** Deploy and read the Driver Station console. Every
+resolved value is printed with where it came from (`5.357 derived (SDS_MK4I
+L3_PLUS)`, `0.102 typed`), followed by notes and warnings. A warning also raises a
+dashboard alert. An error stops the robot code with the full list.
 
-**5. Zero the steering.** Point all four wheels straight forward with the bevel
-gears all facing the same way, read each CANcoder's absolute position, and enter
-the **negated** reading as `encoderOffsetRotations`. Tuner X's swerve setup
-reports a value that is already negated, so paste that one as is. Check your
-work: a straight wheel must then read 0.
+**5. Calibrate the swerve.** Put the Driver Station in **Test**, leave the robot
+**disabled**, and follow the prompts. See [Swerve calibration](#swerve-calibration).
 
-**6. Test drive.** Run `./gradlew test`, then `./gradlew deploy`, enable teleop,
-and push the driver's left stick forward. `DRIVE_SPEED_SCALE` ships at `0.5`,
-which is deliberately slow. You are looking for three things: forward is forward,
-the wheels do not fight each other, and letting go stops the robot.
+**6. Test drive.** Enable teleop and push the driver's left stick forward.
+`DRIVE_SPEED_SCALE` ships at `0.5`, which is deliberately slow. You are looking
+for three things: forward is forward, the wheels do not fight each other, and
+letting go stops the robot.
 
 If it drives but not straight, or turns the wrong way, the **Swerve Tests** autos
 exist to tell you which number is wrong. Each one isolates a different failure:
-see [Autonomous + the swerve test suite](#autonomous--the-swerve-test-suite).
+see [Autonomous and the swerve test suite](#autonomous-and-the-swerve-test-suite).
 
 ### What to skip until later
 
 | Skip for now | Why it can wait | Come back when |
 |---|---|---|
-| The example mechanisms (elevator, arm, wrist, turret, shooter, intake, indexer, end effector, climber, LEDs) | They are built with placeholder CAN IDs. On a real robot they raise "disconnected" alerts on the dashboard for motors you do not have, which is expected and does not stop the drivetrain | You have a real mechanism, and can copy the example closest to it |
-| Vision (`VisionConstants`) | Odometry runs on the wheels and gyro alone. Vision only corrects it | A camera is mounted and you can measure where it sits |
+| The example mechanisms (elevator, arm, wrist, turret, shooter, intake, indexer, end effector, climber, LEDs) | They are built with placeholder CAN IDs. On a real robot they raise "not responding" alerts for motors you do not have, which is expected and does not stop the drivetrain | You have a real mechanism, and can copy the example closest to it |
+| Vision (`VisionConstants`) | Odometry runs on the wheels and gyro alone. Vision only corrects it. Set `Hardware.VISION = VisionBackend.NONE` to turn it off | A camera is mounted and you can measure where it sits |
 | Shoot-on-the-move (`AimingCalculator`, the `ShooterConstants` tables) | It needs a target position and lookup tables filled in from real test shots | You are shooting at something |
-| PathPlanner autos and `pathplanner/settings.json` | An auto is planned against the robot described in `settings.json`, so it is wrong until the numbers above are right | The robot drives straight |
-| SysId and gain tuning | Feedforward and PID gains mean nothing until the gear ratios and wheel radius are right | Step 6 above works |
+| PathPlanner autos | An auto is planned against the robot's mass, MOI, and speed, so it is off until those are real | The robot drives straight |
+| SysId and gain tuning | Feedforward and PID gains mean nothing until the hardware and frame are right | Step 6 above works |
 | [Live tuning](#live-tuning) | It ships OFF, so the robot runs exactly the gains in the deployed code, and turning it on later needs no redeploy | You sit down to tune gains, and want to edit them from the dashboard |
 
 Everything you eventually have to do is in the
 [First-setup checklist](#first-setup-checklist) at the bottom of this file.
+
+---
+
+## The Hardware block and AUTO
+
+`Constants.Hardware` names what is bolted on, one line per choice:
+
+| Constant | Ships as | Choices in 1.0.0 |
+|---|---|---|
+| `DRIVE_MOTOR` | `KRAKEN_X60` | `KRAKEN_X60`, `KRAKEN_X44`, `FALCON_500`, `NEO`, `NEO_2` |
+| `STEER_MOTOR` | `AUTO` (the module's usual steer motor for the drive motor) | `AUTO`, or any motor above that the module holds, in the drive motor's family |
+| `SWERVE_MODULE` | `SDS_MK4I` | `SDS_MK4I`, `SDS_MK4N`, `SDS_MK5N`, `SDS_MK5I`, `WCP_SWERVE_X`, `WCP_SWERVE_X_FLIPPED`, `WCP_SWERVE_X2`, `WCP_SWERVE_XS`, `WCP_SWERVE_X2S`, `THRIFTY`, `CUSTOM` |
+| `MODULE_RATIO` | `L3_PLUS` | `L1`, `L2`, `L3`, `L1_PLUS`, `L2_PLUS`, `L3_PLUS`, `R1`, `R2`, `R3`, `CUSTOM` |
+| `ABS_ENCODER` | `AUTO` (the module's usual encoder) | `CANCODER` |
+| `GYRO` | `PIGEON2` | `PIGEON2`, or `NONE` (the heading comes from the wheels and drifts; the boot check warns) |
+| `MECHANISM_MOTOR` | `KRAKEN_X60` | the motors above; each mechanism's `MOTOR` line starts from it and can name its own |
+| `VISION` | `LIMELIGHT` | `LIMELIGHT`, `PHOTONVISION`, `NONE` |
+| `LEDS` | `CANDLE` | `CANDLE` |
+| `POWER` | `NONE` | `NONE` |
+| `GAME_PIECE_SENSOR` | `NONE` | `NONE` |
+| `CANIVORE_NAME` | `""` (the roboRIO's CAN bus) | the CANivore's name |
+| `PHOENIX_PRO` | `false` | `true` when your TalonFXs are licensed: FOC and the fused CANcoder |
+
+The catalogs also list hardware that this release cannot drive yet: the NEO
+Vortex (SPARK Flex), the SPARK data-port absolute encoder (and so the REV
+MAXSwerve), the ADIS16470, ADIS16448, and navX gyros, addressable LEDs, the PDH
+and PDP power readings, and the beam-break and CANrange game-piece sensors.
+Choosing one stops the robot code at boot with a message that says what to use
+for now. Nothing fails quietly.
+
+**AUTO.** A number set to `AUTO` in `Constants.java` is worked out from the
+Hardware block: the drive and steer gear ratios, the wheel diameter, the top
+speed, the robot MOI (a box estimate from the mass and bumpers), the odometry rate
+(100 Hz on the roboRIO's bus, 250 Hz on a CANivore), and the current limits of the
+swerve and every mechanism (from the fitted motor). Type a number over `AUTO` and
+the typed number wins. Code never reads an `AUTO` field directly; it reads
+`frc.robot.hardware.Resolved`, which applies that rule, and a test fails if
+anything reads around it.
+
+**What never derives.** A kV is a measurement, so `DRIVE_kV` and each mechanism's
+`kV` stay typed; the boot report prints the datasheet seed beside it as
+information. A cruise speed and an acceleration are choices, so they stay typed;
+the report prints the free speed beside the cruise and warns when the cruise is
+above it. The CAN IDs, the frame, the mass, and the gains are yours to type.
+
+**The boot check.** Before anything is built, the robot checks the selection:
+
+- **Errors** stop the robot code, with every problem and the field to change
+  listed at once in the Driver Station console. A motor the module cannot hold, a
+  `CUSTOM` ratio with no number typed, a hardware choice this release cannot
+  drive yet, a typed current limit above the motor's ceiling, or a typed top speed
+  above the free speed are all errors.
+- **Warnings** print and raise a dashboard alert, and the robot runs: a typed
+  ratio more than 5% from the catalog's, `GYRO = NONE`, a cruise above the free
+  speed, or the MOI still being the box estimate.
+- **Notes** print once: a value that came from a default you should know about,
+  like the nominal wheel diameter.
+
+The whole selection and every resolved value, each with its source, are also
+recorded as log metadata under `Hardware/`, so a log names the hardware that
+produced it.
+
+**PathPlanner.** The robot builds PathPlanner's `RobotConfig` in code from the
+resolved values, so a motor or module swap reaches the path follower with no GUI
+edit. The build (`syncPathPlannerSettings`, run before `test` and every deploy)
+writes the same numbers into `deploy/pathplanner/settings.json` for the GUI's
+previews, and `PathPlannerSettingsSyncTest` checks that the two agree.
+
+**After a swap.** Change the line, build, deploy, and read the boot report. After
+a change of motor family (TalonFX to SPARK or back), the swerve refuses to drive
+until its motor directions are measured again (one minute in Test mode), and
+every mechanism's typed `INVERTED` should be checked at low output, because the
+template does not yet know whether the two vendors spin the same way for the same
+setting. Re-run SysId for the drive `kV`.
+
+---
+
+## Swerve calibration
+
+Each swerve module needs an **encoder offset** (where its wheel points when the
+code calls it straight ahead) and **two motor directions** (drive and steer). A
+wrong steer direction turns the steer loop into positive feedback and spins the
+wheel, so the template never guesses: on a real robot, if any module is missing
+any of the three, **all four modules refuse to drive** and a dashboard alert names
+the module and the missing value. The simulator does not need a calibration.
+
+### Running it
+
+1. Put the robot on blocks or on the floor with room to push it 0.3 m forward.
+2. On the Driver Station select **Test**, and leave the robot **disabled**. The
+   routine refuses to run while enabled or with an FMS attached.
+3. Press **Next** by setting the boolean `/SwerveCalibration/Next` to `true`. In
+   Elastic, add a Toggle Button bound to that topic; Glass and OutlineViewer can
+   set it too. The robot sets it back to `false` each time it reads it.
+   `/SwerveCalibration/Cancel` stops the routine and stores nothing.
+4. Follow the prompts. Each one prints in the Driver Station console and is
+   published at `AdvantageKit/RealOutputs/SwerveCalibration/Prompt`:
+   1. Point all four wheels straight forward (bevel gears to the robot's left),
+      then Next. This measures the offsets.
+   2. Turn each wheel by hand about a quarter turn counterclockwise, seen from
+      above, then Next. This measures the steer directions.
+   3. Point all four wheels straight forward again, then Next.
+   4. Push the robot forward about 0.3 m in a straight line, then Next. This
+      measures the drive directions.
+
+The modules coast while the routine runs, so the wheels turn by hand. When it
+finishes, the robot writes the result to
+`/home/lvuser/calibration/swerve-offsets.json`, applies it, and drives.
+
+### Keeping the numbers
+
+The file lives on the roboRIO, so a reimaged or swapped roboRIO loses it. The
+routine also prints one **paste-ready line per module**, for example:
+
+```java
+new ModuleConfig(2, 3, 4, 0.1234, false, true, "TALONFX")
+```
+
+Paste each over the matching `FRONT_LEFT` through `BACK_RIGHT` in
+`SwerveConstants` before an event. A typed value always wins over the file. The
+last field names the motor family the directions were measured with, so they
+apply only while that family is fitted.
+
+### What it checks
+
+- A module whose absolute encoder counted down during the counterclockwise turn,
+  or that moved less than 0.05 of a turn in a step, stores nothing, and the robot
+  says which module and why. Run the routine again.
+- A measured steer direction that differs from the module's usual one, or four
+  drive directions that are neither all the same nor left-and-right opposite,
+  raise a warning alert. They usually mean a wheel was pointed the wrong way.
+- A file that cannot be read is treated as missing, never as zeros.
+
+---
+
+## Test mode
+
+Test mode, selected on the Driver Station, does three things in this template:
+
+| What | Robot state | How |
+|---|---|---|
+| **Swerve calibration** | Test, **disabled**, no FMS | `/SwerveCalibration/Next` (above) |
+| **Drive SysId** | Test, enabled | Driver: Back + Y / Back + X (dynamic forward / reverse), Start + Y / Start + X (quasistatic) |
+| **Elevator SysId** (the mechanism example) | Test, enabled | Operator: the same buttons |
+
+Entering Test enabled cancels every command and puts the state machine in `TEST`,
+so it commands no mechanism. The swerve SysId refuses to run on an uncalibrated
+drivetrain. The Elastic layout switches to its **Testing** tab.
 
 ---
 
@@ -287,9 +447,9 @@ files**, plus the folder name:
 
 | Where | It says now | Change it to | Does it break anything? |
 |---|---|---|---|
-| [`.wpilib/wpilib_preferences.json`](.wpilib/wpilib_preferences.json) | `"teamNumber": 0` | your team number | **Yes.** `./gradlew deploy` cannot find a roboRIO without it, and the build now stops with that message instead of a network timeout |
+| [`.wpilib/wpilib_preferences.json`](.wpilib/wpilib_preferences.json) | `"teamNumber": 0` | your team number | **Yes.** `./gradlew deploy` cannot find a roboRIO without it, and the build stops with that message instead of a network timeout |
 | [`Robot.java`](src/main/java/frc/robot/Robot.java), the `ProjectName` metadata | `"0000-XXXX-Robot-Template"` | your project name | No. It is a label stored in every log file |
-| The folder itself | `0000-XXXX-Robot-Template` | e.g. `9143-2026-Robot` | No. Nothing in the build reads the folder name |
+| The folder itself | `0000-XXXX-Robot-Template` | for example `<team>-2026-Robot` | No. Nothing in the build reads the folder name |
 
 There is no second copy of the team number anywhere. `build.gradle` reads it from
 `wpilib_preferences.json` (`project.frc.getTeamNumber()`), and the WPILib VS Code
@@ -316,19 +476,21 @@ one line, and each has a comment in its own file explaining it:
 
 | Area | What you get |
 |---|---|
-| **Drivetrain** | AdvantageKit-native swerve (GyroIO + ModuleIO), closed-loop velocity, alliance-aware field drive, X-lock, SysId, PathPlanner pathfinding - fully replayable |
-| **Motors** | Every mechanism + the swerve modules have both a **Kraken X60** and a **NEO** IO; switch with one constant |
+| **Drivetrain** | AdvantageKit-native swerve (GyroIO + ModuleIO), closed-loop velocity, alliance-aware field drive, X-lock, SysId, PathPlanner pathfinding, all replayable |
+| **Hardware** | One `Hardware` block picks every IO; ratios, speeds, current limits, and the PathPlanner model are derived (`AUTO`), and a typed number wins; a boot check refuses an impossible selection with the full list of fixes |
+| **Swerve calibration** | Encoder offsets and motor directions measured in Test mode, stored on the roboRIO, printed as paste-ready lines; the drivetrain refuses to drive without them |
 | **Architecture** | A `Superstructure` state machine drives every mechanism; controllers are polled, not bound to commands |
-| **Replay** | Full AdvantageKit **deterministic replay** via an IO layer in EVERY subsystem, drivetrain included (REAL / SIM / REPLAY modes) |
-| **Autonomous** | PathPlanner **and** Choreo in one chooser; named commands; on-the-fly `AutoAlign`; a **swerve test suite** |
-| **Dashboard** | Elastic layout served from the robot; auto tab-switching; alerts |
+| **Replay** | Full AdvantageKit **deterministic replay** via an IO layer in every subsystem, drivetrain included (REAL, SIM, and REPLAY modes) |
+| **Autonomous** | PathPlanner **and** Choreo in one chooser; named commands; on-the-fly `AutoAlign`; a routine composer for events; a **swerve test suite** |
+| **Dashboard** | Elastic layout served from the robot; auto tab-switching; alerts; a Ready light |
+| **Live tuning** | Gains, limits, and setpoints editable from a dashboard without a redeploy, off by default, locked out by the FMS |
 | **Vision** | Limelight **or** PhotonVision pose fusion, chosen with one constant |
-| **Shooting** | Shoot-on-the-move solver (turret + flywheel + launch angle from pose, velocity, acceleration, 3D target); refuses to fire a shot it cannot make |
-| **Not breaking things** | Stator current limits on every motor, automatic intake jam clearing, and a boot seed that survives a code redeploy |
+| **Shooting** | Shoot-on-the-move solver (turret, flywheel, and launch angle from pose, velocity, acceleration, and a 3D target); refuses to fire a shot it cannot make |
+| **Not breaking things** | Current limits on every motor from the fitted motor, automatic intake jam clearing, and a boot seed that survives a code redeploy |
 | **Sensors** | A documented reference catalog of every popular FRC sensor (none wired in by default) |
 | **Simulation** | Physics sim for the drivetrain and every mechanism (runs inside each IO) |
-| **Tests** | Whole-robot smoke + repeat-enable regression, Choreo-loads, elevator IO-sim, AKit autolog end-to-end, auto-preview resolution, aiming physics, swerve gain/setpoint units, PathPlanner settings sync, impossible-shot refusal |
-| **Mechanisms** | Elevator, Arm, Wrist, Turret, Shooter, Intake, Indexer, End Effector, Climber, LEDs |
+| **Tests** | 24 test classes: whole-robot smoke, the hardware catalogs and every combination of them, the boot check, swerve calibration, units, PathPlanner sync, the tuning contract, and more |
+| **Mechanisms** | Elevator, arm, wrist, turret, shooter, intake, indexer, end effector, climber, and LEDs |
 
 ---
 
@@ -336,24 +498,24 @@ one line, and each has a comment in its own file explaining it:
 
 ### State machine (no commands)
 
-There are no button→command bindings. Instead:
+There are no button-to-command bindings. Instead:
 
 - **Subsystems are plain actuator classes.** Each exposes setpoint setters, state
-  getters, and a `periodic()`. They own motors only - no commands, no sensors.
+  getters, and a `periodic()`. They own motors only: no commands, no sensors.
 - **The [`Superstructure`](src/main/java/frc/robot/Superstructure.java) is the
   brain.** The robot is always in one `SuperState` (IDLE, INTAKE, HOLD, AIM,
   SHOOT, SCORE_LOW/MID/HIGH, CLIMB_DEPLOY, CLIMB, EJECT, MANUAL, TEST); its
   `periodic()` applies SAFE DEFAULTS for every actuator first, then the current
-  state overrides only what it names - so a state can never leave an actuator
+  state overrides only what it names, so a state can never leave an actuator
   running at a previous state's command.
 - **Control is polling-based** in [`RobotContainer`](src/main/java/frc/robot/RobotContainer.java):
   teleop reads the controllers to drive the chassis and pick the state.
 
-**The only command-based pieces** are the external tools that require it -
+**The only command-based pieces** are the external tools that require it:
 PathPlanner (autos, pathfinding) and SysId. The `CommandScheduler` runs each loop
 solely for those; it never runs a mechanism.
 
-### AdvantageKit IO layers + deterministic replay
+### AdvantageKit IO layers and deterministic replay
 
 Every mechanism is split into a small **IO layer** so its logic can be re-run
 against a recorded log and reproduce the exact same behavior:
@@ -361,46 +523,42 @@ against a recorded log and reproduce the exact same behavior:
 ```
 subsystems/arm/
   ArmIO.java          # interface + @AutoLog ArmIOInputs (everything read FROM hardware)
-  ArmIOTalonFX.java   # Kraken X60: talks to the TalonFX; advances the physics sim
-  ArmIONeo.java       # NEO: same behavior on a Spark MAX (chosen by ArmConstants.MOTOR_TYPE)
+  ArmIOTalonFX.java   # TalonFX motors (Kraken, Falcon): talks to the TalonFX; advances the physics sim
+  ArmIONeo.java       # SPARK MAX motors (NEO, NEO 2.0, NEO 550): same behavior; advances REV's SparkSim
   Arm.java            # subsystem: reads inputs, acts ONLY on them, applies setpoints
 ```
 
 - `@AutoLog` generates `ArmIOInputsAutoLogged`, which serializes the inputs to the
   log and (in replay) reads them back.
-- The subsystem's `periodic()` calls `io.updateInputs(inputs)` →
-  `Logger.processInputs(...)`, then makes all decisions from `inputs` - never from
+- The subsystem's `periodic()` calls `io.updateInputs(inputs)`, then
+  `Logger.processInputs(...)`, then makes all decisions from `inputs`, never from
   hardware directly. That is what makes replay deterministic.
 
-**Kraken ↔ NEO:** each mechanism has a `MOTOR_TYPE` constant in its
-`Constants` section (and the swerve modules have `SwerveConstants.MODULE_MOTOR`).
-Set it to `KRAKEN` or `NEO` and RobotContainer builds the matching IO
-(`XxxIOTalonFX` or `XxxIONeo`) - no other change. The swerve gains are defined
-once in volts/wheel units and each IO converts them to its controller's native
-units, so one set of constants serves both; still re-verify with SysId after
-switching. Both vendor IOs carry their own physics sim (`TalonFXSimState` /
-REV `SparkSim`), so SIM honors `MOTOR_TYPE` and the NEO path is exercised by
-`simulateJava` instead of shipping untested.
+**Which IO is built** is decided in one place,
+[`hardware/Backends.java`](src/main/java/frc/robot/hardware/Backends.java), from
+the Hardware block and the mode. `RobotContainer` passes the result straight to
+each subsystem. The swerve gains are defined once in volts and wheel units, and
+each IO converts them to its controller's native units, so one set of constants
+serves both vendors; still re-verify with SysId after switching.
 
 **Modes** ([`Constants.LoggingConstants.getMode()`](src/main/java/frc/robot/Constants.java)):
 
 | Mode | When | IO used | Behavior |
 |---|---|---|---|
-| REAL | on the roboRIO | `XxxIOTalonFX` / `XxxIONeo` (per `MOTOR_TYPE`) | log inputs+outputs to disk + NT |
-| SIM | on a laptop (`simulateJava`) | hardware IO per `MOTOR_TYPE` (both vendors simulate) / `ModuleIOSim` | log to NT |
-| REPLAY | re-run a log | no-op `XxxIO(){}` | inputs come from the log; time driven by the log |
+| REAL | on the roboRIO | the TalonFX or SPARK IO each `MOTOR` line picks; the gyro `GYRO` picks | log inputs and outputs to disk and NT |
+| SIM | on a laptop (`simulateJava`) | the same mechanism IOs (both vendors simulate); `ModuleIOSim` for the swerve | log to NT |
+| REPLAY | re-run a log | a no-op IO | inputs come from the log; time is driven by the log |
 
-Set `LoggingConstants.SIM_MODE = Mode.REPLAY`, then `./gradlew replayWatch` (or open
-a `.wpilog` in AdvantageScope) to step through a match frame-by-frame.
+Set `LoggingConstants.SIM_MODE = Mode.REPLAY`, then `./gradlew replayWatch` (or
+open a `.wpilog` in AdvantageScope) to step through a match frame by frame.
 
-**The drivetrain is AKit-native** (a hand-rolled `GyroIO` + four `ModuleIO`s with
-a WPILib `SwerveDrivePoseEstimator`), so it replays deterministically like every
-mechanism - no CTRE `SwerveDrivetrain` black box. Odometry runs on a
-high-frequency signal thread (`PhoenixOdometryThread`, at
-`ODOMETRY_FREQUENCY_HZ` - 100 Hz default, polled on the rio bus; on a CANivore
-CAN FD bus it timesync-blocks instead, and you can raise the constant to 250 Hz)
-for Kraken modules + the Pigeon, feeding every sample into the pose estimator;
-NEO/sim fall back to one sample per 50 Hz loop automatically.
+**The drivetrain is AdvantageKit-native** (a hand-rolled `GyroIO` and four
+`ModuleIO`s with a WPILib `SwerveDrivePoseEstimator`), so it replays
+deterministically like every mechanism, with no CTRE `SwerveDrivetrain` black box.
+Odometry runs on a high-frequency signal thread (`PhoenixOdometryThread`, at the
+resolved `ODOMETRY_FREQUENCY_HZ`: 100 Hz on the roboRIO's bus, 250 Hz on a
+CANivore) for TalonFX modules and the Pigeon 2, feeding every sample into the pose
+estimator; SPARK modules and the simulator use one sample per 50 Hz loop.
 
 ---
 
@@ -411,92 +569,72 @@ src/main/java/frc/robot/
 ├── Main.java · Robot.java · RobotContainer.java
 ├── Superstructure.java     # the state machine that drives every mechanism
 ├── RobotState.java         # global pose/velocity snapshot (optional convenience)
-├── Constants.java          # THE single constants file (swerve merged in; Mode enum)
+├── Constants.java          # THE single constants file, the Hardware block at the top
 ├── Sensors.java            # sensor catalog + integration guide (reference only)
 ├── Dashboard.java · LimelightHelpers.java
+├── hardware/               # the catalogs, AUTO, the boot check, and Backends
+│   ├── Motor · Controller · SwerveModule · ModuleRatio · AbsEncoder · Gyro ...  # catalogs
+│   ├── HardwareSelection.java  # what Constants.Hardware and the MOTOR lines name
+│   ├── Derived.java · Resolved.java  # what AUTO works out to, and typed-wins
+│   ├── HardwareValidation.java · HardwareStartup.java  # the boot check and report
+│   ├── BackendChoice.java · Backends.java  # which IO class is built
+│   ├── LiveRanges.java         # live tunable ranges that follow the motor
+│   ├── PathPlannerSettingsWriter.java  # writes the derived settings.json keys
+│   └── SwerveCalibration.java  # offsets, directions, the file, the routine
 ├── util/
 │   ├── AimingCalculator.java  # shoot-on-the-move solver
 │   ├── AllianceFlipUtil.java  # flip BLUE field positions to RED
 │   ├── AutoAlign.java         # generic pathfind-to-pose
-│   ├── GeomUtil.java · EqualsUtil.java
 │   ├── DriveToPose.java       # terminal drive-to-pose P controller (AutoAlign's last step)
-│   ├── LocalADStarAK.java     # AKit-compatible pathfinder
-│   ├── SparkUtil.java         # REV config-retry helper (PhoenixUtil's twin)
+│   ├── LocalADStarAK.java     # AdvantageKit-compatible pathfinder
 │   ├── LoggedTunableNumber.java · LoggedTunableBoolean.java
 │   ├── TunableSpec.java       # one tunable's metadata (label, unit, range, safety)
 │   ├── TuningManifest.java    # publishes the whole tunable surface (TUNING-PROTOCOL.md)
 │   ├── TuningSwitch.java      # the runtime live-tuning switch (default OFF; FMS forces it off)
 │   ├── BootSeed.java          # "is this a power cycle or a redeploy?" encoder-seed guard
-│   ├── PhoenixUtil.java       # config-retry helper
-│   └── Elastic.java
+│   ├── PhoenixUtil.java · SparkUtil.java  # config-retry helpers, the Pro license check
+│   └── GeomUtil.java · EqualsUtil.java · Elastic.java
 ├── auto/                      # compose an autonomous routine at an event, no redeploy
-│   ├── AutoComposer.java      # the NT surface, validation, persistence, chooser option
-│   ├── AutoCatalog.java       # what this robot HAS: deployed paths, trajectories, actions
-│   ├── AutoAction.java        # one named action + the parameters the robot clamps
-│   └── AutoStep.java · AutoRoutine.java
 └── subsystems/
     ├── swerve/{Swerve, GyroIO, GyroIOPigeon2, Module, ModuleIO, ModuleIOTalonFX, ModuleIONeo, ModuleIOSim, PhoenixOdometryThread}
-    ├── elevator/{Elevator, ElevatorIO, ElevatorIOTalonFX, ElevatorIONeo}
-    ├── arm/{Arm, ArmIO, ArmIOTalonFX, ArmIONeo}
-    ├── wrist/{Wrist, WristIO, WristIOTalonFX, WristIONeo}
-    ├── turret/{Turret, TurretIO, TurretIOTalonFX, TurretIONeo}
-    ├── shooter/{Shooter, ShooterIO, ShooterIOTalonFX, ShooterIONeo}
-    ├── intake/{Intake, IntakeIO, IntakeIOTalonFX, IntakeIONeo}
-    ├── indexer/{Indexer, IndexerIO, IndexerIOTalonFX, IndexerIONeo}
-    ├── endeffector/{EndEffector, EndEffectorIO, EndEffectorIOTalonFX, EndEffectorIONeo}
-    ├── climber/{Climber, ClimberIO, ClimberIOTalonFX, ClimberIONeo}
+    ├── elevator/ arm/ wrist/ turret/ shooter/ intake/ indexer/ endeffector/ climber/  # Xxx, XxxIO, XxxIOTalonFX, XxxIONeo
     ├── vision/{Vision, VisionIO, VisionIOLimelight, VisionIOPhoton}
-    └── leds/LEDs.java        # output-only: no IO layer needed
+    └── leds/LEDs.java         # CANdle, output-only
 src/main/deploy/
-├── elastic-layout.json
-├── pathplanner/  # settings, navgrid, Example (1m+180) + the "Swerve Tests" suite
+├── elastic-layout.json        # served on port 5800
+├── pathplanner/               # settings, navgrid, Example Auto + the "Swerve Tests" suite
 └── choreo/Demo.traj
-src/test/java/frc/robot/  # RobotContainer/Choreo/ElevatorSim/AutoLogOutput/AutoPreview/AimingCalculator/SwerveUnit tests
 ```
-
----
-
-## The single Constants file
-
-All tunable numbers live in [`Constants.java`](src/main/java/frc/robot/Constants.java),
-grouped by subsystem. The swerve constants (gains, gear ratios, module CAN IDs +
-CANcoder offsets, module positions/kinematics, and the `MODULE_MOTOR` switch) are
-in `Constants.SwerveConstants` - copy the numbers Tuner X reports into the fields
-there. Each mechanism section has a `MOTOR_TYPE` (KRAKEN/NEO) switch. A CAN ID map
-and the REAL/SIM/REPLAY `Mode` enum are here too. Every value carries units + an
-`ADD` / `VERIFY` / `TUNE` marker.
 
 ---
 
 ## What to change when something is wrong
 
-The `TUNE` markers say *which numbers are tunable*. This says *which one to reach
-for*, given a symptom you can see from the driver station. Work down the table:
-the rows are roughly in the order a season needs them, and a later row is not
-worth touching until the earlier ones are right.
+The `TUNE` markers in `Constants.java` say *which numbers are tunable*. This says
+*which one to reach for*, given a symptom you can see from the driver station.
+Work down the table: the rows are roughly in the order a season needs them, and a
+later row is not worth touching until the earlier ones are right.
 
-Every row here can be changed **live, without a redeploy**: flip the **Live
-Tuning** switch on the Elastic Testing tab, watch the matching readout in
-AdvantageScope or Elastic, and when you are happy **paste the number into
-`Constants.java` and switch live tuning back off**. Values typed on a dashboard
-live only in the robot's memory and are gone at the next reboot, so you do not
-have to remember which ones you moved: the robot writes the list for you at
-`/Tuning/_Snapshot`, naming the constant each number belongs in. The whole
-workflow, including what is safe to change while the robot is moving, is
-[Live tuning](#live-tuning) below.
+Most rows can be changed **live, without a redeploy**: flip the **Live Tuning**
+switch on the Elastic Testing tab, watch the matching readout in AdvantageScope
+or Elastic, and when you are happy **paste the number into `Constants.java` and
+switch live tuning back off**. The robot writes the list of changed values for you
+at `/Tuning/_Snapshot`, naming the constant each number belongs in. The whole
+workflow is [Live tuning](#live-tuning) below.
 
 | What you see | Knob | Which way | Watch |
 |---|---|---|---|
-| Robot creeps or drifts when the sticks are centered | `OperatorConstants.TRANSLATION_DEADBAND` | Up, a little at a time | `Swerve/ModuleStates` |
-| Drives fine but odometry drifts over a match | `SwerveConstants.WHEEL_RADIUS_METERS` | Drive a measured 3 m; scale by (real ÷ reported) | `Swerve/OdometryOnlyPose` |
+| The robot will not drive at all | the swerve calibration alert | run [Swerve calibration](#swerve-calibration) | `SwerveCalibration/DriveRefused` |
+| Robot creeps or drifts when the sticks are centered | `OperatorConstants.TRANSLATION_DEADBAND` | Up, a little at a time (needs a redeploy) | `Swerve/ModuleStates` |
+| Drives fine but odometry drifts over a match | `SwerveConstants.WHEEL_DIAMETER_METERS` | Drive a measured 3 m; scale by (real ÷ reported); needs a redeploy | `Swerve/OdometryOnlyPose` |
 | Wheels fight each other / robot shudders | `SwerveConstants.TURN_kP`, then `TURN_kD` | kP down first, then kD up | `Swerve/ModuleStates` |
 | Path following lags behind the path | `AutoConstants.TRANSLATION_kP` | Up, 1.0 at a time | `Draggables/ActivePath` vs `Swerve/Pose` |
-| Path asks for more than the robot can do | `settings.json` `driveCurrentLimit`, `robotMass`, `robotMOI` | Make them the real values; the sync test pins the rest | `./gradlew test` |
+| Path asks for more than the robot can do | `ROBOT_MASS_KG`, `ROBOT_MOI`, `DRIVE_CURRENT_LIMIT` | Make them the real values; the robot rebuilds its PathPlanner model from them | the boot report |
 | Arm or elevator sags below its target | `kG` for that mechanism | Up until it holds still with `kP` at 0 | `Arm/TargetDeg` vs the measured angle |
 | Arm or elevator oscillates around its target | `kD` up, or `kP` down | Change one at a time | the same pair |
 | "At target" flickers true while still moving | `AT_TARGET_MAX_VELOCITY` | Down | the mechanism's velocity input |
 | Mechanism moves in slow motion under MAXMotion (NEO) | `MAXMOTION_PROFILE_TOLERANCE` | **Up**, because it is a lag bound, not a deadband | applied volts |
-| A mechanism gets hot or a gearbox strips | that mechanism's `STATOR_CURRENT_LIMIT` | Down | `.../StatorCurrentAmps` in the log |
+| A mechanism gets hot or a gearbox strips | that mechanism's `STATOR_CURRENT_LIMIT` (TalonFX) or `SUPPLY_CURRENT_LIMIT` (SPARK) | Down | `.../StatorCurrentAmps` in the log |
 | Intake stops picking up and the roller sits still | `IntakeConstants.ROLLER_STALL_CURRENT_AMPS` | Down until `Intake/Jammed` fires on a real jam | `Intake/Jammed`, `Intake/Unjamming` |
 | Intake reverses when nothing is stuck | `ROLLER_STALL_CURRENT_AMPS` up, or `ROLLER_STALL_DEBOUNCE_SEC` up | Up | the same two |
 | Every shot lands the same distance to one side | `ShooterConstants.LAUNCH_LEFT_OFFSET_METERS`, or a turret offset | `offset_deg = degrees(atan2(meters_of_miss_to_the_RIGHT, distance))` | `Superstructure/ShotDistance` |
@@ -514,7 +652,7 @@ workflow, including what is safe to change while the robot is moving, is
 
 ## Live tuning
 
-Every number in the table above can also be changed **from the dashboard, on a
+Gains, setpoints, limits, and speeds can be changed **from the dashboard, on a
 robot that is switched on**, without a laptop, a rebuild, or a redeploy. It ships
 **off**, and a team that never turns it on runs exactly the numbers in
 `Constants.java`, every time. If that is you, skip this section; nothing here
@@ -522,14 +660,14 @@ happens by itself.
 
 This part is written for the person turning the knob, who does not have to be the
 person who writes Java. The machine-readable contract a dashboard is built
-against is [`TUNING-PROTOCOL.md`](TUNING-PROTOCOL.md).
+against is [`TUNING-PROTOCOL.md`](TUNING-PROTOCOL.md) (`frc-tuning/1.1`).
 
 ### Turning it on
 
 | | |
 |---|---|
 | **Where** | The **Testing** tab of the shipped Elastic layout: a **Live Tuning** switch, a **Tuning Live** light beside it that says whether the robot agrees, and **Values Changed**, a count of how many numbers are no longer what the code says |
-| **What that switch writes** | The boolean topic `/Tuning/_Control/Enable`. If you do not use Elastic, edit the same topic in Glass or AdvantageScope |
+| **What that switch writes** | The boolean topic `/Tuning/_Control/Enable`. If you do not use Elastic, edit the same topic in Glass or OutlineViewer |
 | **How you know it took** | The **Tuning Live** light turns orange (it is green when tuning is off, because off is the state you want to be in) and the driver station prints `[Tuning] Live tuning is ON`. If it did not take, the message names the lockout that stopped it |
 | **How long it lasts** | Through a redeploy, so a tuning session does not mean flipping it back on ten times an afternoon. **Not** through a power cycle: a robot that has been switched off and on again is running exactly the code that was deployed to it |
 | **On a field** | It cannot be turned on. Attaching an FMS forces the switch off, erases the request, and holds it there for the whole match. When the FMS lets go the switch is still off, and turning it back on is a thing a person does on purpose |
@@ -542,24 +680,23 @@ competition build if you want that guarantee written down rather than remembered
 ### What you can change
 
 Everything a team adjusts at an event: gains, feedforwards, setpoints and
-presets, speeds, tolerances, debounce times, current limits, soft limits. In
+presets, speeds, tolerances, debounce times, current limits, and soft limits. In
 [`Constants.java`](src/main/java/frc/robot/Constants.java) each one carries a
 `LIVE` marker. On the robot each one is a NetworkTables topic under `/Tuning/`,
 named after the mechanism that owns it: `/Tuning/Shooter/kP`,
 `/Tuning/Arm/MaxVelocity`, and so on.
 
-You are not expected to know what `/Tuning/Shooter/kP` means. Each value is
-published with a plain name ("Shooter P gain"), its unit, the range the robot will
-accept, and one line of English describing what it does and which way to move it.
-It also carries a group named after **what the robot is doing**, not after a Java
-class: `Driving`, `Picking up game pieces`, `Reaching and placing`, `Shooting`,
-`Climbing`, `Seeing the field`, `Lights`. A dashboard that reads
-`/Tuning/_Manifest` builds its whole panel out of that, so the panel always
-matches the code actually running on the robot in front of you, and the person
-using it does not have to know which subsystem a knob lives in.
+Each value is published with a plain name ("Shooter P gain"), its unit, the range
+the robot will accept, and one line of English describing what it does and which
+way to move it. It also carries a group named after **what the robot is doing**:
+`Driving`, `Picking up game pieces`, `Reaching and placing`, `Shooting`,
+`Climbing`, `Seeing the field`, and `Lights`. A dashboard that reads
+`/Tuning/_Manifest` builds its whole panel out of that. Defaults and some ranges
+follow the Hardware block (a NEO gets a lower current-limit ceiling than a Kraken),
+so the panel always matches the robot in front of you.
 
-What is **not** tunable: gear ratios, wheel sizes, CAN IDs, motor inversions,
-encoder offsets, frame dimensions. Those describe what the robot *is*, and are
+What is **not** tunable: gear ratios, wheel sizes, CAN IDs, motor directions,
+encoder offsets, and frame dimensions. Those describe what the robot *is*, and are
 marked `FIXED`. Changing one from a dashboard makes the code stop matching the
 robot, with nothing in source control to say why.
 
@@ -567,45 +704,32 @@ robot, with nothing in source control to say why.
 
 | Kind of number | Examples | What happens if you change it while enabled |
 |---|---|---|
-| Gains, feedforwards, setpoints, speeds, tolerances, trims | `Shooter/kP`, `Arm/MaxVelocity`, `Shooter/TrimRps`, `Intake/StallCurrent` | Applied immediately. This is the point of live tuning; a gain you cannot change while the mechanism is running is a gain you cannot tune |
-| Current limits and soft limits | `Arm/StatorCurrentLimit`, `Elevator/MinPosition`, `Turret/MaxAngle` | **Held, not applied.** The robot takes it at the next disable. Changing a current limit or a soft limit on a moving mechanism is how a gearbox gets stripped, so the robot refuses rather than trusting the dashboard |
+| Gains, feedforwards, setpoints, speeds, tolerances, trims | `Shooter/kP`, `Arm/MaxVelocity`, `Shooter/TrimRps`, `Intake/StallCurrent` | Applied immediately. This is the point of live tuning |
+| Current limits and soft limits | `Arm/StatorCurrentLimit`, `Elevator/MinPosition`, `Turret/MaxAngle` | **Held, not applied.** The robot takes it at the next disable |
 
-A dashboard built on the manifest knows which is which and says "pending" instead
-of pretending. The robot enforces it either way.
-
-Two more things the robot does no matter what any dashboard does. Every number is
-**clamped to its range on the robot**, so a slider dragged to the end, a units
-mix-up, or a client with a bug cannot reach a mechanism with a wild value. And
-**typing a number never moves anything**: a mechanism picks up a new value the
-next time it was going to act anyway. There is no button on any of this that
-commands a motor.
+Every number is **clamped to its range on the robot**, so a slider dragged to the
+end, a units mix-up, or a client with a bug cannot reach a mechanism with a wild
+value. And **typing a number never moves anything**: a mechanism picks up a new
+value the next time it was going to act anyway.
 
 ### Keeping a number you found
 
-A live edit lives in the robot's memory and is **gone at the next reboot**. That
-is on purpose: a number that exists only because somebody typed it is invisible
-state, is not in source control, and was never reviewed. But a good number found
-at 11pm in a pit has to survive, and the path is short:
+A live edit lives in the robot's memory and is **gone at the next reboot**. To
+keep one:
 
 1. Tune until you like it. Watch `/Tuning/_Applied/<name>`, which is what the
    robot is really using, not the box you typed in.
-2. Read **`/Tuning/_Snapshot`**. The robot keeps a plain-text list of every value
-   that differs from the deployed code, and names the constant each one belongs
-   in. Open it in Glass or AdvantageScope (it is a multi-line string, which is why
-   it is not on the Elastic layout) and copy it, or photograph it. It is written
-   into the match log as well, so a team that packed up without copying it can
-   still get the numbers back afterward.
+2. Read **`/Tuning/_Snapshot`**: a plain-text list of every value that differs
+   from the deployed code, naming the constant each one belongs in. Open it in
+   Glass or AdvantageScope (it is a multi-line string, which is why it is not on
+   the Elastic layout). It is written into the match log as well.
 3. Paste each number into the constant the snapshot names, in `Constants.java`.
 4. Turn the switch off, `./gradlew test`, deploy.
 
 Until you do step 3, the robot is running something the code does not say. It
 tells you so: the driver station names each value as it moves, `Values Changed`
 counts them, and an alert stays up while the count is above zero, **including
-after tuning has been switched back off and including on the field**. Values
-already applied are not reverted when the FMS attaches, because a team that tuned
-a gain in the pit should play the match with the gain they tuned rather than
-having it change under them at the worst possible moment. That is a convenience
-and a hazard at the same time, which is exactly why the count is on the dashboard.
+after tuning has been switched back off and including on the field**.
 
 ### The three constants
 
@@ -614,29 +738,35 @@ In `LoggingConstants`. You almost certainly want all three left alone.
 | Constant | Ships | What it does |
 |---|---|---|
 | `TUNING_AVAILABLE` | `true` | `false` removes live tuning from the build. No control topic is published, so there is nothing on the network for anything to write to |
-| `TUNING_MODE` | `false` | Where the runtime switch starts on a freshly powered robot. It is no longer the on/off switch itself |
+| `TUNING_MODE` | `false` | Where the runtime switch starts on a freshly powered robot |
 | `TUNING_SURVIVES_POWER_CYCLE` | `false` | `true` makes the switch outlive a power cycle. For a long bench session on one mechanism, and nothing else |
 
 ---
 
 ## Example mechanisms
 
-Every powered mechanism is a package with an IO trio + a NEO variant (`XxxIO` +
-`XxxIOTalonFX` + `XxxIONeo` + `Xxx`). Each is a self-contained example of a
-different control pattern - copy the closest one:
+Every powered mechanism is a package with an IO interface, a TalonFX IO, a SPARK
+IO, and the subsystem (`XxxIO`, `XxxIOTalonFX`, `XxxIONeo`, `Xxx`). Its motor is
+its `MOTOR` line in `Constants.java`, which starts from
+`Hardware.MECHANISM_MOTOR`. Each is a self-contained example of a different
+control pattern, so copy the closest one:
 
 | Mechanism | Pattern it teaches |
 |---|---|
 | **Elevator** | Linear position (inches); dual-motor **follower**; Motion Magic + static gravity; `ElevatorSim` |
 | **Arm** | Rotational position (degrees); Motion Magic; **cosine gravity**; `SingleJointedArmSim` |
-| **Wrist** | The end-effector pitch joint - a second rotational-position copy (arm+wrist coordination) |
+| **Wrist** | The end-effector pitch joint, a second rotational-position copy (arm and wrist coordination) |
 | **Turret** | Limited-travel aiming; `PositionVoltage`; chassis-omega feedforward; `DCMotorSim` |
 | **Shooter** | Closed-loop **velocity**; kV/kS feedforward; one-sided, both-edges-debounced "at speed" gate; `FlywheelSim` |
-| **Intake** | Combined Motion Magic pivot + open-loop roller, with automatic jam detection and a reverse burst |
+| **Intake** | Combined Motion Magic pivot + open-loop roller, with automatic jam detection and a reverse burst. The pivot and roller motors must be the same family |
 | **Indexer** | Open-loop conveyor roller |
-| **End Effector** | Roller claw/gripper: grab / hold / release |
+| **End Effector** | Roller claw or gripper: grab, hold, release |
 | **Climber** | Position in mechanism rotations; brake mode; soft limits |
 | **LEDs** | CANdle, state-driven; output-only (no IO layer) |
+
+The shipped elevator cruise (20 in/s) is under the free speed of the shipped
+Kraken X60 elevator (24.44 in/s). If you type a cruise above your elevator's free
+speed, the boot check warns about it.
 
 ---
 
@@ -657,8 +787,8 @@ ToF** · IMU note.
 Entries that 2027 changes carry a note saying so, because a sensor choice is a
 purchase and a purchase is hard to undo. See [Moving to 2027](#moving-to-2027).
 
-Each entry says exactly **what to change** (channel/CAN ID, polarity, scale,
-vendordep) and - for deterministic replay - how to log the reading through an IO
+Each entry says exactly **what to change** (channel or CAN ID, polarity, scale,
+vendordep) and, for deterministic replay, how to log the reading through an IO
 `@AutoLog` inputs struct. The general recipe (add to an IO, expose a getter, use it
 in a Superstructure transition, wire "has piece" into the LEDs) is at the top of
 the file.
@@ -671,25 +801,19 @@ the file.
 turns the robot's **pose, field velocity, field acceleration**, and a **3D target**
 (x, y, height) into the turret angle, flywheel speed, and launch angle that hit the
 target **while the robot is moving**. It iteratively solves for a "virtual target"
-that leads the shot by the release velocity times the projectile's flight time
-(the ball is ballistic after release; acceleration is used only to project the
-release velocity over the short solve→release latency), including the tangential
-velocity chassis rotation adds at an off-center launcher. Distance →
-flywheel / launch-angle / flight-time come from lookup tables you fill from test
-shots (`ShooterConstants`). The math is game-agnostic; the target position is an
-input. The `AIM`/`SHOOT` states feed it live drivetrain data and apply the result
-to the turret (with an omega feedforward to stay field-locked) and flywheels.
+that leads the shot by the release velocity times the projectile's flight time,
+including the tangential velocity chassis rotation adds at an off-center launcher.
+Distance to flywheel speed, launch angle, and flight time come from lookup tables
+you fill from test shots (`ShooterConstants`). The math is game-agnostic; the
+target position is an input. The `AIM` and `SHOOT` states feed it live drivetrain
+data and apply the result to the turret (with an omega feedforward to stay
+field-locked) and flywheels.
 
 **It refuses shots it cannot make.** `SHOOT` feeds a piece only when the flywheel
 is at speed, the turret is on target, the turret aim was **not clamped** to a
-travel limit, and the distance is **inside** the lookup tables' rows. The last two
-matter because both failures look like success: a turret asked to point outside
-its travel trims the request and then reports being on target against the trimmed
-number, and an `InterpolatingDoubleTreeMap` hands back its end row for any
-distance past the last one you measured. In both cases the mechanism converges
-perfectly on a command that misses. Holding the piece and driving somewhere the
-shot exists is the better play, and each of the four conditions is logged so
-"why won't it shoot" is answerable from the match log.
+travel limit, and the distance is **inside** the lookup tables' rows. Each of the
+four conditions is logged, so "why won't it shoot" is answerable from the match
+log.
 
 ---
 
@@ -698,67 +822,33 @@ shot exists is the better play, and each of the four conditions is logged so
 Both backends live in `subsystems/vision`. Pick one with a single constant:
 
 ```java
-// Constants.VisionConstants
-public static final Backend BACKEND = Backend.LIMELIGHT; // or Backend.PHOTONVISION
+// Constants.Hardware
+public static final VisionBackend VISION = VisionBackend.LIMELIGHT; // or PHOTONVISION, or NONE
 ```
 
-RobotContainer builds `VisionIOLimelight` or `VisionIOPhoton` accordingly; fill in
-the matching config. Both produce logged, replayable pose observations that
-`Vision` fuses into odometry with a shared distance/tag-count trust model.
+`Backends` builds `VisionIOLimelight` or `VisionIOPhoton` accordingly; fill in
+the matching config in `VisionConstants`. Both produce logged, replayable pose
+observations that `Vision` fuses into odometry with a shared distance and
+tag-count trust model.
 
 **Every rejected frame is named and counted** (`Vision/LastRejectReasons`,
 `Vision/RejectCounts`), so "vision is broken" becomes "camera 0 rejected 340
 frames for OUT_OF_BOUNDS". The last gate, `POSE_JUMP`, is the only one that
 compares a frame against where the robot already thinks it is: a single frame
-should never teleport the robot, and a confident-but-wrong solve passes every
-other check. It steps aside after `POSE_JUMP_BYPASS_SEC` with nothing accepted,
-so a robot placed somewhere odometry does not expect can still find itself.
+should never teleport the robot. It steps aside after `POSE_JUMP_BYPASS_SEC` with
+nothing accepted, so a robot placed somewhere odometry does not expect can still
+find itself.
 
 **Localizing while disabled (match setup).** So the drive team can place the robot
 using the tags before the match, the estimated pose is driven by vision *while
 disabled*: `VisionIOLimelight` reads **MegaTag1** (a full field solve including
-heading, straight from the tags) when disabled and **MegaTag2** (gyro-assisted,
-stable while driving) when enabled, and `Vision` trusts the vision heading while
-disabled so the estimate converges to the true field pose. The Elastic field shows
-it live in either state - see the auto section for how this makes autos tolerant of
-a slightly-off placement.
+heading) when disabled and **MegaTag2** (gyro-assisted, stable while driving) when
+enabled, and `Vision` trusts the vision heading while disabled so the estimate
+converges to the true field pose.
 
----
-
-## Utilities
-
-- **`LoggedTunableNumber` / `LoggedTunableBoolean`** - tune a gain / toggle a flag
-  live from the dashboard (logged/replayed); poll `hasChanged()` to re-apply.
-  Every read is clamped to the declared range **on the robot**, so a bad client
-  cannot reach a mechanism with an out-of-range number.
-- **`TunableSpec` + `TuningManifest`**, the metadata that turns a bare
-  NetworkTables key into a control somebody who does not write Java can safely
-  use: label, group, unit, min/max/step, default, whether it is safe to change
-  while enabled, and one line of English. The robot publishes the whole list as
-  JSON so a dashboard can build its panel from the code that is actually running.
-  The contract, including what a client must and must not do, is
-  [`TUNING-PROTOCOL.md`](TUNING-PROTOCOL.md);
-  [`Shooter.java`](src/main/java/frc/robot/subsystems/shooter/Shooter.java) is the
-  worked example.
-- **`TuningSwitch`**, the single answer to "is live tuning on right now". It
-  defaults OFF, is flipped at runtime by writing `/Tuning/_Control/Enable` rather
-  than by a redeploy, survives a code restart but not a power cycle, and is forced
-  off and held off by an attached FMS. See [Live tuning](#live-tuning).
-- **`AllianceFlipUtil`** - define field positions for BLUE and wrap them in
-  `apply(...)` to get the RED coordinates (defers to PathPlanner's field symmetry,
-  so it flips the same way your paths do). Used for the shoot-on-move target.
-- **`AutoAlign` + `LocalADStarAK`** - generic pathfind-to-any-`Pose2d` using
-  PathPlanner's obstacle-aware pathfinder, made AdvantageKit-replay-safe.
-- **`PhoenixUtil.tryUntilOk(...)`** - retry a device config apply on a busy CAN bus.
-- **`BootSeed.isFreshPowerCycle(...)`**, the guard every mechanism asks before
-  seeding its encoder at boot, so redeploying code with the arm raised does not
-  silently redefine where "raised" is.
-- **`GeomUtil`** - `Pose2d`↔`Transform2d` conversions, twist scaling, pose distance.
-- **`EqualsUtil.epsilonEquals(...)`** - safe floating-point / pose comparisons.
-- **`RobotState`** - a thread-safe global snapshot of the estimated pose + speeds
-  (published by the drivetrain), so code can read it without a `Swerve` reference.
-- **`PhoenixOdometryThread`** - the high-frequency odometry signal sampler (above).
-- **`AimingCalculator`**, **`AllianceFlipUtil`**, **`Elastic`** - as above.
+**Field frame.** Every pose the robot logs or publishes is in WPILib's blue-corner
+frame (origin at the blue alliance wall, right side), and the robot names it on
+`/Kinetic/FieldFrame` (`wpilib-blue-corner`).
 
 ---
 
@@ -767,28 +857,29 @@ a slightly-off placement.
 Controllers are **polled** (no bindings). See the header of
 [`RobotContainer`](src/main/java/frc/robot/RobotContainer.java).
 
-**Driver (0):** left/right stick = drive + rotate (scaled); A hold = X-lock brake;
-Left bumper = zero heading; (test mode) Back/Start + X/Y = SysId.
+**Driver (0):** left and right stick = drive and rotate (scaled); A hold = X-lock
+brake; left bumper = zero heading; (Test mode) Back/Start + X/Y = SysId.
 
 **Operator (1):** A / B / Start = INTAKE / HOLD / IDLE; Y / X / Back (hold) = AIM /
-SHOOT / EJECT; D-pad down/left/up = SCORE_LOW / MID / HIGH - then **hold X to
-release the piece** once the mechanisms arrive; Right/Left bumper = climber
-DEPLOY / CLIMB; left/right stick Y = MANUAL elevator / arm; (test mode)
+SHOOT / EJECT; D-pad down/left/up = SCORE_LOW / MID / HIGH, then **hold X to
+release the piece** once the mechanisms arrive; right/left bumper = climber
+DEPLOY / CLIMB; left/right stick Y = MANUAL elevator / arm; (Test mode)
 Back/Start + Y/X = elevator SysId.
 
 ---
 
-## Autonomous + the swerve test suite
+## Autonomous and the swerve test suite
 
 PathPlanner and Choreo feed the **same** chooser (`SmartDashboard/Auto Mode`).
 PathPlanner autos live in `deploy/pathplanner/autos`; drop Choreo `.traj` files in
 `deploy/choreo` and they appear as **"Choreo: &lt;name&gt;"**. Named commands are
-thin state-setters. Keep `settings.json` in sync with your robot (mass, MOI,
-modules, `maxDriveSpeed`).
+thin state-setters. The robot's PathPlanner model (mass, MOI, modules, top speed,
+current limit) is built in code from `Constants.java`, and the build keeps
+`settings.json` in step for the GUI.
 
-**Compose one at an event, without a redeploy.** Alongside the `.auto` files
-there is a third source: type an ordered list of steps into the NetworkTables
-string `/Auto/Composer/Steps`, one step per line, and it becomes a
+**Compose one at an event, without a redeploy** (`frc-auto/1.0`). Alongside the
+`.auto` files there is a third source: type an ordered list of steps into the
+NetworkTables string `/Auto/Composer/Steps`, one step per line, and it becomes a
 **Composed Routine** entry in the same chooser.
 
 ```
@@ -807,164 +898,200 @@ which line it could not use. A routine that does not validate runs **nothing**
 rather than part of itself; nothing is accepted while the robot is enabled or
 while an FMS is attached; every action parameter is clamped by the robot; and the
 routine is saved on the roboRIO so it survives a power cycle. **The default is
-off**: with nothing composed there is no extra chooser entry and the chooser
-behaves exactly as it did. `AutoComposer.AVAILABLE = false` compiles the whole
-feature out for a competition build.
+off**: with nothing composed there is no extra chooser entry.
+`AutoComposer.AVAILABLE = false` compiles the whole feature out for a competition
+build.
 
 **Preview before you enable.** Selecting an auto draws its whole path on the
-Elastic field **while disabled** (like Team 4738's path viewer), so the drive team
-can sanity-check it before the match. `RobotContainer.getAutoPreviewPoses()` reloads
-the selected auto's poses on change (alliance-flipped to match) and `Dashboard`
-publishes them; the poses are also logged under `Draggables/AutoPreview`.
+Elastic field **while disabled**, so the drive team can sanity-check it before the
+match. The poses are also logged under `Draggables/AutoPreview`.
 
-**Start from vision, then course-correct.** The autos no longer snap odometry to a
+**Start from vision, then course-correct.** The autos do not snap odometry to a
 nominal start (`"resetOdom": false` in every `.auto`). Instead
 `getAutonomousCommand()` seeds the start pose **only if vision has no recent fix**;
-with a tag fix it keeps the (accurate) vision pose and lets the holonomic controller
-drive the **absolute** field path to the final destination - so a slightly-off
-placement still finishes on target, and continuous vision keeps correcting through
-the run. Without vision it falls back to the path's start pose, so shop testing
-still works.
+with a tag fix it keeps the vision pose and lets the holonomic controller drive the
+**absolute** field path, so a slightly-off placement still finishes on target.
+Without vision it falls back to the path's start pose, so shop testing still works.
 
-**The "Swerve Tests" folder is a diagnostic suite** - run each to isolate a
-different failure mode and tune gains, instead of only the `Example Auto`
-(1 m forward + 180° accuracy test):
+**The "Swerve Tests" autos are a diagnostic suite.** Run each to isolate a
+different failure and tune gains:
 
 | Auto | What it does | What a failure tells you |
 |---|---|---|
-| **Straight 3m** | drive +X 3 m, no rotation | ends off to a side → module offset / steer inversion / drift; overshoots the 3 m → translation `kP` too low/high |
-| **Strafe 2m** | pure +Y strafe | curls or under/over-shoots → module invert / offset error |
-| **Rotate In Place** | ~stationary, rotate 270° | overshoot/oscillation → rotation `kP`/`kD`; wrong amount → gyro / `RotationsPerSecond` scaling |
-| **Drive And Spin** | drive 3 m while spinning 360° | wobble/lag → holonomic controller gains, drive feedforward, or steer response |
-| **Square** | 3 m square back to start | doesn't return to start → odometry error: wheel radius, module positions, or gyro drift |
-| **Accel Sprint** | 4 m at high accel | brownouts / can't keep up → current limits, `kA`, wheel COF, or `maxDriveSpeed` set too high |
-| **Full Suite** | straight → strafe → rotate → square, with pauses | a quick end-to-end sanity sweep |
+| **Straight 3m** | drive +X 3 m, no rotation | ends off to a side: module offset, steer direction, or drift; overshoots the 3 m: translation `kP` |
+| **Strafe 2m** | pure +Y strafe | curls or under/over-shoots: module direction or offset error |
+| **Rotate In Place** | about stationary, rotate 270° | overshoot or oscillation: rotation `kP`/`kD`; wrong amount: gyro |
+| **Drive And Spin** | drive 3 m while spinning 360° | wobble or lag: holonomic controller gains, drive feedforward, or steer response |
+| **Square** | 3 m square back to start | does not return to start: odometry error from wheel size, module positions, or gyro drift |
+| **Accel Sprint** | 4 m at high acceleration | brownouts or cannot keep up: current limits, `kA`, wheel COF, or top speed |
+| **Full Suite** | straight, strafe, rotate, square, with pauses | a quick end-to-end sanity sweep |
 
-Workflow: run **Straight 3m** and **Rotate In Place** first to dial translation/
-rotation `kP` in `AutoConstants`, then **Square** to validate odometry, then the
-rest.
+Run **Straight 3m** and **Rotate In Place** first to dial translation and rotation
+`kP` in `AutoConstants`, then **Square** to validate odometry, then the rest.
 
 ---
 
-## Dashboard, logging & replay
+## AdvantageScope, Elastic, and replay
 
 - **Elastic:** all publishing is centralized in `Dashboard.java`. Load the layout
-  once with `File → Load Layout From Robot` (the robot serves it on port 5800). The
-  robot auto-switches tabs per mode. The **Field** widget shows the live robot pose
-  (vision-driven even while disabled), the **selected auto's path** (while disabled),
-  the **path PathPlanner is actively following** - autos *and* the obstacle-aware
-  pathfinder (`AutoAlign`) - plus its **target pose**.
-- **Live tuning:** every closed-loop mechanism publishes its gains, limits and
-  setpoints under `/Tuning/<Mechanism>/` (plus a `Shooter/TrimRps` field-trim
-  knob). Nothing is accepted until somebody turns the runtime switch on by writing
-  `/Tuning/_Control/Enable` (the **Live Tuning** toggle on the Testing tab); edits
-  then re-apply through the IO seam (`setGains`) without a redeploy, are
-  logged/replayed, and are **locked out whenever the FMS is attached**, which also
-  forces the switch itself back off. The robot also publishes a machine-readable
-  manifest of every tunable (`/Tuning/_Manifest`), the value it is *actually*
-  using after clamping (`/Tuning/_Applied/<key>`), and a paste-ready
-  `/Tuning/_Snapshot` of everything that differs from the deployed code, which is
-  how a good number becomes a committed constant. For the person turning the knob
-  see [Live tuning](#live-tuning); the client contract is
-  [`TUNING-PROTOCOL.md`](TUNING-PROTOCOL.md). The Elevator also carries the
-  mechanism **SysId exemplar** (operator Back/Start + Y/X in Test mode; drive
-  SysId is on the driver's controller).
-- **Health alerts + Ready:** disconnected motors/gyro/modules/cameras (each named),
-  latched brownouts, sustained CAN >90%, loop overruns, unknown alliance, missing
-  controllers, and dirty-build deploys all raise WPILib Alerts; `Driver/Ready` and
-  `Driver/VisionReady` booleans give the drive team one staging light. Logs carry
-  git SHA/branch/dirty + build date metadata (generated by `build.gradle`).
-- **AdvantageScope:** every subsystem logs its IO inputs + outputs via AdvantageKit.
-  In REAL/SIM the data streams over **NetworkTables** (NT4Publisher) and writes a
-  `.wpilog`; connect AdvantageScope to the robot or open the log.
+  once with **File > Load Layout From Robot**: the robot serves
+  `elastic-layout.json` from its deploy folder on **port 5800**. The robot
+  switches tabs by mode (Setup, Autonomous, Teleop, Testing). The **Field** widget
+  shows the live robot pose (vision-driven even while disabled), the selected
+  auto's path (while disabled), and the path PathPlanner is following, autos and
+  the obstacle-aware pathfinder (`AutoAlign`) alike, plus its target pose.
+- **Health alerts and Ready:** motors, the gyro, swerve modules, and cameras that
+  stop answering (each named), an uncalibrated swerve, latched brownouts,
+  sustained CAN over 90%, loop overruns, an unknown alliance, missing controllers,
+  hardware warnings from the boot check, and dirty-build deploys all raise WPILib
+  Alerts. `Driver/Ready` and `Driver/VisionReady` give the drive team one staging
+  light each.
+- **AdvantageScope:** every subsystem logs its IO inputs and outputs through
+  AdvantageKit. On the robot the data streams over NetworkTables and writes a
+  `.wpilog` (to a USB stick at `/U/logs` when one is plugged in); connect
+  AdvantageScope to the robot or open the log. Logs carry the git SHA, branch,
+  dirty flag, build date, and the whole hardware selection as metadata.
 - **Automatic output logging:** subsystem outputs are logged with AdvantageKit's
-  **`@AutoLogOutput`** annotation on the getters (e.g. `Arm.getTargetDegrees()`,
-  `Swerve.getPose()`), not hand-written `Logger.recordOutput(...)` calls - the
-  `AutoLogOutputManager` finds them by walking the robot object graph, so they log
-  (and replay) every loop automatically. `IO` inputs use `@AutoLog` the same way.
+  `@AutoLogOutput` annotation on the getters (for example `Arm.getTargetDegrees()`
+  and `Swerve.getPose()`), so they log and replay every loop automatically.
   `AutoLogOutputTest` asserts the whole annotated surface actually reaches the log.
-- **`Draggables/` folder (AdvantageScope 3D):** one log table gathering every
-  field-space pose worth dropping into AdvantageScope's 3D (or 2D) field -
-  `RobotPose` / `RobotPose3d`, the articulated `Components` (+ a `ZeroedComponents`
-  reference) for the robot model, the alliance-flipped `AimTarget`, the selected
-  auto's `AutoPreview`, and the live `ActivePath` / `TargetPose` from PathPlanner.
-  Expand it, multi-select, and drag them all onto the field at once (see Team
-  4738). Built in [`Dashboard.java`](src/main/java/frc/robot/Dashboard.java), all
-  autologged; `AutoLogOutputTest` asserts every key reaches the log.
+- **`Draggables/` (AdvantageScope 3D):** one log table gathering every field-space
+  pose worth dropping onto AdvantageScope's 3D or 2D field: `RobotPose` /
+  `RobotPose3d`, the articulated `Components` (plus a `ZeroedComponents` reference)
+  for the robot model, the alliance-flipped `AimTarget`, the selected auto's
+  `AutoPreview`, and the live `ActivePath` / `TargetPose` from PathPlanner.
+  Multi-select them and drag them onto the field at once.
 - **Replay:** set `SIM_MODE = REPLAY`, point it at a `.wpilog` (or use
   `./gradlew replayWatch`), and the whole robot re-runs against the log with time
-  driven by the log - add an `@AutoLogOutput` getter (or a `Logger.recordOutput(...)`
+  driven by the log. Add an `@AutoLogOutput` getter (or a `Logger.recordOutput(...)`
   call) and it appears retroactively. A 2D `Mechanism2d` is also published for Glass.
 
 ---
 
-## Simulation & tests
+## Simulation and tests
 
 `./gradlew simulateJava` runs the full robot in the Sim GUI. Each mechanism's
-physics advances **inside its hardware IO** (`updateInputs`) - the TalonFX IOs
-via `TalonFXSimState` and the NEO IOs via REV's `SparkSim`, so SIM honors
-`MOTOR_TYPE` and both vendor paths are exercised - and setting a `SuperState`
+physics advances **inside its hardware IO** (`updateInputs`), the TalonFX IOs via
+`TalonFXSimState` and the SPARK IOs via REV's `SparkSim`, so the simulator honors
+each `MOTOR` line and both vendor paths are exercised. Setting a `SuperState`
 actually moves the mechanism; watch it in the `Mechanism2d`, the 3D view, or
-AdvantageScope. The drivetrain runs on `ModuleIOSim` (WPILib `DCMotorSim` per
-module), so the robot drives and its odometry tracks in sim.
+AdvantageScope. The drivetrain runs on `ModuleIOSim` (a WPILib `DCMotorSim` per
+module, built from the resolved motors), so the robot drives and its odometry
+tracks in simulation.
 
-`./gradlew test` (also run by `build`):
-- **`RobotContainerTest`** - the whole robot + state machine wires up and full
-  loops run (catches bad CAN IDs, missing deploy files, wiring bugs).
-- **`ChoreoTrajectoryTest`** - a real `.traj` loads through PathPlanner's parser.
-- **`ElevatorSimTest`** - the elevator IO sim drives the carriage and the hold latches.
-- **`AutoLogOutputTest`** - drives real logging cycles and asserts every subsystem's
-  `@AutoLogOutput` outputs + the whole `Draggables/` folder actually reach the log
-  (guards the reachability the annotation scan depends on).
-- **`AutoPreviewTest`** - the shipped `.auto` / `.traj` options resolve to drawable
-  path poses (the auto-path preview + start-pose seeding), and unknown/null options
-  degrade to empty instead of throwing.
-- **`AimingCalculatorTest`** - shoot-on-the-move physics: the aim lead is release
-  velocity × flight time, and robot acceleration is never integrated over the flight.
-- **`SwerveUnitTest`** - `DRIVE_kV` matches max speed in wheel-radian units (guards
-  the rotor-vs-wheel gain trap) and `Module.runSetpoint` never mutates the caller's
-  logged setpoint.
-- **`CanIdMapTest`** - every `*_ID` constant (found by reflection) is unique and in
-  the Phoenix 0-62 range, with the offending field named on failure.
-- **`PathPlannerSettingsSyncTest`** - `pathplanner/settings.json` (read by
-  PathPlanner at runtime) agrees with `SwerveConstants`: max speed, wheel radius,
-  gearing, module positions, and the drive motor type and current limit that
-  PathPlanner sizes its acceleration limits from. That last pair is the one that
-  catches the one-constant motor switch.
-- **`ShotRefusalTest`**, the two ways a shot can be impossible while everything
-  else reports ready (an aim angle clamped to the turret's travel, a distance past
-  the last row of the lookup tables) are both reported rather than silently
-  trimmed, so the gate can refuse instead of throwing a game piece away.
-- **`TunableSpecTest`**, the tuning protocol's metadata layer, which is where a
-  mistake is silent: a declared range that does not contain its own shipped
-  default, a declared entry nobody wrote a description for, an infinite bound and
-  a key that collides with the protocol's own topics must all fail loudly at
-  construction, every manifest entry must name the topic that reports what the
-  robot is really using, and the old two-argument constructors must still produce
-  a finite range the robot enforces.
+`./gradlew test` (also run by `build`) runs 24 test classes, among them:
+
+- **`RobotContainerTest`**: the whole robot and state machine wire up and full
+  loops run.
+- **`HardwareComboMatrixTest`**, **`HardwareValidationTest`**, **`CatalogDataTest`**,
+  **`DerivedValuesTest`**, **`OverrideRuleTest`**, **`LiveRangesTest`**: every
+  catalog entry, every combination the boot check accepts or refuses, every AUTO
+  derivation, the typed-wins rule, and the ranges that follow the motor.
+- **`SwerveCalibrationTest`** and **`SwerveUnitTest`**: the calibration routine,
+  the file, the refusal of all four modules, gain units, and setpoints.
+- **`PathPlannerSettingsSyncTest`** and **`PathPlannerSettingsWriterTest`**: the
+  in-code PathPlanner model and `settings.json` agree.
+- **`TuningKeySnapshotTest`**, **`TunableSpecTest`**, **`TunableConstantPointerTest`**,
+  **`LiveTuningContractTest`**: the `frc-tuning/1.1` keys and their metadata.
+- **`FieldFrameTest`**: the robot publishes `/Kinetic/FieldFrame`.
+- **`CanIdMapTest`**: every `*_ID` constant is unique and in range, with the
+  offending field named on failure.
+- **`ChoreoTrajectoryTest`**, **`AutoPreviewTest`**, **`ElevatorSimTest`**,
+  **`AutoLogOutputTest`**, **`AimingCalculatorTest`**, **`ShotRefusalTest`**,
+  **`GyroAlertTest`**.
 
 A GitHub Actions workflow ([.github/workflows/build.yml](.github/workflows/build.yml))
-runs `./gradlew build` - all of the above - on every push and pull request.
-
-Tests fork one JVM per class (`forkEvery = 1`) because simulated CAN devices reject
-duplicate IDs within a process.
+runs `./gradlew build` on every push and pull request. Tests fork one JVM per
+class because simulated CAN devices reject duplicate IDs within a process.
 
 ---
 
-## Adding / removing a mechanism
+## Kinetic
 
-**Add:** copy the closest `subsystems/<name>` package (rename the class + IO,
-give it unique CAN IDs + a Constants section - `CanIdMapTest` will fail loudly on
-a duplicate), construct it in `RobotContainer` with the REAL/SIM/REPLAY IO
-selector, **call its `periodic()` from `RobotContainer.periodic()` and its
-`stop()` from `setDisabled()`** (forgetting either leaves a silently-dead or
+Kinetic is a driver station and tuning app for FTC and FRC teams. This template
+is the FRC starting point Kinetic is built against, and it already publishes
+everything Kinetic will read:
+
+| What the robot publishes | What Kinetic 2.x is planned to do with it |
+|---|---|
+| `/Tuning/_Manifest` and the `/Tuning/` topics (`frc-tuning/1.1`, [`TUNING-PROTOCOL.md`](TUNING-PROTOCOL.md)) | Build a tuning panel from the code that is running, with plain names, units, safe ranges, and the FMS lockout |
+| `/Auto/Composer/Steps` and `/Auto/_Available/` (`frc-auto/1.0`) | Compose an autonomous routine at an event from the paths and actions the robot has |
+| `elastic-layout.json` on port 5800 | Load the robot's dashboard layout |
+| `/Kinetic/FieldFrame` | Draw the robot's poses in the right field frame |
+| `Sensors.java` and the `Superstructure` | Add sensors and mechanisms in the template's own shape |
+
+**Kinetic's FRC support is coming in Kinetic 2.x.** Until then everything above
+works with Elastic, AdvantageScope, Glass, and OutlineViewer, and nothing in the
+template needs Kinetic to run.
+
+---
+
+## Known limits
+
+Version 1.0.0 is tested by its unit tests and in simulation. These depend on real
+hardware and have not been confirmed on a robot yet:
+
+- **Test mode while disabled.** The calibration routine runs when the Driver
+  Station is in Test and the robot is disabled. It relies on the Driver Station
+  reporting Test while disabled; if the prompt says to select Test mode when you
+  already have, tell us.
+- **Enabling during calibration.** Enabling stops the routine and stores nothing;
+  the modules stay refused until the next disable. Disable, and run it again.
+- **Motor directions across vendors.** Whether a TalonFX and a SPARK spin the same
+  way for the same setting is not confirmed. The swerve re-measures after a family
+  swap; for the mechanisms, check each one's direction at low output after
+  changing its `MOTOR` line.
+- **The steer cross-check.** The warning that a measured steer direction differs
+  from the module's usual one is based on CTRE's convention, and may warn on a
+  SPARK steer motor that is set correctly.
+- **One CAN bus for every CTRE device.** `CANIVORE_NAME` puts every TalonFX,
+  CANcoder, and Pigeon 2 on that CANivore, mechanisms included. A robot with
+  mechanism TalonFXs on the roboRIO's bus and the drivetrain on a CANivore is not
+  supported yet: those mechanisms report "not responding".
+- **The gyro and odometry rates.** The Pigeon 2 and TalonFX odometry run at 100 Hz
+  on the roboRIO's bus and 250 Hz on a CANivore. With SPARK modules the odometry
+  runs at the 50 Hz loop and pairs each loop with the newest gyro sample.
+- **NEO 2.0.** WPILib 2026 has no NEO 2.0 model, so the template uses WPILib
+  2027's numbers for it.
+- **A boot error stops the robot code.** That is on purpose: the Driver Station
+  console lists every problem with the field to change, and the robot code
+  restarts until the selection is fixed.
+
+---
+
+## Planned next
+
+- **roboRIO gyro choices:** the ADIS16470, the ADIS16448, and the navX (with
+  Studica's library).
+- **Tank drive and the KitBot:** a tank drivetrain beside the swerve, and a
+  preset for the Kit of Parts drive base.
+- **Presets:** one-time starting points for the Hardware block by budget and by
+  chassis.
+- **The test bench:** run one motor at a time, under a low output cap, from the
+  dashboard in Test mode.
+- **The controller swap:** run the whole robot from one controller or two,
+  chosen on the dashboard.
+- The hardware the catalogs list but this release refuses (SPARK Flex, the SPARK
+  data-port encoder and REV MAXSwerve, addressable LEDs, PDH and PDP readings, and
+  game-piece sensors).
+
+---
+
+## Adding or removing a mechanism
+
+**Add:** copy the closest `subsystems/<name>` package (rename the class and IO,
+give it unique CAN IDs and a `Constants` section with a `MOTOR` line;
+`CanIdMapTest` fails loudly on a duplicate), add its IO choice to
+`hardware/Backends.java` and its inputs to `HardwareSelection`, construct it in
+`RobotContainer`, **call its `periodic()` from `RobotContainer.periodic()` and its
+`stop()` from `setDisabled()`** (forgetting either leaves a silently dead or
 never-stopped subsystem), add a safe default for it at the top of
 `Superstructure.applyState` and drive it from a `SuperState`, and add its
-telemetry + disconnect alert to `Dashboard`.
+telemetry and disconnect alert to `Dashboard`.
 
-**Remove:** delete the package, its field + IO selection + state handling in
-`RobotContainer`/`Superstructure`, its `Dashboard` lines, and its `Constants`
-section.
+**Remove:** delete the package, its field, IO choice, and state handling in
+`RobotContainer`, `Backends`, and `Superstructure`, its `Dashboard` lines, and its
+`Constants` section.
 
 ---
 
@@ -973,96 +1100,72 @@ section.
 | Library | Version | Purpose |
 |---|---|---|
 | WPILib / GradleRIO | 2026.2.1 | Core FRC framework |
-| Phoenix 6 | v26 | Kraken X60 / TalonFX, CANcoder, Pigeon 2, CANrange, CANdle |
-| PathPlannerLib | 2026.1.2 | Autonomous paths + pathfinding; loads Choreo `.traj` |
-| AdvantageKit + akit-autolog | v26 | Logging & **deterministic replay** (`@AutoLog`, IO layers) |
-| REVLib | 2026 | NEO / Spark MAX (the `XxxIONeo` motor option) |
-| PhotonVision (photonlib) | v2026 | Alternative AprilTag backend |
-| LimelightHelpers | vendored | Limelight interface (LLOS 2026.0+) |
+| Phoenix 6 | v26 | TalonFX (Kraken, Falcon), CANcoder, Pigeon 2, CANdle |
+| PathPlannerLib | 2026.1.2 | Autonomous paths and pathfinding; loads Choreo `.traj` |
+| AdvantageKit + akit-autolog | v26 | Logging and **deterministic replay** (`@AutoLog`, IO layers) |
+| REVLib | 2026 | SPARK MAX (NEO, NEO 2.0, NEO 550) |
+| PhotonVision (photonlib) | v2026 | The PhotonVision backend |
+| LimelightHelpers | vendored | The Limelight backend (LLOS 2026.0+) |
 
 ---
 
 ## Moving to 2027
 
-The 2027 season replaces the roboRIO with **SystemCore**: a Raspberry Pi CM5
-running real-time Linux, with multiple CAN buses, Smart IO, and an onboard IMU.
-Two separate things change, and only one of them is a code problem.
+The 2027 season replaces the roboRIO with **SystemCore**. The WPILib 2027 version
+of this template lives on the separate **`wpilib-2027`** branch, and it builds
+once the vendor libraries publish their WPILib 2027 releases. This branch stays
+on WPILib 2026 and the roboRIO.
 
-**The code move is mechanical.** Java packages move from `edu.wpi.first` to
-`org.wpilib`, C++ namespaces from `frc::` to `wpi::`, and the project moves to
-Java 25 with a new Driver Station. Team 3476 published a migrator at
-[github.com/FRC3476/2027-Migrator](https://github.com/FRC3476/2027-Migrator) that
-does the package rewrite for you. In this template that is 58 files of import
-lines and nothing else. To see the count for your own copy after you have added
-your code, search it: `grep -rl "edu.wpi.first" src --include=*.java`.
-
-**The hardware decisions are not.** SystemCore drops a list of things the roboRIO
-had. The ones a small team plausibly owns: **SPI IMUs** (the navX2-MXP and the
-ADIS/ADXRS parts, along with SPI itself), the **WPILib ultrasonic** ping/echo
-class, **relays**, **servos**, and the **analog gyro**. A part that will not plug
-into next year's controller is not fixed by any migrator, so this is a purchasing
-question, and it has to be answered before the order goes in.
-
-**Where this template stands.** Everything it drives is CAN (Kraken X60 /
-TalonFX, Spark MAX, CANcoder, Pigeon 2, CANdle) or NetworkTables (vision), so
-nothing in the build touches removed hardware. An all-CAN design is the cheap
-answer to SystemCore and worth copying. The only exposure is the
-[sensor catalog](src/main/java/frc/robot/Sensors.java), which is comments, and its
-affected entries now carry a note. Work through
+**The hardware decisions are the part that costs money.** SystemCore drops a list
+of things the roboRIO had. The ones a small team plausibly owns: **SPI IMUs** (the
+navX2-MXP and the ADIS parts, along with SPI itself), the **WPILib ultrasonic**
+ping/echo class, **relays**, **servos**, and the **analog gyro**. A part that will
+not plug into next year's controller is not fixed by any migrator, so work through
 [`SYSTEMCORE.md`](SYSTEMCORE.md) before you buy sensors for 2027.
 
-**The template stays on 2026 until the vendors move.** All six vendordeps
-(AdvantageKit, PathPlannerLib, Phoenix 6, REVLib, photonlib, WPILibNewCommands)
-declare `frcYear: 2026`, and none can move until its vendor publishes a 2027
-release. That, not the package rename, is what gates the migration. A
-half-migrated project is worse than a clearly-2026 one, so when your vendordeps
-are ready, do the move on a branch. Alongside the migrator you will also touch
-`build.gradle` (source/target compatibility 17 to 25), `settings.gradle`
-(`frcYear`), `.wpilib/wpilib_preferences.json` (`projectYear`), the GradleRIO
-version pin, the CI `java-version`, and probably the Gradle wrapper, since Java 25
-needs a newer Gradle than Java 17 does.
+**Where this template stands.** Everything it drives today is CAN (TalonFX, SPARK
+MAX, CANcoder, Pigeon 2, CANdle) or NetworkTables (vision), so nothing in the build
+touches removed hardware. An all-CAN design is the cheap answer to SystemCore and
+worth copying.
 
 ---
 
 ## First-setup checklist
 
 Everything, in the order a season actually needs it. If you are on your first
-day, do [Start here](#start-here) and [The first hour](#the-first-hour) instead
-and come back to this list once the robot drives.
+day, do [Start here](#start-here) and
+[The first hour on a real robot](#the-first-hour-on-a-real-robot) instead and come
+back to this list once the robot drives.
 
-- [ ] Team number + project name (see [Placeholders](#placeholders-and-your-team-number)); delete unused mechanism packages.
-- [ ] Set each mechanism's `MOTOR_TYPE` and `SwerveConstants.MODULE_MOTOR` (KRAKEN/NEO).
-- [ ] Fill every `ADD` (CAN IDs, presets, camera names, shooter target/tables).
+- [ ] Team number and project name (see [Placeholders](#placeholders-and-your-team-number)); delete unused mechanism packages.
+- [ ] Fill in the `Hardware` block, and each mechanism's `MOTOR` line where it differs.
+- [ ] Fill every `ADD` (CAN IDs, presets, camera names, shooter target and tables).
 - [ ] Confirm the CAN ID map matches your wiring; no duplicates on a bus.
-- [ ] Verify every `VERIFY` (gear ratios, offsets, soft limits, inversions).
-- [ ] Pick `VisionConstants.BACKEND` and fill its camera config (Limelight
-      mountings go in `LIMELIGHT_ROBOT_TO_CAMERA` - pushed from code at boot).
+- [ ] Deploy and read the boot report; clear every error and read every warning.
+- [ ] Run [Swerve calibration](#swerve-calibration), then paste the printed lines into `SwerveConstants`.
+- [ ] Verify every `VERIFY` (frame, mass, bumpers, wheel diameter, soft limits, mechanism `INVERTED`).
+- [ ] Fill the camera config for `Hardware.VISION` (Limelight mountings go in
+      `LIMELIGHT_ROBOT_TO_CAMERA`, pushed from code at boot).
 - [ ] Set `VisionConstants.FIELD_CHOICE` to the EXPLICIT AprilTag layout for your
       event (welded vs AndyMark shift every vision pose; the choice is logged).
-- [ ] Update `pathplanner/settings.json` to your real robot -
-      `PathPlannerSettingsSyncTest` pins it to the Java constants.
+- [ ] Measure `ROBOT_MOI` (CAD or SysId) and type it.
+- [ ] Type each mechanism's cruise speed and acceleration below its free speed.
 - [ ] [Live tuning](#live-tuning) ships OFF and needs no redeploy to use. Flip the
       **Live Tuning** switch for a tuning session, paste the numbers you settle on
       back into `Constants.java` from `/Tuning/_Snapshot`, and switch it off again.
-      For a competition build you can remove it from the code entirely with
-      `LoggingConstants.TUNING_AVAILABLE = false`.
-- [ ] Set each mechanism's `STATOR_CURRENT_LIMIT` (Kraken only) to something your
-      motor and gearbox can survive for a few seconds. This is the limit that
-      protects them, and the supply limit does not (see `ElevatorConstants`).
-- [ ] If you have an intake, tune `ROLLER_STALL_CURRENT_AMPS` /
+- [ ] If you have an intake, tune `ROLLER_STALL_CURRENT_AMPS` and
       `ROLLER_STALL_VELOCITY_RPS` by jamming it on purpose and watching
       `Intake/RollerStatorCurrentAmps` and `Intake/RollerVelocityRps`.
-- [ ] Run the **Swerve Tests** suite; tune `AutoConstants` translation/rotation `kP`
-      and validate odometry with **Square**.
-- [ ] Tune every `TUNE` (SysId for swerve, per-mechanism gains, shooter tables).
-- [ ] `./gradlew test` passes → `simulateJava` → deploy.
+- [ ] Run the **Swerve Tests** suite; tune `AutoConstants` translation and rotation
+      `kP`, and validate odometry with **Square**.
+- [ ] Tune every `TUNE` (SysId for the swerve, per-mechanism gains, shooter tables).
+- [ ] `./gradlew test` passes, then `simulateJava`, then deploy.
 
 ---
 
 ## Credits
 
-The AdvantageKit IO-layer + deterministic-replay structure and the
+The AdvantageKit IO-layer and deterministic-replay structure and the
 `LocalADStarAK` pathfinder follow the patterns popularized by **Team 6328
-(Mechanical Advantage)**, and the util / hardware-abstraction design here was
-informed by **Team 4738 (Patribots)**. Adapt and enjoy -
-and go win some matches.
+(Mechanical Advantage)**, and the utility and hardware-abstraction design was
+informed by **Team 4738 (Patribots)**. Licensed under the Apache License 2.0.

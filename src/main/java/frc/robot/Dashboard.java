@@ -24,6 +24,7 @@ import edu.wpi.first.math.util.Units;
 import edu.wpi.first.networktables.NetworkTable;
 import edu.wpi.first.networktables.NetworkTableEntry;
 import edu.wpi.first.networktables.NetworkTableInstance;
+import edu.wpi.first.networktables.StringPublisher;
 import edu.wpi.first.wpilibj.Alert;
 import edu.wpi.first.wpilibj.Alert.AlertType;
 import edu.wpi.first.wpilibj.DriverStation;
@@ -38,6 +39,7 @@ import frc.robot.Constants.LoggingConstants;
 import frc.robot.Constants.ShooterConstants;
 import frc.robot.Constants.VisionConstants;
 import frc.robot.auto.AutoComposer;
+import frc.robot.hardware.Gyro;
 import frc.robot.hardware.VisionBackend;
 import frc.robot.util.AllianceFlipUtil;
 import frc.robot.util.TuningManifest;
@@ -84,6 +86,11 @@ public class Dashboard {
     private final NetworkTableEntry[] swerveWidgetAngleEntries = new NetworkTableEntry[4];
     private final NetworkTableEntry[] swerveWidgetVelocityEntries = new NetworkTableEntry[4];
     private NetworkTableEntry swerveWidgetRobotAngleEntry;
+    // Kinetic stores each file in its own field frame, so the robot names the
+    // frame its poses are in (VisionConstants.FIELD_FRAME). Set once; kept
+    // as a field so the topic stays published for the life of the robot.
+    private final StringPublisher fieldFramePublisher = NetworkTableInstance.getDefault()
+        .getStringTopic(VisionConstants.FIELD_FRAME_TOPIC).publish();
 
     // "Draggables": one log folder that gathers every field-space pose worth
     // dragging into AdvantageScope's 3D (or 2D) field view. Everything here is
@@ -261,6 +268,8 @@ public class Dashboard {
             swerveWidgetVelocityEntries[i] = swerveWidgetTable.getEntry(labels[i] + " Velocity");
         }
         swerveWidgetRobotAngleEntry = swerveWidgetTable.getEntry("Robot Angle");
+
+        fieldFramePublisher.set(VisionConstants.FIELD_FRAME);
 
         if (Hardware.VISION == VisionBackend.LIMELIGHT) {
             for (String name : VisionConstants.LIMELIGHT_NAMES) {
@@ -485,7 +494,7 @@ public class Dashboard {
         }
         mechanismDisconnectedAlert.set(!disconnected.isEmpty());
 
-        gyroDisconnectedAlert.set(!swerve.isGyroConnected());
+        gyroDisconnectedAlert.set(gyroMissing(Hardware.GYRO, swerve.isGyroConnected()));
         modulesDisconnectedAlert.set(!swerve.areModulesConnected());
         String refusal = swerve.getCalibrationRefusal();
         if (!refusal.isEmpty()) {
@@ -545,7 +554,7 @@ public class Dashboard {
         // plugged in. Vision readiness is
         // separate so a tag-less pit doesn't mask a hardware problem.
         boolean ready = disconnected.isEmpty()
-            && swerve.isGyroConnected()
+            && !gyroMissing(Hardware.GYRO, swerve.isGyroConnected())
             && swerve.areModulesConnected()
             && !swerve.isDriveRefused()
             && dsAttached
@@ -555,5 +564,15 @@ public class Dashboard {
             && !brownoutLatched;
         SmartDashboard.putBoolean("Driver/Ready", ready);
         SmartDashboard.putBoolean("Driver/VisionReady", vision.hasRecentFix());
+    }
+
+    /**
+     * True when a gyro is fitted and not answering. {@code GYRO = NONE} is a
+     * choice (the heading comes from the wheels, and the boot check warns about
+     * it), not a fault, so it raises no gyro alert and does not hold
+     * Driver/Ready false for the whole match.
+     */
+    static boolean gyroMissing(Gyro fitted, boolean connected) {
+        return fitted != Gyro.NONE && !connected;
     }
 }

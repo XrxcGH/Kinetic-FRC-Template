@@ -70,8 +70,9 @@ class HardwareValidationTest {
     void theShippedConstantsPass() {
         Result r = HardwareValidation.check(HardwareSelection.shipped());
         assertTrue(r.errors().isEmpty(), "the shipped Constants must validate:\n" + dump(r));
-        // The shipped elevator cruise of 40 in/s is above its 24.4 in/s free speed.
-        assertWarning(r, "ElevatorConstants.MAX_VELOCITY", "above free speed 24.44 in/s");
+        // The shipped elevator cruise of 20 in/s is under its 24.4 in/s free speed, so a new team sees no warning.
+        assertTrue(r.warnings().stream().noneMatch(p -> p.field().equals("ElevatorConstants.MAX_VELOCITY")),
+            "the shipped elevator cruise must be reachable:\n" + dump(r));
         // The same check on a real robot, with the live ranges the boot check uses.
         Result real = HardwareValidation.check(HardwareSelection.shipped(),
             LiveRanges.of(Resolved.shipped()), true);
