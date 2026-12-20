@@ -1,0 +1,441 @@
+package frc.robot.hardware;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.stream.Collectors;
+
+import org.junit.jupiter.api.Test;
+
+import frc.robot.hardware.HardwareSelection.Quantity;
+import frc.robot.hardware.HardwareSelection.SwerveInputs;
+import frc.robot.hardware.HardwareValidation.Level;
+import frc.robot.hardware.HardwareValidation.LiveRange;
+import frc.robot.hardware.HardwareValidation.Problem;
+import frc.robot.hardware.HardwareValidation.Result;
+
+/**
+ * One case per row of the validation table in the backends design (2.7), the
+ * shipped Constants passing, and a sweep over every swerve combination.
+ */
+class HardwareValidationTest {
+
+    /** The shipped selection with every vendor present, so a test is about one thing. */
+    private static HardwareSelection.Builder base() {
+        HardwareSelection.Builder b = HardwareSelection.shipped().toBuilder();
+        b.vendorLibraries = EnumSet.allOf(VendorLibrary.class);
+        return b;
+    }
+
+    /**
+     * The mechanism with every derivable field AUTO. A kV, a cruise speed, and
+     * an acceleration are never derived (U6), so they keep their typed values.
+     */
+    private static HardwareSelection.MechanismInputs allAuto(HardwareSelection.MechanismInputs m) {
+        for (Quantity q : m.typed().keySet()) {
+            if (q != Quantity.KV && q != Quantity.CRUISE && q != Quantity.ACCELERATION) {
+                m = m.withTyped(q, Double.NaN);
+            }
+        }
+        return m;
+    }
+
+    /** Every derivable swerve field AUTO, the shipped frame and mass, and a typed drive kV (never derived). */
+    private static SwerveInputs autoSwerve() {
+        return SwerveInputs.allAuto(0.62865, 0.62865, 68.0, 0.85, 0.85).withDriveKv(0.1);
+    }
+
+    private static String dump(Result r) {
+        return r.problems().stream().map(Problem::toString).collect(Collectors.joining("\n"));
+    }
+
+    private static void assertError(Result r, String field, String fragment) {
+        boolean found = r.errors().stream()
+            .anyMatch(p -> p.field().equals(field) && p.message().contains(fragment));
+        assertTrue(found, "expected an error on " + field + " containing \"" + fragment + "\", got:\n" + dump(r));
+    }
+
+    private static void assertWarning(Result r, String field, String fragment) {
+        boolean found = r.warnings().stream()
+            .anyMatch(p -> p.field().equals(field) && p.message().contains(fragment));
+        assertTrue(found, "expected a warning on " + field + " containing \"" + fragment + "\", got:\n" + dump(r));
+    }
+
+    @Test
+    void theShippedConstantsPass() {
+        Result r = HardwareValidation.check(HardwareSelection.shipped());
+        assertTrue(r.errors().isEmpty(), "the shipped Constants must validate:\n" + dump(r));
+        // The shipped elevator cruise of 40 in/s is above its 24.4 in/s free speed.
+        assertWarning(r, "ElevatorConstants.MAX_VELOCITY", "above free speed 24.44 in/s");
+    }
+
+    @Test
+    void autoIsRefusedOutsideSteerMotor() {
+        HardwareSelection.Builder b = base();
+        b.mechanism("Arm", m -> m.withMotor(Motor.AUTO));
+        b.driveMotor = Motor.AUTO;
+        b.mechanismMotor = Motor.AUTO;
+        Result r = HardwareValidation.check(b.build());
+        assertError(r, "ArmConstants.MOTOR", "Only STEER_MOTOR accepts AUTO; use Hardware.MECHANISM_MOTOR");
+        assertError(r, "Hardware.DRIVE_MOTOR", "AUTO");
+        assertError(r, "Hardware.MECHANISM_MOTOR", "AUTO");
+        assertEquals(1, r.errors().stream().filter(p -> p.field().equals("Hardware.DRIVE_MOTOR")).count(),
+            "an AUTO drive motor is one error, not one per value it blocks:\n" + dump(r));
+
+        HardwareSelection.Builder ok = base();
+        ok.steerMotor = Motor.AUTO;
+        assertFalse(HardwareValidation.check(ok.build()).hasErrors());
+    }
+
+    @Test
+    void mixedVendorModuleIsRefused() {
+        HardwareSelection.Builder b = base();
+        b.driveMotor = Motor.KRAKEN_X60;
+        b.steerMotor = Motor.NEO;
+        assertError(HardwareValidation.check(b.build()), "Hardware.STEER_MOTOR",
+            "DRIVE_MOTOR is TalonFX-family and STEER_MOTOR is SPARK-family");
+    }
+
+    @Test
+    void maxSwerveSteersOnlyWithANeo550() {
+        HardwareSelection.Builder b = base();
+        b.swerveModule = SwerveModule.REV_MAXSWERVE;
+        b.moduleRatio = ModuleRatio.MAXSWERVE_14T;
+        b.driveMotor = Motor.NEO;
+        b.steerMotor = Motor.KRAKEN_X60;
+        b.swerve = autoSwerve().withTurnGearRatio(46.42);
+        assertError(HardwareValidation.check(b.build()), "Hardware.STEER_MOTOR",
+            "REV_MAXSWERVE steers with a NEO_550; STEER_MOTOR = KRAKEN_X60 does not fit.");
+
+        b.steerMotor = Motor.AUTO;
+        Result ok = HardwareValidation.check(b.build());
+        assertFalse(ok.hasErrors(), dump(ok));
+    }
+
+    @Test
+    void anUnlistedMotorOnlyWarns() {
+        HardwareSelection.Builder b = base();
+        b.driveMotor = Motor.KRAKEN_X44;
+        Result r = HardwareValidation.check(b.build());
+        assertFalse(r.hasErrors(), dump(r));
+        assertWarning(r, "Hardware.DRIVE_MOTOR", "SDS_MK4I does not list KRAKEN_X44 as a drive motor.");
+        assertWarning(r, "Hardware.DRIVE_MOTOR", "KRAKEN_X44 has no driveMotorType in the PathPlanner GUI");
+    }
+
+    @Test
+    void aNeo550CannotDrive() {
+        HardwareSelection.Builder b = base();
+        b.driveMotor = Motor.NEO_550;
+        assertError(HardwareValidation.check(b.build()), "Hardware.DRIVE_MOTOR", "cannot drive a swerve wheel");
+    }
+
+    @Test
+    void aRatioFromAnotherModuleIsRefused() {
+        HardwareSelection.Builder b = base();
+        b.moduleRatio = ModuleRatio.R2;
+        assertError(HardwareValidation.check(b.build()), "Hardware.MODULE_RATIO",
+            "MODULE_RATIO = R2 belongs to SDS_MK5I and SDS_MK5N, not SDS_MK4I.");
+    }
+
+    @Test
+    void customOnlyModulesNeedCustomAndTypedValues() {
+        HardwareSelection.Builder b = base();
+        b.swerveModule = SwerveModule.THRIFTY;
+        b.moduleRatio = ModuleRatio.L3_PLUS;
+        b.swerve = autoSwerve();
+        Result r = HardwareValidation.check(b.build());
+        assertError(r, "Hardware.MODULE_RATIO",
+            "SWERVE_MODULE = THRIFTY has no confirmed drive ratio. Set MODULE_RATIO = CUSTOM and type DRIVE_GEAR_RATIO.");
+        assertError(r, "SwerveConstants.TURN_GEAR_RATIO", "THRIFTY has no confirmed steer ratio");
+        assertError(r, "SwerveConstants.WHEEL_DIAMETER_METERS", "THRIFTY has no confirmed wheel diameter");
+
+        b.moduleRatio = ModuleRatio.CUSTOM;
+        r = HardwareValidation.check(b.build());
+        assertError(r, "SwerveConstants.DRIVE_GEAR_RATIO", "MODULE_RATIO = CUSTOM needs SwerveConstants.DRIVE_GEAR_RATIO");
+
+        b.swerve = autoSwerve().withDriveGearRatio(6.0).withTurnGearRatio(25.0).withWheelDiameterMeters(0.1);
+        r = HardwareValidation.check(b.build());
+        assertFalse(r.hasErrors(), dump(r));
+    }
+
+    @Test
+    void anUnconfirmedSteerRatioMustBeTyped() {
+        HardwareSelection.Builder b = base();
+        b.swerveModule = SwerveModule.SDS_MK5I;
+        b.moduleRatio = ModuleRatio.R2;
+        b.swerve = autoSwerve();
+        assertError(HardwareValidation.check(b.build()), "SwerveConstants.TURN_GEAR_RATIO",
+            "SDS_MK5I has no confirmed steer ratio (UNCONFIRMED)");
+    }
+
+    @Test
+    void customModuleNeedsATypedEncoder() {
+        HardwareSelection.Builder b = base();
+        b.swerveModule = SwerveModule.CUSTOM;
+        b.moduleRatio = ModuleRatio.CUSTOM;
+        b.swerve = autoSwerve().withDriveGearRatio(6.0).withTurnGearRatio(20.0).withWheelDiameterMeters(0.1);
+        assertError(HardwareValidation.check(b.build()), "Hardware.ABS_ENCODER", "Set Hardware.ABS_ENCODER");
+        b.absEncoder = AbsEncoder.CANCODER;
+        assertFalse(HardwareValidation.check(b.build()).hasErrors());
+    }
+
+    @Test
+    void sparkDataPortNeedsASparkSteer() {
+        HardwareSelection.Builder b = base();
+        b.absEncoder = AbsEncoder.SPARK_DATA_PORT;
+        assertError(HardwareValidation.check(b.build()), "Hardware.ABS_ENCODER",
+            "ABS_ENCODER = SPARK_DATA_PORT needs a SPARK steer controller.");
+    }
+
+    @Test
+    void noEncoderIsSimulationOnly() {
+        HardwareSelection.Builder b = base();
+        b.absEncoder = AbsEncoder.NONE;
+        Result sim = HardwareValidation.check(b.build(), List.of(), false);
+        assertFalse(sim.hasErrors());
+        assertWarning(sim, "Hardware.ABS_ENCODER", "simulation only");
+        assertError(HardwareValidation.check(b.build(), List.of(), true), "Hardware.ABS_ENCODER", "simulation only");
+    }
+
+    @Test
+    void aNavxNeedsTheStudicaVendordep() {
+        HardwareSelection.Builder b = base();
+        b.vendorLibraries.remove(VendorLibrary.STUDICA);
+        b.gyro = Gyro.NAVX;
+        assertError(HardwareValidation.check(b.build()), "Hardware.GYRO", "GYRO = NAVX needs Studica in vendordeps/.");
+    }
+
+    @Test
+    void noGyroIsAWarningNotAnError() {
+        HardwareSelection.Builder b = base();
+        b.gyro = Gyro.NONE;
+        Result r = HardwareValidation.check(b.build());
+        assertFalse(r.hasErrors(), dump(r));
+        assertWarning(r, "Hardware.GYRO", "heading comes from the wheels");
+    }
+
+    @Test
+    void aMissingVendordepIsNamed() {
+        HardwareSelection.Builder b = base();
+        b.vendorLibraries = EnumSet.of(VendorLibrary.REVLIB, VendorLibrary.PHOTONLIB);
+        Result r = HardwareValidation.check(b.build());
+        assertError(r, "Hardware.LEDS", "LEDS = CANDLE needs Phoenix6 in vendordeps/.");
+        assertError(r, "Hardware.GYRO", "GYRO = PIGEON2 needs Phoenix6 in vendordeps/.");
+        assertError(r, "ArmConstants.MOTOR", "needs Phoenix6");
+
+        // A REV-only robot with no CTRE device needs no Phoenix.
+        HardwareSelection.Builder rev = base();
+        rev.vendorLibraries = EnumSet.of(VendorLibrary.REVLIB);
+        rev.swerveModule = SwerveModule.REV_MAXSWERVE;
+        rev.moduleRatio = ModuleRatio.MAXSWERVE_14T;
+        rev.driveMotor = Motor.NEO;
+        rev.steerMotor = Motor.AUTO;
+        rev.swerve = autoSwerve().withTurnGearRatio(46.42);
+        rev.gyro = Gyro.ADIS16470;
+        rev.leds = LedBackend.ADDRESSABLE;
+        rev.vision = VisionBackend.LIMELIGHT;
+        rev.allMechanisms(Motor.NEO);
+        Result ok = HardwareValidation.check(rev.build());
+        assertFalse(ok.hasErrors(), dump(ok));
+    }
+
+    @Test
+    void aTypedMaxSpeedAboveFreeSpeedIsRefused() {
+        HardwareSelection.Builder b = base();
+        b.swerve = autoSwerve().withMaxLinearSpeedMps(6.5);
+        assertError(HardwareValidation.check(b.build()), "SwerveConstants.MAX_LINEAR_SPEED_MPS",
+            "MAX_LINEAR_SPEED_MPS 6.5 is above the free speed 5.958 for KRAKEN_X60 on L3_PLUS.");
+        b.swerve = autoSwerve().withMaxLinearSpeedMps(5.9);
+        assertFalse(HardwareValidation.check(b.build()).hasErrors(), "a measured speed below free speed is fine");
+    }
+
+    @Test
+    void aTypedCurrentLimitAboveTheFamilyCeilingIsRefused() {
+        HardwareSelection.Builder b = base();
+        b.allMechanisms(Motor.KRAKEN_X60);
+        b.mechanism("Indexer", m -> m.withMotor(Motor.NEO_550).withTyped(Quantity.SUPPLY_LIMIT, 40.0));
+        assertError(HardwareValidation.check(b.build()), "IndexerConstants.SUPPLY_CURRENT_LIMIT",
+            "NEO_550 smart limit 40 A (IndexerConstants.SUPPLY_CURRENT_LIMIT) is above the 30 A ceiling.");
+
+        HardwareSelection.Builder neo = base();
+        neo.driveMotor = Motor.NEO;
+        neo.swerve = autoSwerve().withDriveCurrentLimit(90.0);
+        assertError(HardwareValidation.check(neo.build()), "SwerveConstants.DRIVE_CURRENT_LIMIT",
+            "above the 80 A ceiling");
+    }
+
+    @Test
+    void aDerivedDefaultOutsideItsLiveRangeNamesTheDerivation() {
+        HardwareSelection.Builder b = base();
+        b.swerve = autoSwerve();
+        Result r = HardwareValidation.check(b.build(),
+            List.of(new LiveRange("Swerve/DriveCurrentLimit", 20.0, 80.0)), false);
+        assertError(r, "SwerveConstants.DRIVE_CURRENT_LIMIT",
+            "Swerve/DriveCurrentLimit default 90 (derived) is outside 20 to 80.");
+    }
+
+    /** U6: an untyped kV is an error that names the datasheet seed, never a derived gain. */
+    @Test
+    void anUntypedKvIsAnErrorThatNamesTheSeed() {
+        HardwareSelection.Builder b = base();
+        b.mechanism("Arm", m -> m.withTyped(Quantity.KV, Double.NaN));
+        assertError(HardwareValidation.check(b.build()), "ArmConstants.kV",
+            "the datasheet seed is 7.2 V per mechanism rot/s");
+        b = base();
+        b.swerve = autoSwerve().withDriveKv(Double.NaN);
+        assertError(HardwareValidation.check(b.build()), "SwerveConstants.DRIVE_kV", "never derived");
+    }
+
+    /** U6: a typed ratio more than 5% from the catalog's is a warning; the typed value still wins. */
+    @Test
+    void aTypedRatioFarFromTheCatalogIsAWarning() {
+        HardwareSelection.Builder b = base();
+        b.swerve = autoSwerve().withDriveGearRatio(6.0);
+        Result r = HardwareValidation.check(b.build());
+        assertFalse(r.hasErrors(), dump(r));
+        assertWarning(r, "SwerveConstants.DRIVE_GEAR_RATIO", "more than 5%");
+        b.swerve = autoSwerve().withDriveGearRatio(5.5);
+        Result close = HardwareValidation.check(b.build());
+        assertTrue(close.warnings().stream().noneMatch(p -> p.field().equals("SwerveConstants.DRIVE_GEAR_RATIO")),
+            dump(close));
+    }
+
+    @Test
+    void camerasAndMassAndMoi() {
+        HardwareSelection.Builder b = base();
+        b.cameraNames = new ArrayList<>(List.of("front", "front"));
+        assertError(HardwareValidation.check(b.build()), "VisionConstants.CAMERAS", "duplicated: front");
+        b.cameraNames = new ArrayList<>();
+        assertWarning(HardwareValidation.check(b.build()), "VisionConstants.CAMERAS", "no camera is listed");
+        b.vision = VisionBackend.NONE;
+        assertTrue(HardwareValidation.check(b.build()).warnings().stream()
+            .noneMatch(p -> p.field().equals("VisionConstants.CAMERAS")));
+
+        HardwareSelection.Builder m = base();
+        m.swerve = autoSwerve();
+        assertWarning(HardwareValidation.check(m.build()), "SwerveConstants.ROBOT_MOI",
+            "ROBOT_MOI is the box estimate 8.188; measure it or use SysId.");
+        m.swerve = autoSwerve().withRobotMassKg(Double.NaN).withRobotMoi(6.0);
+        assertWarning(HardwareValidation.check(m.build()), "SwerveConstants.ROBOT_MASS_KG", "not set");
+    }
+
+    @Test
+    void aNominalWheelIsANote() {
+        HardwareSelection.Builder b = base();
+        b.swerve = autoSwerve();
+        Result r = HardwareValidation.check(b.build());
+        assertTrue(r.notes().stream().anyMatch(p -> p.field().equals("SwerveConstants.WHEEL_DIAMETER_METERS")),
+            dump(r));
+    }
+
+    @Test
+    void throwIfErrorsListsEveryError() {
+        HardwareSelection.Builder b = base();
+        b.vendorLibraries.remove(VendorLibrary.STUDICA);
+        b.gyro = Gyro.NAVX;
+        b.moduleRatio = ModuleRatio.R2;
+        IllegalStateException e = assertThrows(IllegalStateException.class,
+            () -> HardwareValidation.check(b.build()).throwIfErrors());
+        assertTrue(e.getMessage().contains("GYRO = NAVX") && e.getMessage().contains("MODULE_RATIO = R2"),
+            e.getMessage());
+        HardwareValidation.check(base().build()).throwIfErrors();
+    }
+
+    /**
+     * Every combination of drive, steer, module, ratio, encoder, gyro, and
+     * Phoenix Pro, with every mechanism motor: validation never throws, and a
+     * combination that passes resolves every value to a finite, positive number
+     * under its family ceiling.
+     */
+    @Test
+    void everyComboValidatesAndPassingCombosResolveCleanly() {
+        int passing = 0;
+        int total = 0;
+        List<String> problems = new ArrayList<>();
+        for (Motor drive : Motor.values()) {
+            for (Motor steer : Motor.values()) {
+                for (SwerveModule module : SwerveModule.values()) {
+                    for (ModuleRatio ratio : ModuleRatio.values()) {
+                        for (AbsEncoder enc : AbsEncoder.values()) {
+                            for (Gyro gyro : Gyro.values()) {
+                                for (boolean pro : new boolean[] {false, true}) {
+                                    HardwareSelection.Builder b = base();
+                                    b.driveMotor = drive;
+                                    b.steerMotor = steer;
+                                    b.swerveModule = module;
+                                    b.moduleRatio = ratio;
+                                    b.absEncoder = enc;
+                                    b.gyro = gyro;
+                                    b.phoenixPro = pro;
+                                    // Type what a CUSTOM or UNCONFIRMED module needs, so the sweep
+                                    // reaches the motor and encoder rules.
+                                    b.swerve = autoSwerve()
+                                        .withDriveGearRatio(ratio == ModuleRatio.CUSTOM ? 6.0 : Double.NaN)
+                                        .withTurnGearRatio(Double.isFinite(module.steerRatio()) ? Double.NaN : 20.0)
+                                        .withWheelDiameterMeters(
+                                            Double.isFinite(module.nominalWheelDiameterMeters()) ? Double.NaN : 0.1)
+                                        .withRobotMoi(6.0);
+                                    HardwareSelection s = b.build();
+                                    total++;
+                                    Result r = HardwareValidation.check(s);
+                                    if (r.hasErrors()) {
+                                        continue;
+                                    }
+                                    passing++;
+                                    Resolved res = Resolved.of(s);
+                                    for (Resolved.Value v : res.swerve().values()) {
+                                        if (!(Double.isFinite(v.value()) && v.value() > 0)) {
+                                            problems.add(drive + "/" + steer + "/" + module + "/" + ratio + ": "
+                                                + v.key() + " = " + v.value());
+                                        }
+                                    }
+                                    double drvCap = res.swerve().driveMotor().currentLimits().swerveDriveCeiling();
+                                    if (res.swerve().driveCurrentLimit().value() > drvCap) {
+                                        problems.add(drive + ": drive default over its ceiling");
+                                    }
+                                    if (!(res.swerve().theoreticalMaxSpeedMps() > 0)) {
+                                        problems.add(drive + "/" + ratio + ": no theoretical speed");
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for (Motor mech : Motor.values()) {
+            if (mech == Motor.AUTO) {
+                continue;
+            }
+            HardwareSelection.Builder b = base();
+            b.allMechanisms(mech);
+            // Every derivable mechanism field AUTO, as a team that only picks a motor would have it.
+            b.mechanisms.replaceAll(HardwareValidationTest::allAuto);
+            HardwareSelection s = b.build();
+            Result r = HardwareValidation.check(s);
+            total++;
+            if (r.hasErrors()) {
+                problems.add("MECHANISM_MOTOR = " + mech + " fails:\n" + dump(r));
+                continue;
+            }
+            passing++;
+            for (Resolved.MechanismValues m : Resolved.of(s).mechanisms()) {
+                assertTrue(m.freeSpeed() > 0, m.name() + " free speed on " + mech);
+                for (Resolved.Value v : m.values().values()) {
+                    if (!(Double.isFinite(v.value()) && v.value() >= 0)) {
+                        problems.add(mech + " " + v.key() + " = " + v.value());
+                    }
+                }
+            }
+        }
+        assertTrue(problems.isEmpty(), String.join("\n", problems));
+        assertTrue(passing > 100, "the sweep found only " + passing + " passing combinations of " + total);
+        // Errors and warnings are the only levels a check can produce besides notes.
+        assertEquals(3, Level.values().length);
+    }
+}

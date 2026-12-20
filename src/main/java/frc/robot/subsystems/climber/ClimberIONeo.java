@@ -26,7 +26,7 @@ import frc.robot.util.SparkUtil;
 /**
  * NEO (Spark MAX) version of the {@link Climber} hardware: closed-loop position
  * in MECHANISM ROTATIONS, brake mode, soft limits. Selected when
- * {@link ClimberConstants#MOTOR_TYPE} is NEO.
+ * {@link ClimberConstants#MOTOR} is NEO.
  *
  * Gains in {@link ClimberConstants} are PHOENIX units (volts per mechanism
  * rotation); both vendors run this loop in mechanism rotations, so only the

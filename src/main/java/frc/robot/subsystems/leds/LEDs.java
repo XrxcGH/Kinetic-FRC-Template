@@ -16,6 +16,7 @@ import edu.wpi.first.wpilibj.DriverStation;
 import edu.wpi.first.wpilibj.DriverStation.Alliance;
 
 import frc.robot.Constants.LEDConstants;
+import frc.robot.hardware.Resolved;
 import frc.robot.util.LoggedTunableNumber;
 import frc.robot.util.TunableSpec;
 
@@ -49,13 +50,15 @@ public class LEDs {
     private final BooleanSupplier hasGamePiece;
     private final BooleanSupplier visionTracking;
 
-    private final SolidColor solidRequest = new SolidColor(0, LEDConstants.LED_COUNT - 1);
+    private static final int LED_COUNT = Resolved.Leds.count(); // onboard LEDs plus LEDConstants.STRIP_LENGTH
+
+    private final SolidColor solidRequest = new SolidColor(0, LED_COUNT - 1);
     private final StrobeAnimation strobeRequest =
-        new StrobeAnimation(0, LEDConstants.LED_COUNT - 1).withSlot(0).withFrameRate(8);
+        new StrobeAnimation(0, LED_COUNT - 1).withSlot(0).withFrameRate(8);
     private final LarsonAnimation larsonRequest =
-        new LarsonAnimation(0, LEDConstants.LED_COUNT - 1).withSlot(0).withSize(6).withFrameRate(30);
+        new LarsonAnimation(0, LED_COUNT - 1).withSlot(0).withSize(6).withFrameRate(30);
     private final RainbowAnimation rainbowRequest =
-        new RainbowAnimation(0, LEDConstants.LED_COUNT - 1).withSlot(0).withFrameRate(40);
+        new RainbowAnimation(0, LED_COUNT - 1).withSlot(0).withFrameRate(40);
     private final EmptyAnimation clearAnimationRequest = new EmptyAnimation(0);
 
     private LEDState currentState = null;

@@ -27,7 +27,7 @@ import frc.robot.util.SparkUtil;
 /**
  * NEO (Spark MAX) version of the {@link Wrist} hardware: MAXMotion position in
  * degrees with a per-cycle cosine gravity arbitrary FF (volts). Selected when
- * {@link WristConstants#MOTOR_TYPE} is NEO.
+ * {@link WristConstants#MOTOR} is NEO.
  *
  * Gains in {@link WristConstants} are PHOENIX units (volts per mechanism
  * rotation) and are converted at this seam (/360 deg, /12 V); see

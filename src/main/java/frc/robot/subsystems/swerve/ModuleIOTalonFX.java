@@ -25,11 +25,12 @@ import edu.wpi.first.units.measure.Voltage;
 
 import frc.robot.Constants.SwerveConstants;
 import frc.robot.Constants.SwerveConstants.ModuleConfig;
+import frc.robot.hardware.Resolved;
 
 /**
  * Kraken X60 (TalonFX) swerve module: drive in closed-loop velocity, steer in
  * closed-loop position with a fused CANcoder (continuous wrap). Selected on the
- * real robot when {@link SwerveConstants#MODULE_MOTOR} is KRAKEN. Feeds the
+ * real robot when {@link frc.robot.Constants.Hardware#DRIVE_MOTOR} is a TalonFX motor. Feeds the
  * high-frequency {@link PhoenixOdometryThread} with its position signals.
  */
 public class ModuleIOTalonFX implements ModuleIO {
@@ -74,13 +75,13 @@ public class ModuleIOTalonFX implements ModuleIO {
         driveConfig.MotorOutput.Inverted = cfg.driveInverted()
             ? InvertedValue.Clockwise_Positive : InvertedValue.CounterClockwise_Positive;
         driveConfig.MotorOutput.NeutralMode = NeutralModeValue.Brake;
-        driveConfig.Feedback.SensorToMechanismRatio = SwerveConstants.DRIVE_GEAR_RATIO;
-        driveConfig.CurrentLimits.StatorCurrentLimit = SwerveConstants.DRIVE_STATOR_CURRENT_LIMIT;
+        driveConfig.Feedback.SensorToMechanismRatio = Resolved.Swerve.driveGearRatio();
+        driveConfig.CurrentLimits.StatorCurrentLimit = Resolved.Swerve.driveCurrentLimit();
         driveConfig.CurrentLimits.StatorCurrentLimitEnable = true;
         // Constants are V per wheel RADIAN(/s); this loop runs in wheel ROTATIONS
         // (SensorToMechanismRatio above), so scale by 2*PI rad/rot.
         driveConfig.Slot0.kS = SwerveConstants.DRIVE_kS;
-        driveConfig.Slot0.kV = SwerveConstants.DRIVE_kV * 2.0 * Math.PI;
+        driveConfig.Slot0.kV = Resolved.Swerve.driveKv() * 2.0 * Math.PI;
         driveConfig.Slot0.kA = SwerveConstants.DRIVE_kA * 2.0 * Math.PI;
         driveConfig.Slot0.kP = SwerveConstants.DRIVE_kP * 2.0 * Math.PI;
         driveTalon.getConfigurator().apply(driveConfig);
@@ -91,9 +92,9 @@ public class ModuleIOTalonFX implements ModuleIO {
         turnConfig.MotorOutput.NeutralMode = NeutralModeValue.Brake;
         turnConfig.Feedback.FeedbackRemoteSensorID = cfg.cancoderId();
         turnConfig.Feedback.FeedbackSensorSource = FeedbackSensorSourceValue.FusedCANcoder;
-        turnConfig.Feedback.RotorToSensorRatio = SwerveConstants.TURN_GEAR_RATIO;
+        turnConfig.Feedback.RotorToSensorRatio = Resolved.Swerve.turnGearRatio();
         turnConfig.ClosedLoopGeneral.ContinuousWrap = true;
-        turnConfig.CurrentLimits.StatorCurrentLimit = SwerveConstants.TURN_STATOR_CURRENT_LIMIT;
+        turnConfig.CurrentLimits.StatorCurrentLimit = Resolved.Swerve.steerCurrentLimit();
         turnConfig.CurrentLimits.StatorCurrentLimitEnable = true;
         turnConfig.Slot0.kP = SwerveConstants.TURN_kP * 2.0 * Math.PI; // V/rad -> V/rot
         turnConfig.Slot0.kD = SwerveConstants.TURN_kD * 2.0 * Math.PI;
@@ -110,7 +111,7 @@ public class ModuleIOTalonFX implements ModuleIO {
         turnAbsolutePosition = cancoder.getAbsolutePosition();
 
         // Position signals run at the odometry rate; everything else at 50 Hz.
-        BaseStatusSignal.setUpdateFrequencyForAll(SwerveConstants.ODOMETRY_FREQUENCY_HZ, drivePosition, turnPosition);
+        BaseStatusSignal.setUpdateFrequencyForAll(Resolved.Swerve.odometryFrequencyHz(), drivePosition, turnPosition);
         BaseStatusSignal.setUpdateFrequencyForAll(50.0,
             driveVelocity, driveAppliedVolts, driveCurrent, turnVelocity, turnAppliedVolts, turnCurrent, turnAbsolutePosition);
         driveTalon.optimizeBusUtilization();

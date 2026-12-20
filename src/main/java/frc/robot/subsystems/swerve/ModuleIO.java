@@ -9,7 +9,7 @@ import edu.wpi.first.math.geometry.Rotation2d;
  * motor + an absolute steer encoder). Logged so the whole drivetrain replays
  * deterministically. REAL uses {@link ModuleIOTalonFX} (Kraken) or
  * {@link ModuleIONeo} (NEO) - selected by one constant,
- * {@link frc.robot.Constants.SwerveConstants#MODULE_MOTOR}; SIM uses
+ * {@link frc.robot.Constants.Hardware#DRIVE_MOTOR}; SIM uses
  * {@link ModuleIOSim}; REPLAY uses a no-op.
  *
  * Drive positions/velocities are in WHEEL radians (convert to meters with the

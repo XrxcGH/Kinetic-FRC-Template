@@ -18,6 +18,8 @@ import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.CommandScheduler;
 
 import frc.robot.Constants.LoggingConstants;
+import frc.robot.Constants.LoggingConstants.Mode;
+import frc.robot.hardware.HardwareStartup;
 import frc.robot.util.Elastic;
 import frc.robot.util.LocalADStarAK;
 import frc.robot.util.TuningSwitch;
@@ -65,6 +67,9 @@ public class Robot extends LoggedRobot {
         // constants somebody is reading.
         Logger.recordMetadata("TuningAvailable", String.valueOf(LoggingConstants.TUNING_AVAILABLE));
         Logger.recordMetadata("TuningModeAtBoot", String.valueOf(LoggingConstants.TUNING_MODE));
+        // The hardware in Constants.Hardware and every value worked out from it
+        // (Hardware/...), each with its source: typed, or derived and from what.
+        HardwareStartup.recordMetadata();
 
         switch (LoggingConstants.getMode()) {
             case REAL:
@@ -103,6 +108,10 @@ public class Robot extends LoggedRobot {
 
         // Serve the deploy directory over HTTP (port 5800) for the Elastic layout.
         WebServer.start(5800, Filesystem.getDeployDirectory().getPath());
+
+        // Check the hardware selection before anything is built. An impossible
+        // combination stops the robot code here with the full list of fixes.
+        HardwareStartup.check(LoggingConstants.getMode() == Mode.REAL);
 
         m_robotContainer = new RobotContainer();
 

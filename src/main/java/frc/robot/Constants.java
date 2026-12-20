@@ -16,6 +16,16 @@ import edu.wpi.first.math.numbers.N3;
 import edu.wpi.first.math.util.Units;
 import edu.wpi.first.wpilibj.RobotBase;
 
+import frc.robot.hardware.AbsEncoder;
+import frc.robot.hardware.GamePieceSensor;
+import frc.robot.hardware.Gyro;
+import frc.robot.hardware.LedBackend;
+import frc.robot.hardware.ModuleRatio;
+import frc.robot.hardware.Motor;
+import frc.robot.hardware.PowerBackend;
+import frc.robot.hardware.SwerveModule;
+import frc.robot.hardware.VisionBackend;
+
 /**
  * =============================================================================
  *  THE ONE AND ONLY CONSTANTS FILE
@@ -66,6 +76,11 @@ import edu.wpi.first.wpilibj.RobotBase;
  *            symptom (odometry that drifts, a mechanism whose zero moved) shows
  *            up hours later and looks like something else entirely. Edit them
  *            here, rebuild, redeploy; that is a change worth a commit.
+ *   AUTO    - the value is worked out from the {@link Hardware} block (for
+ *            example a gear ratio from the swerve module, a current limit from
+ *            the motor). The robot logs every AUTO value at boot with how it was
+ *            derived. Type a number over AUTO to override it: a typed number
+ *            always wins, and the boot log says it was typed.
  *
  * WHICH VALUES ARE LIVE-TUNABLE. Everything a team adjusts at an event - gains,
  * setpoints, speeds, tolerances, debounce times, current limits, soft limits -
@@ -82,8 +97,9 @@ import edu.wpi.first.wpilibj.RobotBase;
  *     to rotations inside the subsystem.
  *
  * ============================= CAN ID MAP ====================================
- * All devices share the roboRIO CAN bus ("rio") unless you move swerve to a
- * CANivore (see {@link SwerveConstants#kCANBus}). IDs must be UNIQUE across all
+ * All devices share the roboRIO CAN bus unless you move swerve to a CANivore.
+ * The bus is chosen in {@link Hardware}: {@link Hardware#CANIVORE_NAME} is blank
+ * for the roboRIO's bus, or the CANivore's name. IDs must be UNIQUE across all
  * devices on a bus (0-62 for Phoenix devices). This template ships with a
  * conflict-free map so it builds and simulates out of the box:
  *
@@ -112,6 +128,54 @@ public final class Constants {
 
     private Constants() {} // Utility class - never instantiated.
 
+    /**
+     * "Work it out." A number set to AUTO is derived from the {@link Hardware}
+     * block (frc.robot.hardware.Derived holds every formula) and logged at boot
+     * with how it was derived. Type a number in its place to override it; the
+     * typed number always wins. Code never reads an AUTO field directly: it reads
+     * frc.robot.hardware.Resolved, which applies that rule, so an AUTO can never
+     * reach a motor as NaN.
+     *
+     * A kV, a profile cruise speed (MAX_VELOCITY), and a profile acceleration
+     * are never AUTO: they stay typed until tuning suggests them. The boot log
+     * prints the motor's datasheet kV seed beside a typed kV, as information.
+     */
+    public static final double AUTO = Double.NaN;
+
+    // =========================================================================
+    //  HARDWARE  (what is bolted on: one line per choice)
+    // =========================================================================
+    /**
+     * Every motor, swerve module, and electronics choice on the robot, one line
+     * each. Changing one line swaps the IO classes that are built, the motor
+     * models, every AUTO value that depends on it, and the current-limit
+     * defaults. Example: DRIVE_MOTOR = Motor.NEO turns the drivetrain into a NEO
+     * drivetrain; STEER_MOTOR is AUTO, so the steering follows.
+     *
+     * The robot checks the whole combination at boot (frc.robot.hardware
+     * .HardwareValidation) and refuses to start with a list of what to change if
+     * it is impossible (a ratio that belongs to another module, a motor the
+     * module cannot hold, a vendordep that is missing). The build runs the same
+     * check, so most mistakes never reach the robot.
+     *
+     * FIXED, every line: each one says what hardware is on the robot.
+     */
+    public static final class Hardware {
+        public static final Motor DRIVE_MOTOR = Motor.KRAKEN_X60;              // ADD: the four swerve drive motors
+        public static final Motor STEER_MOTOR = Motor.AUTO;                    // AUTO = the module's usual steer motor for DRIVE_MOTOR
+        public static final SwerveModule SWERVE_MODULE = SwerveModule.SDS_MK4I; // ADD
+        public static final ModuleRatio MODULE_RATIO = ModuleRatio.L3_PLUS;     // ADD: CUSTOM means type SwerveConstants.DRIVE_GEAR_RATIO
+        public static final AbsEncoder ABS_ENCODER = AbsEncoder.AUTO;          // AUTO = the module's usual absolute encoder
+        public static final Gyro GYRO = Gyro.PIGEON2;                          // ADD: PIGEON2, ADIS16470, ADIS16448, NAVX, or NONE
+        public static final Motor MECHANISM_MOTOR = Motor.KRAKEN_X60;          // every mechanism's MOTOR line starts from this
+        public static final VisionBackend VISION = VisionBackend.LIMELIGHT;    // ADD: NONE turns vision off
+        public static final LedBackend LEDS = LedBackend.CANDLE;               // ADD
+        public static final PowerBackend POWER = PowerBackend.NONE;            // per-channel current from the PDH or PDP
+        public static final GamePieceSensor GAME_PIECE_SENSOR = GamePieceSensor.NONE; // the LEDs' "has game piece" input
+        public static final String CANIVORE_NAME = "";                         // "" = every device on the roboRIO's CAN bus; else the CANivore's name
+        public static final boolean PHOENIX_PRO = false;                       // a license, not hardware: FOC and the fused CANcoder
+    }
+
     /** Main-loop / simulation timestep (seconds). Used by every physics sim and
      *  by ChassisSpeeds discretization - the ONE place 0.02 is written. */
     public static final double LOOP_PERIOD_SECS = 0.02;
@@ -134,15 +198,6 @@ public final class Constants {
     public static final double REDEPLOY_DETECT_DEG = 2.0;       // rotating axes (arm, wrist, turret, intake pivot)
     public static final double REDEPLOY_DETECT_INCHES = 0.5;    // the elevator
     public static final double REDEPLOY_DETECT_ROTATIONS = 0.1; // the climber winch
-
-    /**
-     * Motor family for a mechanism. Change a mechanism's {@code MOTOR_TYPE}
-     * constant to switch it between a Kraken X60 (TalonFX, {@code XxxIOTalonFX})
-     * and a NEO (Spark MAX, {@code XxxIONeo}) - RobotContainer picks the IO from
-     * it. (The swerve modules have their own switch,
-     * {@link SwerveConstants#MODULE_MOTOR}.)
-     */
-    public enum MotorType { KRAKEN, NEO }
 
     // =========================================================================
     //  OPERATOR INTERFACE
@@ -174,34 +229,33 @@ public final class Constants {
      * {@link frc.robot.subsystems.swerve.ModuleIO}s (constructed in RobotContainer
      * by mode), so the whole drivetrain replays deterministically.
      *
-     * SINGLE-CONSTANT MOTOR SWITCH: set {@link #MODULE_MOTOR} to KRAKEN or NEO to
-     * change the real drive+steer motors for all four modules; nothing else needs
-     * to change (both share the same CAN IDs, CANcoder offsets, and gains).
+     * ONE-LINE MOTOR SWITCH: set {@link Hardware#DRIVE_MOTOR} to change the drive
+     * motors of all four modules; STEER_MOTOR is AUTO, so the steering follows.
+     * The gear ratios, the wheel size, the current limits, and the odometry rate
+     * below are AUTO and follow {@link Hardware#SWERVE_MODULE} and
+     * {@link Hardware#MODULE_RATIO}. The CAN IDs, the encoder offsets, and the
+     * gains carry over.
      *
      * Get the module CAN IDs, CANcoder offsets, and gains from the CTRE Tuner X
      * Swerve Project Generator / SysId and paste them into the fields below.
      */
     public static final class SwerveConstants {
 
-        /** Drive+steer motor family for the modules. Change this ONE value to
-         *  switch the whole drivetrain between Kraken X60 and NEO. */
-        public enum ModuleMotor { KRAKEN, NEO }
-        public static final ModuleMotor MODULE_MOTOR = ModuleMotor.KRAKEN; // ADD/FIXED: which motors are bolted in
-
-        // CAN bus for all drivetrain devices ("" or "rio"; or a CANivore name).
-        public static final String CAN_BUS = ""; // FIXED: wiring, not behavior
-        /** {@link #CAN_BUS} as a Phoenix 6 {@code CANBus} - used by the (non-deprecated)
-         *  TalonFX / CANcoder / Pigeon2 device constructors. Edit {@link #CAN_BUS} above. */
-        public static final CANBus CAN_BUS_HANDLE = new CANBus(CAN_BUS);
+        /** The CTRE devices' CAN bus, built from {@link Hardware#CANIVORE_NAME}
+         *  ("" is the roboRIO's bus). Used by the TalonFX, CANcoder, and Pigeon2
+         *  constructors. Edit {@link Hardware#CANIVORE_NAME}, not this line. */
+        public static final CANBus CAN_BUS_HANDLE = new CANBus(Hardware.CANIVORE_NAME);
         public static final int PIGEON_ID = 1; // ADD/FIXED: a CAN ID is wiring; a dashboard must not move it
 
         // --- Geometry --- FIXED, every one of them.
         // These are measurements of a physical robot, and odometry is only as good
-        // as they are. A wheel radius typed into a dashboard produces a drivetrain
+        // as they are. A wheel size typed into a dashboard produces a drivetrain
         // that reports distances it did not travel, and the mistake survives until
         // somebody re-measures a wheel - by which time the autos have been retuned
         // around the wrong number. Measure, edit here, redeploy.
-        public static final double WHEEL_RADIUS_METERS = Units.inchesToMeters(2.0); // VERIFY/FIXED (SDS = 2")
+        // AUTO uses the module's nominal wheel (4 in on an SDS MK4i), and the boot
+        // log says so. Tread wears: measure a wheel and type its diameter here.
+        public static final double WHEEL_DIAMETER_METERS = AUTO; // VERIFY/FIXED/AUTO (meters)
         // Distance between wheel contact patches (meters). VERIFY on your frame.
         public static final double TRACK_WIDTH_METERS = Units.inchesToMeters(24.75); // VERIFY/FIXED left <-> right
         public static final double WHEEL_BASE_METERS = Units.inchesToMeters(24.75);  // VERIFY/FIXED front <-> back
@@ -214,13 +268,17 @@ public final class Constants {
         };
         public static final SwerveDriveKinematics KINEMATICS = new SwerveDriveKinematics(MODULE_TRANSLATIONS);
 
-        // --- Gearing (rotor rotations per output rotation). VERIFY from module spec. ---
+        // --- Gearing (rotor rotations per output rotation). ---
         // FIXED. A gear ratio is a count of teeth. It cannot be "tuned" - if the
         // number is wrong the fix is to read the module's spec sheet, and every
         // gain, speed and odometry reading downstream of it is wrong until it is
         // right. Making it draggable only offers a faster way to be wrong.
-        public static final double DRIVE_GEAR_RATIO = 5.357142857142857; // VERIFY/FIXED (SDS L3+)
-        public static final double TURN_GEAR_RATIO = 150.0 / 7.0;        // VERIFY/FIXED (SDS MK4i steer)
+        // AUTO takes both from Hardware.SWERVE_MODULE and Hardware.MODULE_RATIO
+        // (an MK4i at L3+ is 5.357 and 150/7). Type them only for a CUSTOM module
+        // or ratio, or for a module whose ratio the catalog has not confirmed. A
+        // typed ratio more than 5% from the catalog's is reported with both.
+        public static final double DRIVE_GEAR_RATIO = AUTO; // FIXED/AUTO
+        public static final double TURN_GEAR_RATIO = AUTO;  // FIXED/AUTO
 
         // --- Speed ---
         // Free speed (m/s) at 12 V. VERIFY with SysId; keep settings.json "maxDriveSpeed" in sync.
@@ -230,19 +288,24 @@ public final class Constants {
         // achievable, and is pinned to settings.json by a test. Turning it down
         // to slow a driver down changes the arithmetic of every path instead.
         // DRIVE_SPEED_SCALE in OperatorConstants is the one that means "slower".
-        public static final double MAX_LINEAR_SPEED_MPS = 5.96; // VERIFY/FIXED
-        public static final double MAX_ANGULAR_SPEED_RAD_PER_SEC =
-            MAX_LINEAR_SPEED_MPS / Math.hypot(TRACK_WIDTH_METERS / 2.0, WHEEL_BASE_METERS / 2.0);
+        // Typed for now, because deploy/pathplanner/settings.json repeats it by
+        // hand. It becomes AUTO (the motor's free speed through the ratio and the
+        // wheel: 5.958 m/s for the shipped hardware on WPILib 2026's Kraken X60
+        // curve) when the build writes that file. The boot log already shows the
+        // derived value next to this one. 5.95, not the 5.96 this template shipped
+        // with: a typed max speed may not sit above the derived free speed.
+        public static final double MAX_LINEAR_SPEED_MPS = 5.95; // VERIFY/FIXED
 
-        // High-frequency odometry sample rate (Hz). On the rio CAN bus 100 Hz is
-        // realistic; on a CANivore FD bus raise to 250. Kraken modules feed the
-        // pose estimator at this rate via PhoenixOdometryThread; NEO/sim run at the
+        // High-frequency odometry sample rate (Hz). Kraken modules feed the pose
+        // estimator at this rate via PhoenixOdometryThread; NEO/sim run at the
         // 50 Hz main loop.
         // FIXED: the signal update rates it sets are applied to each device once,
         // at construction, so a live value would change the number without
         // changing the robot. It is also a property of the CAN bus you are on
         // rather than a behavior to dial in.
-        public static final double ODOMETRY_FREQUENCY_HZ = 100.0;
+        // AUTO: 100 Hz on the roboRIO's CAN bus, 250 Hz on a CANivore, and the
+        // main loop for SPARK modules.
+        public static final double ODOMETRY_FREQUENCY_HZ = AUTO; // FIXED/AUTO
 
         // --- Closed-loop gains (TUNE via SysId) ---
         // ONE source of truth, in VOLTS and WHEEL RADIANS:
@@ -258,6 +321,9 @@ public final class Constants {
         // the ranges the robot enforces): a gain is exactly the thing you want to
         // move while the wheels are turning, which is what live tuning is for.
         public static final double DRIVE_kS = 0.0;   // TUNE/LIVE
+        // DRIVE_kV stays typed: a kV is a measurement, and the datasheet seed
+        // (12 V over the free wheel speed, 0.1023 for the shipped hardware) is only
+        // printed beside it at boot as information.
         public static final double DRIVE_kV = 0.102; // TUNE/LIVE ~= 12 V / (MAX_LINEAR_SPEED / WHEEL_RADIUS); VERIFY with SysId
         public static final double DRIVE_kA = 0.0;   // TUNE/LIVE
         public static final double DRIVE_kP = 0.016; // TUNE/LIVE
@@ -269,13 +335,26 @@ public final class Constants {
         // stands between a stalled module and a cooked motor, and lowering it
         // mid-push (or raising it mid-push) is a change to how hard the drivetrain
         // is allowed to shove. The edit is held and applied at the next disable.
-        public static final double DRIVE_STATOR_CURRENT_LIMIT = 90.0; // TUNE/LIVE Kraken stator limit
-        public static final double TURN_STATOR_CURRENT_LIMIT = 40.0;  // TUNE/LIVE
-        // NEO smart current limit (supply-side). A NEO sustained at the Kraken's
-        // 90 A stator figure overheats; 60 A is the common safe drive limit. This
-        // is the default of the SAME live "drive current limit" knob whenever
-        // MODULE_MOTOR is NEO - one control, whichever motor is fitted.
-        public static final int DRIVE_CURRENT_LIMIT_NEO = 60; // TUNE/LIVE
+        // AUTO takes the default for the motor that is fitted: a Kraken drive
+        // runs a 90 A stator limit, a NEO a 60 A smart limit (a NEO sustained at
+        // the Kraken's figure overheats), and a steer motor 40 A (20 A on a
+        // NEO 550). The live range's ceiling follows the motor too. A typed number
+        // wins, but one above the motor's ceiling fails the boot check.
+        public static final double DRIVE_CURRENT_LIMIT = AUTO;       // TUNE/LIVE/AUTO amps
+        public static final double TURN_STATOR_CURRENT_LIMIT = AUTO; // TUNE/LIVE/AUTO amps
+
+        // --- Robot body (PathPlanner's model of the robot) ---
+        // FIXED: a scale reading, two tape-measure readings, and a tread property.
+        // deploy/pathplanner/settings.json repeats these, and a test keeps them equal.
+        public static final double ROBOT_MASS_KG = 68.0;       // VERIFY/FIXED with battery and bumpers
+        public static final double BUMPER_LENGTH_METERS = 0.85; // VERIFY/FIXED front to back, bumpers on
+        public static final double BUMPER_WIDTH_METERS = 0.85;  // VERIFY/FIXED side to side, bumpers on
+        public static final double WHEEL_COF = 1.1;             // VERIFY/FIXED tread on carpet
+        // Moment of inertia about the vertical axis (kg m^2). AUTO would be a box
+        // estimate from the mass and bumpers (8.188 for the numbers above); the
+        // typed 6.883 is a placeholder kept equal to settings.json. Measure it from
+        // CAD or SysId and type it.
+        public static final double ROBOT_MOI = 6.883; // VERIFY/FIXED
 
         // --- Per-module hardware (ADD CAN IDs + VERIFY offsets/inversions) ---
         // encoderOffsetRotations: the CANcoder MagnetOffset (rotations). It is
@@ -335,7 +414,7 @@ public final class Constants {
      * hardware follower, and inch<->rotation conversion.
      */
     public static final class ElevatorConstants {
-        public static final MotorType MOTOR_TYPE = MotorType.KRAKEN; // FIXED: which motor is bolted in
+        public static final Motor MOTOR = Hardware.MECHANISM_MOTOR; // FIXED: type a motor here if this one differs
         public static final int LEADER_ID = 14;   // Kraken X60  ADD/FIXED (wiring)
         public static final int FOLLOWER_ID = 15; // Kraken X60  ADD/FIXED (wiring)
 
@@ -453,7 +532,7 @@ public final class Constants {
      * (SensorToMechanismRatio) and seeded to a known angle at boot.
      */
     public static final class ArmConstants {
-        public static final MotorType MOTOR_TYPE = MotorType.KRAKEN; // FIXED: which motor is bolted in
+        public static final Motor MOTOR = Hardware.MECHANISM_MOTOR; // FIXED: type a motor here if this one differs
         public static final int MOTOR_ID = 16; // Kraken X60  ADD/FIXED (wiring)
 
         public static final boolean INVERTED = false; // VERIFY/FIXED: positive output must raise the arm
@@ -532,7 +611,7 @@ public final class Constants {
      * 2025+ layouts, and coordinating the two is a good state-machine example.
      */
     public static final class WristConstants {
-        public static final MotorType MOTOR_TYPE = MotorType.KRAKEN; // FIXED: which motor is bolted in
+        public static final Motor MOTOR = Hardware.MECHANISM_MOTOR; // FIXED: type a motor here if this one differs
         public static final int MOTOR_ID = 25; // Kraken X60  ADD/FIXED (wiring)
 
         public static final boolean INVERTED = false; // VERIFY/FIXED: positive output raises the wrist
@@ -592,7 +671,7 @@ public final class Constants {
      * catalog ({@link frc.robot.Sensors}) into the {@link frc.robot.Superstructure}.
      */
     public static final class EndEffectorConstants {
-        public static final MotorType MOTOR_TYPE = MotorType.KRAKEN; // FIXED: which motor is bolted in
+        public static final Motor MOTOR = Hardware.MECHANISM_MOTOR; // FIXED: type a motor here if this one differs
         public static final int MOTOR_ID = 26; // Kraken X60  ADD/FIXED (wiring)
 
         public static final boolean INVERTED = false; // VERIFY/FIXED: positive output intakes
@@ -620,7 +699,7 @@ public final class Constants {
      * turret from odometry (shoot-on-move); see {@link ShooterConstants}.
      */
     public static final class TurretConstants {
-        public static final MotorType MOTOR_TYPE = MotorType.KRAKEN; // FIXED: which motor is bolted in
+        public static final Motor MOTOR = Hardware.MECHANISM_MOTOR; // FIXED: type a motor here if this one differs
         public static final int MOTOR_ID = 17; // Kraken X60  ADD/FIXED (wiring)
 
         public static final boolean INVERTED = false; // VERIFY/FIXED: positive output must rotate CCW
@@ -671,7 +750,7 @@ public final class Constants {
      * is a game-specific INPUT (see {@link #TARGET_POSITION}).
      */
     public static final class ShooterConstants {
-        public static final MotorType MOTOR_TYPE = MotorType.KRAKEN; // FIXED: which motor is bolted in
+        public static final Motor MOTOR = Hardware.MECHANISM_MOTOR; // FIXED: type a motor here if this one differs
         public static final int TOP_ID = 18;    // Kraken X60  ADD/FIXED (wiring)
         public static final int BOTTOM_ID = 19; // Kraken X60  ADD/FIXED (wiring)
 
@@ -798,7 +877,8 @@ public final class Constants {
      * the {@link frc.robot.Superstructure}.
      */
     public static final class IntakeConstants {
-        public static final MotorType MOTOR_TYPE = MotorType.KRAKEN; // FIXED: which motors are bolted in
+        public static final Motor PIVOT_MOTOR = Hardware.MECHANISM_MOTOR;  // FIXED: type a motor here if this one differs
+        public static final Motor ROLLER_MOTOR = Hardware.MECHANISM_MOTOR; // FIXED: must be the same family as PIVOT_MOTOR (one intake IO)
         public static final int PIVOT_ID = 20;  // Kraken X60  ADD/FIXED (wiring)
         public static final int ROLLER_ID = 21; // Kraken X60  ADD/FIXED (wiring)
 
@@ -906,7 +986,7 @@ public final class Constants {
      * indexer beam-break), not from this class.
      */
     public static final class IndexerConstants {
-        public static final MotorType MOTOR_TYPE = MotorType.KRAKEN; // FIXED: which motor is bolted in
+        public static final Motor MOTOR = Hardware.MECHANISM_MOTOR; // FIXED: type a motor here if this one differs
         public static final int MOTOR_ID = 22; // Kraken X60  ADD/FIXED (wiring)
 
         public static final boolean INVERTED = false; // VERIFY/FIXED: positive output feeds toward the shooter
@@ -930,7 +1010,7 @@ public final class Constants {
      * zeroed at the fully-retracted position on init.
      */
     public static final class ClimberConstants {
-        public static final MotorType MOTOR_TYPE = MotorType.KRAKEN; // FIXED: which motor is bolted in
+        public static final Motor MOTOR = Hardware.MECHANISM_MOTOR; // FIXED: type a motor here if this one differs
         public static final int MOTOR_ID = 23; // Kraken X60  ADD/FIXED (wiring)
 
         public static final boolean INVERTED = false; // VERIFY/FIXED: positive output must EXTEND
@@ -970,11 +1050,12 @@ public final class Constants {
     public static final class LEDConstants {
         public static final int CANDLE_ID = 24; // CANdle  ADD/FIXED (wiring)
 
-        // FIXED: how many LEDs are physically soldered on. Every animation is
-        // built once against this length at construction, so a live value would
-        // not take effect anyway - and a wrong one addresses LEDs that do not
-        // exist.
-        public static final int LED_COUNT = 68; // VERIFY/FIXED (8 onboard + strip length)
+        // FIXED: how many LEDs are physically soldered on to the strip. Every
+        // animation is built once against the total at construction, so a live
+        // value would not take effect anyway - and a wrong one addresses LEDs that
+        // do not exist. The total is derived: a CANdle adds its own 8 onboard
+        // LEDs in front of the strip (68 here), an addressable strip adds none.
+        public static final int STRIP_LENGTH = 60; // VERIFY/FIXED (LEDs on the strip only)
         public static final double BRIGHTNESS = 0.6; // TUNE/LIVE 0-1 global scalar
 
         public static final double ENDGAME_WARNING_TIME = 20.0; // TUNE/LIVE Teleop seconds remaining to start the endgame pattern
@@ -989,16 +1070,12 @@ public final class Constants {
     //  VISION  (Limelight OR PhotonVision, chosen with one constant)
     // =========================================================================
     /**
-     * AprilTag pose estimation fused into odometry. Pick the backend by setting
-     * {@link #BACKEND} - that ONE change swaps the entire vision implementation
-     * (both are kept in {@link frc.robot.subsystems.vision.Vision}). Fill in the config
-     * for whichever backend you use.
+     * AprilTag pose estimation fused into odometry. Pick the backend with
+     * {@link Hardware#VISION} - that ONE change swaps the entire vision
+     * implementation (both are kept in {@link frc.robot.subsystems.vision.Vision}),
+     * and NONE turns vision off. Fill in the config for whichever backend you use.
      */
     public static final class VisionConstants {
-        /** Which vision system to use. Change this one value to swap backends. */
-        public enum Backend { LIMELIGHT, PHOTONVISION }
-        public static final Backend BACKEND = Backend.LIMELIGHT; // ADD/FIXED: which camera is on the robot
-
         // Reject vision while spinning faster than this (rad/s) - fast rotation
         // smears the estimate.
         public static final double MAX_ANGULAR_SPEED_FOR_VISION = 2.0; // TUNE/LIVE

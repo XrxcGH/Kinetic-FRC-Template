@@ -30,12 +30,13 @@ import frc.robot.Constants.LoggingConstants.Mode;
 import frc.robot.Constants.OperatorConstants;
 import frc.robot.Constants.SwerveConstants;
 import frc.robot.Constants.SwerveConstants.ModuleConfig;
-import frc.robot.Constants.SwerveConstants.ModuleMotor;
-import frc.robot.Constants.VisionConstants;
-import frc.robot.Constants.VisionConstants.Backend;
+import frc.robot.Constants.Hardware;
 import frc.robot.Superstructure.SuperState;
 import frc.robot.auto.AutoAction;
 import frc.robot.auto.AutoComposer;
+import frc.robot.hardware.Controller;
+import frc.robot.hardware.Resolved;
+import frc.robot.hardware.VisionBackend;
 import frc.robot.util.AllianceFlipUtil;
 import frc.robot.util.TuningManifest;
 import frc.robot.subsystems.arm.Arm;
@@ -93,9 +94,9 @@ import frc.robot.subsystems.wrist.WristIOTalonFX;
  *
  * STATE-BASED (no Trigger bindings) + ADVANTAGEKIT IO. Each subsystem is built
  * with an IO chosen by {@link LoggingConstants#getMode()}:
- *   - REAL: the hardware IO ({@code XxxIOTalonFX} for Kraken or {@code XxxIONeo}
- *     for NEO - selected per mechanism by its {@code MOTOR_TYPE} constant, and for
- *     the swerve modules by {@link SwerveConstants#MODULE_MOTOR}).
+ *   - REAL: the hardware IO ({@code XxxIOTalonFX} for a TalonFX motor or
+ *     {@code XxxIONeo} for a SPARK MAX motor - selected per mechanism by its
+ *     {@code MOTOR} line, and for the swerve modules by {@link Hardware#DRIVE_MOTOR}).
  *   - SIM: the hardware IO (mechanisms advance physics inside it) / {@code ModuleIOSim}.
  *   - REPLAY: a no-op IO, so inputs come from the log.
  *
@@ -108,8 +109,8 @@ import frc.robot.subsystems.wrist.WristIOTalonFX;
  * ===========================================================================
  */
 public class RobotContainer {
-    private final double MaxSpeed = SwerveConstants.MAX_LINEAR_SPEED_MPS;
-    private final double MaxAngularRate = SwerveConstants.MAX_ANGULAR_SPEED_RAD_PER_SEC;
+    private final double MaxSpeed = Resolved.Swerve.maxLinearSpeedMps();
+    private final double MaxAngularRate = Resolved.Swerve.maxAngularSpeedRadPerSec();
 
     private final XboxController driver = new XboxController(OperatorConstants.DRIVER_CONTROLLER_PORT);
     private final XboxController operator = new XboxController(OperatorConstants.OPERATOR_CONTROLLER_PORT);
@@ -158,45 +159,42 @@ public class RobotContainer {
             makeModuleIO(mode, SwerveConstants.BACK_LEFT),
             makeModuleIO(mode, SwerveConstants.BACK_RIGHT));
 
-        // ---- Mechanisms (Kraken IO, NEO IO, or no-op REPLAY IO per MOTOR_TYPE) ----
+        // ---- Mechanisms (Kraken IO, NEO IO, or no-op REPLAY IO per MOTOR) ----
         // BOTH vendor IOs carry their own physics sim (TalonFXSimState / SparkSim),
-        // so SIM honors MOTOR_TYPE - "switch one constant to NEO" is exercised by
+        // so SIM honors MOTOR - "switch one constant to NEO" is exercised by
         // simulateJava and the tests, not shipped untested.
         elevator = new Elevator(replay ? new ElevatorIO() {}
-            : Constants.ElevatorConstants.MOTOR_TYPE == Constants.MotorType.NEO ? new ElevatorIONeo() : new ElevatorIOTalonFX());
+            : Constants.ElevatorConstants.MOTOR.controller().isSpark() ? new ElevatorIONeo() : new ElevatorIOTalonFX());
         arm = new Arm(replay ? new ArmIO() {}
-            : Constants.ArmConstants.MOTOR_TYPE == Constants.MotorType.NEO ? new ArmIONeo() : new ArmIOTalonFX());
+            : Constants.ArmConstants.MOTOR.controller().isSpark() ? new ArmIONeo() : new ArmIOTalonFX());
         wrist = new Wrist(replay ? new WristIO() {}
-            : Constants.WristConstants.MOTOR_TYPE == Constants.MotorType.NEO ? new WristIONeo() : new WristIOTalonFX());
+            : Constants.WristConstants.MOTOR.controller().isSpark() ? new WristIONeo() : new WristIOTalonFX());
         turret = new Turret(replay ? new TurretIO() {}
-            : Constants.TurretConstants.MOTOR_TYPE == Constants.MotorType.NEO ? new TurretIONeo() : new TurretIOTalonFX());
+            : Constants.TurretConstants.MOTOR.controller().isSpark() ? new TurretIONeo() : new TurretIOTalonFX());
         shooter = new Shooter(replay ? new ShooterIO() {}
-            : Constants.ShooterConstants.MOTOR_TYPE == Constants.MotorType.NEO ? new ShooterIONeo() : new ShooterIOTalonFX());
+            : Constants.ShooterConstants.MOTOR.controller().isSpark() ? new ShooterIONeo() : new ShooterIOTalonFX());
         intake = new Intake(replay ? new IntakeIO() {}
-            : Constants.IntakeConstants.MOTOR_TYPE == Constants.MotorType.NEO ? new IntakeIONeo() : new IntakeIOTalonFX());
+            : Constants.IntakeConstants.PIVOT_MOTOR.controller().isSpark() ? new IntakeIONeo() : new IntakeIOTalonFX());
         indexer = new Indexer(replay ? new IndexerIO() {}
-            : Constants.IndexerConstants.MOTOR_TYPE == Constants.MotorType.NEO ? new IndexerIONeo() : new IndexerIOTalonFX());
+            : Constants.IndexerConstants.MOTOR.controller().isSpark() ? new IndexerIONeo() : new IndexerIOTalonFX());
         endEffector = new EndEffector(replay ? new EndEffectorIO() {}
-            : Constants.EndEffectorConstants.MOTOR_TYPE == Constants.MotorType.NEO ? new EndEffectorIONeo() : new EndEffectorIOTalonFX());
+            : Constants.EndEffectorConstants.MOTOR.controller().isSpark() ? new EndEffectorIONeo() : new EndEffectorIOTalonFX());
         climber = new Climber(replay ? new ClimberIO() {}
-            : Constants.ClimberConstants.MOTOR_TYPE == Constants.MotorType.NEO ? new ClimberIONeo() : new ClimberIOTalonFX());
+            : Constants.ClimberConstants.MOTOR.controller().isSpark() ? new ClimberIONeo() : new ClimberIOTalonFX());
 
         // ---- Vision backend (one constant), REPLAY uses a no-op IO ----
         VisionIO visionIO;
-        boolean trustTheta;
-        if (replay) {
+        boolean trustTheta = Hardware.VISION.trustsTheta();
+        if (replay || Hardware.VISION == VisionBackend.NONE) {
             visionIO = new VisionIO() {};
-            trustTheta = VisionConstants.BACKEND == Backend.PHOTONVISION;
-        } else if (VisionConstants.BACKEND == Backend.LIMELIGHT) {
+        } else if (Hardware.VISION == VisionBackend.LIMELIGHT) {
             // MegaTag2 heading contract: while ENABLED the estimator's heading is
             // exactly gyro+offset (Vision structurally refuses to fuse LL theta),
             // so this supplier can never feed MT2 its own output. While DISABLED,
             // MT1 corrects the heading and MT2 is not consulted.
             visionIO = new VisionIOLimelight(() -> swerve.getRotation().getDegrees());
-            trustTheta = false;
         } else {
             visionIO = new VisionIOPhoton();
-            trustTheta = true;
         }
         vision = new Vision(swerve, visionIO, trustTheta);
 
@@ -219,12 +217,12 @@ public class RobotContainer {
             this::getAutoPreviewPoses, this::getLastLoopMillis);
     }
 
-    /** Builds one module's IO: hardware (Kraken/NEO per MODULE_MOTOR) on REAL,
-     *  physics on SIM, no-op on REPLAY. */
+    /** Builds one module's IO: hardware (Kraken/NEO per Hardware.DRIVE_MOTOR) on
+     *  REAL, physics on SIM, no-op on REPLAY. */
     private static ModuleIO makeModuleIO(Mode mode, ModuleConfig cfg) {
         switch (mode) {
             case REAL:
-                return SwerveConstants.MODULE_MOTOR == ModuleMotor.KRAKEN
+                return Hardware.DRIVE_MOTOR.controller() == Controller.TALONFX
                     ? new ModuleIOTalonFX(cfg) : new ModuleIONeo(cfg);
             case SIM:
                 return new ModuleIOSim();

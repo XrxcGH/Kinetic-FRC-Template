@@ -13,7 +13,7 @@ import frc.robot.util.SparkUtil;
 
 /**
  * NEO (Spark MAX) version of the {@link Indexer} hardware: one open-loop roller.
- * Selected when {@link IndexerConstants#MOTOR_TYPE} is NEO.
+ * Selected when {@link IndexerConstants#MOTOR} is NEO.
  */
 public class IndexerIONeo implements IndexerIO {
 

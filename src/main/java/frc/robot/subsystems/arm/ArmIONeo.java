@@ -27,7 +27,7 @@ import frc.robot.util.SparkUtil;
 /**
  * NEO (Spark MAX) version of the {@link Arm} hardware: MAXMotion position in
  * degrees with a cosine gravity feedforward applied per-cycle as arbitrary FF
- * (volts). Selected when {@link ArmConstants#MOTOR_TYPE} is NEO.
+ * (volts). Selected when {@link ArmConstants#MOTOR} is NEO.
  *
  * GAIN UNITS: {@link ArmConstants} gains are in the PHOENIX convention (volts
  * per mechanism ROTATION). This IO converts them at the seam - the REV loop

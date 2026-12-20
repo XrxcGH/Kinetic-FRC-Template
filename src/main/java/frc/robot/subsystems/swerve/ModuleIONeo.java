@@ -20,13 +20,14 @@ import edu.wpi.first.wpilibj.Timer;
 
 import frc.robot.Constants.SwerveConstants;
 import frc.robot.Constants.SwerveConstants.ModuleConfig;
+import frc.robot.hardware.Resolved;
 
 /**
  * NEO (Spark MAX) swerve module: drive in closed-loop velocity, steer in
  * closed-loop position with wrapping. The Spark MAX can't fuse a CTRE CANcoder,
  * so the steer relative encoder is SEEDED from the CANcoder's absolute reading at
- * boot. Selected on the real robot when {@link SwerveConstants#MODULE_MOTOR} is
- * NEO. Uses the SAME per-module CAN IDs + CANcoder offsets as the Kraken version,
+ * boot. Selected on the real robot when {@link frc.robot.Constants.Hardware#DRIVE_MOTOR}
+ * is a SPARK MAX motor. Uses the SAME per-module CAN IDs + CANcoder offsets as the Kraken version,
  * so switching motor type needs no other changes.
  */
 public class ModuleIONeo implements ModuleIO {
@@ -44,7 +45,7 @@ public class ModuleIONeo implements ModuleIO {
     // see them. They start at the deployed constants, exactly like the
     // controller-side gains do.
     private double driveKS = SwerveConstants.DRIVE_kS;
-    private double driveKV = SwerveConstants.DRIVE_kV;
+    private double driveKV = Resolved.Swerve.driveKv();
 
     public ModuleIONeo(ModuleConfig cfg) {
         driveMotor = new SparkMax(cfg.driveId(), MotorType.kBrushless);
@@ -61,11 +62,11 @@ public class ModuleIONeo implements ModuleIO {
         driveConfig
             .inverted(cfg.driveInverted())
             .idleMode(IdleMode.kBrake)
-            .smartCurrentLimit(SwerveConstants.DRIVE_CURRENT_LIMIT_NEO) // NEO-sized, not the Kraken stator figure
+            .smartCurrentLimit((int) Math.round(Resolved.Swerve.driveCurrentLimit())) // NEO-sized, not the Kraken stator figure
             .voltageCompensation(12.0);
         driveConfig.encoder
-            .positionConversionFactor(2.0 * Math.PI / SwerveConstants.DRIVE_GEAR_RATIO)
-            .velocityConversionFactor(2.0 * Math.PI / SwerveConstants.DRIVE_GEAR_RATIO / 60.0);
+            .positionConversionFactor(2.0 * Math.PI / Resolved.Swerve.driveGearRatio())
+            .velocityConversionFactor(2.0 * Math.PI / Resolved.Swerve.driveGearRatio() / 60.0);
         // Constants are VOLTS per wheel rad/s; the REV loop outputs DUTY CYCLE with
         // 12 V compensation, so divide by 12. (kS/kV feedforward is applied per-call
         // in volts - no conversion needed there.)
@@ -77,11 +78,11 @@ public class ModuleIONeo implements ModuleIO {
         turnConfig
             .inverted(cfg.turnInverted())
             .idleMode(IdleMode.kBrake)
-            .smartCurrentLimit((int) SwerveConstants.TURN_STATOR_CURRENT_LIMIT)
+            .smartCurrentLimit((int) Math.round(Resolved.Swerve.steerCurrentLimit()))
             .voltageCompensation(12.0);
         turnConfig.encoder
-            .positionConversionFactor(2.0 * Math.PI / SwerveConstants.TURN_GEAR_RATIO)
-            .velocityConversionFactor(2.0 * Math.PI / SwerveConstants.TURN_GEAR_RATIO / 60.0);
+            .positionConversionFactor(2.0 * Math.PI / Resolved.Swerve.turnGearRatio())
+            .velocityConversionFactor(2.0 * Math.PI / Resolved.Swerve.turnGearRatio() / 60.0);
         turnConfig.closedLoop
             // V per wheel radian -> voltage-compensated duty cycle per radian.
             // NOTE: kP converts exactly; kD's derivative TIME BASE differs between
@@ -184,7 +185,7 @@ public class ModuleIONeo implements ModuleIO {
         // A Spark MAX has one smart current limit and it already acts on motor
         // current, so this single number does the job the Kraken needs a stator
         // limit for. The knob's DEFAULT is the NEO-sized figure, not the Kraken
-        // stator one - see SwerveConstants.DRIVE_CURRENT_LIMIT_NEO.
+        // stator one - see SwerveConstants.DRIVE_CURRENT_LIMIT.
         driveMotor.configure(new SparkMaxConfig().smartCurrentLimit((int) Math.round(amps)),
             ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters);
     }

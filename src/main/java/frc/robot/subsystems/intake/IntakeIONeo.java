@@ -27,7 +27,7 @@ import frc.robot.util.SparkUtil;
 /**
  * NEO (Spark MAX) version of the {@link Intake} hardware: a MAXMotion pivot
  * (degrees, per-cycle cosine gravity arbitrary FF) + a duty-cycle roller.
- * Selected when {@link IntakeConstants#MOTOR_TYPE} is NEO.
+ * Selected when {@link IntakeConstants#PIVOT_MOTOR} is NEO.
  *
  * Pivot gains in {@link IntakeConstants} are PHOENIX units (volts per mechanism
  * rotation), converted at this seam (/360 deg, /12 V). Pivot simulation mirrors

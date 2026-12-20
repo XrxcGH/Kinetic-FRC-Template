@@ -16,8 +16,9 @@ import edu.wpi.first.math.numbers.N3;
 import edu.wpi.first.wpilibj.DriverStation;
 import edu.wpi.first.wpilibj.Timer;
 
+import frc.robot.Constants.Hardware;
 import frc.robot.Constants.VisionConstants;
-import frc.robot.Constants.VisionConstants.Backend;
+import frc.robot.hardware.VisionBackend;
 import frc.robot.subsystems.swerve.Swerve;
 import frc.robot.util.LoggedTunableNumber;
 import frc.robot.util.TunableSpec;
@@ -34,7 +35,7 @@ import frc.robot.util.TunableSpec;
  * that actually reached the pose estimator.
  *
  * Backend (Limelight vs PhotonVision) is chosen by one constant,
- * {@link VisionConstants#BACKEND}, which selects the IO in RobotContainer.
+ * {@link Hardware#VISION}, which selects the IO in RobotContainer.
  */
 public class Vision {
 
@@ -241,7 +242,7 @@ public class Vision {
         // into the estimator while enabled would let vision correct the very
         // heading it consumes (divergence spiral). Never trust theta on the
         // Limelight backend regardless of what the caller passed.
-        this.trustTheta = trustTheta && VisionConstants.BACKEND != Backend.LIMELIGHT;
+        this.trustTheta = trustTheta && Hardware.VISION != VisionBackend.LIMELIGHT;
     }
 
     public void periodic() {
@@ -443,5 +444,5 @@ public class Vision {
         return Timer.getTimestamp() - lastFixTimestamp <= recentFixSeconds.get();
     }
 
-    public String getBackendName() { return VisionConstants.BACKEND.name(); }
+    public String getBackendName() { return Hardware.VISION.name(); }
 }

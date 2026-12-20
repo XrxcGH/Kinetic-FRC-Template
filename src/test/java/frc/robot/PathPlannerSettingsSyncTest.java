@@ -10,8 +10,10 @@ import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.Test;
 
+import frc.robot.Constants.Hardware;
 import frc.robot.Constants.SwerveConstants;
-import frc.robot.Constants.SwerveConstants.ModuleMotor;
+import frc.robot.hardware.Derived;
+import frc.robot.hardware.Resolved;
 
 /**
  * Keeps {@code deploy/pathplanner/settings.json} - which PathPlanner reads AT
@@ -21,9 +23,9 @@ import frc.robot.Constants.SwerveConstants.ModuleMotor;
  * feedforward model doesn't match, and nothing names the mismatch. This does.
  *
  * The current-limit and motor-type checks are here because of the README's
- * headline feature: flip {@link SwerveConstants#MODULE_MOTOR} to NEO and the
- * robot's real drive limit becomes {@code DRIVE_CURRENT_LIMIT_NEO}, but this
- * JSON keeps describing a Kraken at its old limit. PathPlanner sizes achievable
+ * headline feature: flip {@link Hardware#DRIVE_MOTOR} to NEO and the robot's
+ * real drive limit becomes the NEO default, but this JSON keeps describing a
+ * Kraken at its old limit. PathPlanner sizes achievable
  * acceleration from those numbers, so it plans feedforwards the robot cannot
  * follow and the robot silently runs behind its own path - which looks exactly
  * like badly tuned path-following gains and wastes an afternoon.
@@ -32,10 +34,6 @@ import frc.robot.Constants.SwerveConstants.ModuleMotor;
  * by hand. When one of these fails, open PathPlanner and change the number there.
  */
 class PathPlannerSettingsSyncTest {
-
-    /** The string PathPlanner writes for a Kraken X60. Other motors spell it
-     *  differently; the GUI is the authority on the exact text. */
-    private static final String KRAKEN_MOTOR_TYPE = "krakenX60";
 
     private static String settingsJson() throws Exception {
         return Files.readString(Path.of("src", "main", "deploy", "pathplanner", "settings.json"));
@@ -57,17 +55,24 @@ class PathPlannerSettingsSyncTest {
     void settingsJsonAgreesWithSwerveConstants() throws Exception {
         String json = settingsJson();
 
-        assertEquals(SwerveConstants.MAX_LINEAR_SPEED_MPS, jsonNumber(json, "maxDriveSpeed"), 1e-6,
-            "settings.json maxDriveSpeed must equal SwerveConstants.MAX_LINEAR_SPEED_MPS"
+        assertEquals(Resolved.Swerve.maxLinearSpeedMps(), jsonNumber(json, "maxDriveSpeed"), 1e-6,
+            "settings.json maxDriveSpeed must equal SwerveConstants.MAX_LINEAR_SPEED_MPS (as resolved)"
                 + " (PathPlanner builds its kinematic model from the JSON, the robot drives on the constant)");
 
-        assertTrue(jsonNumber(json, "robotMass") > 0, "robotMass must be positive - VERIFY against the real robot");
-        assertTrue(jsonNumber(json, "robotMOI") > 0,
-            "robotMOI must be positive - VERIFY (the shipped 6.883 is a placeholder, not a measurement)");
-        assertEquals(SwerveConstants.WHEEL_RADIUS_METERS, jsonNumber(json, "driveWheelRadius"), 1e-6,
-            "settings.json driveWheelRadius must equal SwerveConstants.WHEEL_RADIUS_METERS");
-        assertEquals(SwerveConstants.DRIVE_GEAR_RATIO, jsonNumber(json, "driveGearing"), 1e-6,
-            "settings.json driveGearing must equal SwerveConstants.DRIVE_GEAR_RATIO"
+        assertEquals(SwerveConstants.ROBOT_MASS_KG, jsonNumber(json, "robotMass"), 1e-6,
+            "settings.json robotMass must equal SwerveConstants.ROBOT_MASS_KG");
+        assertEquals(Resolved.Swerve.robotMoi(), jsonNumber(json, "robotMOI"), 1e-6,
+            "settings.json robotMOI must equal SwerveConstants.ROBOT_MOI (as resolved)");
+        assertEquals(SwerveConstants.WHEEL_COF, jsonNumber(json, "wheelCOF"), 1e-6,
+            "settings.json wheelCOF must equal SwerveConstants.WHEEL_COF");
+        assertEquals(SwerveConstants.BUMPER_WIDTH_METERS, jsonNumber(json, "robotWidth"), 1e-6,
+            "settings.json robotWidth must equal SwerveConstants.BUMPER_WIDTH_METERS");
+        assertEquals(SwerveConstants.BUMPER_LENGTH_METERS, jsonNumber(json, "robotLength"), 1e-6,
+            "settings.json robotLength must equal SwerveConstants.BUMPER_LENGTH_METERS");
+        assertEquals(Resolved.Swerve.wheelRadiusMeters(), jsonNumber(json, "driveWheelRadius"), 1e-6,
+            "settings.json driveWheelRadius must equal half of SwerveConstants.WHEEL_DIAMETER_METERS (as resolved)");
+        assertEquals(Resolved.Swerve.driveGearRatio(), jsonNumber(json, "driveGearing"), 1e-6,
+            "settings.json driveGearing must equal SwerveConstants.DRIVE_GEAR_RATIO (as resolved)"
                 + " (it converts motor torque into wheel force, so a wrong ratio scales every acceleration limit)");
     }
 
@@ -100,32 +105,28 @@ class PathPlannerSettingsSyncTest {
      * stale limit is not a cosmetic mismatch: it is every path in the project
      * planned for a robot that can accelerate harder than the real one.
      *
-     * The NEO case only asserts that the motor type is no longer the Kraken
-     * string, rather than guessing what PathPlanner calls a NEO - the GUI writes
-     * the exact spelling, and a test that guesses it wrong is worse than one that
-     * checks a little less.
+     * The motor name is the exact string PathPlanner's GUI writes for the
+     * selected motor (frc.robot.hardware.Motor holds the GUI's names). A motor
+     * the GUI has no name for (Kraken X44, NEO 2.0) is not checked: the GUI
+     * cannot express it, and only its preview reads the field.
      */
     @Test
-    void driveMotorAndCurrentLimitMatchTheSelectedModuleMotor() throws Exception {
+    void driveMotorAndCurrentLimitMatchTheSelectedDriveMotor() throws Exception {
         String json = settingsJson();
         String motorType = jsonString(json, "driveMotorType");
         double currentLimit = jsonNumber(json, "driveCurrentLimit");
 
-        if (SwerveConstants.MODULE_MOTOR == ModuleMotor.KRAKEN) {
-            assertEquals(KRAKEN_MOTOR_TYPE, motorType,
-                "SwerveConstants.MODULE_MOTOR is KRAKEN, so settings.json driveMotorType must be \""
-                    + KRAKEN_MOTOR_TYPE + "\" - set it in the PathPlanner GUI");
-            assertEquals(SwerveConstants.DRIVE_STATOR_CURRENT_LIMIT, currentLimit, 1e-6,
-                "settings.json driveCurrentLimit must equal SwerveConstants.DRIVE_STATOR_CURRENT_LIMIT"
-                    + " - PathPlanner sizes achievable acceleration from this number");
-        } else {
-            assertTrue(!KRAKEN_MOTOR_TYPE.equals(motorType),
-                "SwerveConstants.MODULE_MOTOR is NEO but settings.json still says driveMotorType \""
-                    + KRAKEN_MOTOR_TYPE + "\" - pick the NEO in the PathPlanner GUI's settings panel");
-            assertEquals(SwerveConstants.DRIVE_CURRENT_LIMIT_NEO, currentLimit, 1e-6,
-                "settings.json driveCurrentLimit must equal SwerveConstants.DRIVE_CURRENT_LIMIT_NEO"
-                    + " - a NEO's real limit is far below the Kraken figure, and planning against the"
-                    + " Kraken number makes every path ask for acceleration the robot cannot deliver");
+        String expected = Hardware.DRIVE_MOTOR.pathPlannerName(
+            Derived.usesFoc(Hardware.PHOENIX_PRO, Hardware.DRIVE_MOTOR));
+        if (expected != null) {
+            assertEquals(expected, motorType,
+                "Hardware.DRIVE_MOTOR is " + Hardware.DRIVE_MOTOR + ", so settings.json driveMotorType must be \""
+                    + expected + "\"; set it in the PathPlanner GUI");
         }
+        assertEquals(Resolved.Swerve.driveCurrentLimit(), currentLimit, 1e-6,
+            "settings.json driveCurrentLimit must equal SwerveConstants.DRIVE_CURRENT_LIMIT (as resolved for "
+                + Hardware.DRIVE_MOTOR + "). PathPlanner sizes achievable acceleration from this number, and"
+                + " planning against another motor's limit makes every path ask for acceleration the robot"
+                + " cannot deliver");
     }
 }

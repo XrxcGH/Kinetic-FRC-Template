@@ -13,6 +13,7 @@ import edu.wpi.first.units.measure.Angle;
 import edu.wpi.first.units.measure.AngularVelocity;
 
 import frc.robot.Constants.SwerveConstants;
+import frc.robot.hardware.Resolved;
 
 /** Real Pigeon 2 IMU implementation of {@link GyroIO} (Phoenix 6). Feeds the
  *  high-frequency {@link PhoenixOdometryThread} with its yaw signal. */
@@ -28,7 +29,7 @@ public class GyroIOPigeon2 implements GyroIO {
     public GyroIOPigeon2() {
         pigeon.getConfigurator().apply(new Pigeon2Configuration());
         pigeon.getConfigurator().setYaw(0.0);
-        yaw.setUpdateFrequency(SwerveConstants.ODOMETRY_FREQUENCY_HZ);
+        yaw.setUpdateFrequency(Resolved.Swerve.odometryFrequencyHz());
         yawVelocity.setUpdateFrequency(50.0);
         pigeon.optimizeBusUtilization();
 

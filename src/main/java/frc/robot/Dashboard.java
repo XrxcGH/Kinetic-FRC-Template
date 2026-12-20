@@ -33,10 +33,12 @@ import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 import edu.wpi.first.wpilibj.util.Color;
 import edu.wpi.first.wpilibj.util.Color8Bit;
 
+import frc.robot.Constants.Hardware;
 import frc.robot.Constants.LoggingConstants;
 import frc.robot.Constants.ShooterConstants;
 import frc.robot.Constants.VisionConstants;
 import frc.robot.auto.AutoComposer;
+import frc.robot.hardware.VisionBackend;
 import frc.robot.util.AllianceFlipUtil;
 import frc.robot.util.TuningManifest;
 import frc.robot.util.TuningSwitch;
@@ -254,7 +256,7 @@ public class Dashboard {
         }
         swerveWidgetRobotAngleEntry = swerveWidgetTable.getEntry("Robot Angle");
 
-        if (VisionConstants.BACKEND == VisionConstants.Backend.LIMELIGHT) {
+        if (Hardware.VISION == VisionBackend.LIMELIGHT) {
             for (String name : VisionConstants.LIMELIGHT_NAMES) {
                 CameraServer.addCamera(new HttpCamera(
                     "limelight-" + name,
