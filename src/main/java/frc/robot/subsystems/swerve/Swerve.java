@@ -3,6 +3,10 @@ package frc.robot.subsystems.swerve;
 import static edu.wpi.first.units.Units.Second;
 import static edu.wpi.first.units.Units.Volts;
 
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+
 import com.pathplanner.lib.auto.AutoBuilder;
 import com.pathplanner.lib.config.ModuleConfig;
 import com.pathplanner.lib.config.PIDConstants;
@@ -12,6 +16,7 @@ import com.pathplanner.lib.util.DriveFeedforwards;
 
 import org.littletonrobotics.junction.AutoLogOutput;
 import org.littletonrobotics.junction.Logger;
+import org.littletonrobotics.junction.networktables.LoggedNetworkBoolean;
 
 import edu.wpi.first.math.Matrix;
 import edu.wpi.first.math.estimator.SwerveDrivePoseEstimator;
@@ -31,12 +36,16 @@ import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.Subsystem;
 import edu.wpi.first.wpilibj2.command.sysid.SysIdRoutine;
 
+import frc.robot.BuildConstants;
 import frc.robot.Constants;
 import frc.robot.Constants.AutoConstants;
 import frc.robot.Constants.SwerveConstants;
 import frc.robot.RobotState;
 import frc.robot.hardware.LiveRanges;
 import frc.robot.hardware.Resolved;
+import frc.robot.hardware.SwerveCalibration;
+import frc.robot.hardware.SwerveCalibration.Corner;
+import frc.robot.hardware.SwerveCalibration.Routine;
 import frc.robot.util.AllianceFlipUtil;
 import frc.robot.util.LoggedTunableNumber;
 import frc.robot.util.TunableSpec;
@@ -61,6 +70,18 @@ import frc.robot.util.TunableSpec;
  * (polled on the rio bus, timesync-blocked on a CANivore CAN FD bus); NEO/sim
  * modules fall back to one sample per 50 Hz loop. Every sample is fed into the
  * pose estimator.
+ *
+ * <p><b>Swerve calibration.</b> On a real robot a module with no encoder offset
+ * or no inversion (typed in SwerveConstants or measured) refuses the whole
+ * drivetrain: all four modules get neutral output, never three wheels driving
+ * beside a fourth at neutral, and the Dashboard raises a HIGH alert naming the
+ * module. The
+ * measuring routine ({@link SwerveCalibration.Routine}) runs here, every loop,
+ * and only does anything on a disabled real robot in Test mode with no FMS.
+ * A person drives it with two NetworkTables buttons, {@value #CALIBRATION_NEXT}
+ * and {@value #CALIBRATION_CANCEL}, and reads the prompt at
+ * SwerveCalibration/Prompt (an AdvantageKit output) and in the Driver Station
+ * console.
  */
 public class Swerve implements Subsystem {
 
@@ -81,6 +102,25 @@ public class Swerve implements Subsystem {
     };
 
     private final SysIdRoutine sysId;
+
+    /** The NetworkTables button that starts the calibration routine and moves it on. */
+    public static final String CALIBRATION_NEXT = "/SwerveCalibration/Next";
+    /** The NetworkTables button that stops the routine without storing anything. */
+    public static final String CALIBRATION_CANCEL = "/SwerveCalibration/Cancel";
+
+    private SwerveCalibration.Status calibration;
+    private final Routine calibrationRoutine = new Routine();
+    private final LoggedNetworkBoolean calibrationNext = new LoggedNetworkBoolean(CALIBRATION_NEXT, false);
+    private final LoggedNetworkBoolean calibrationCancel = new LoggedNetworkBoolean(CALIBRATION_CANCEL, false);
+    private String calibrationWriteProblem = "";
+    // The routine stopped while the robot was enabled: the values are written
+    // into the devices on the next disabled loop (ModuleIO.setCalibration is
+    // never called while enabled), and every module stays refused until then.
+    private boolean calibrationApplyPending = false;
+    // The values were just written: the modules stay refused until one
+    // periodic() has read the devices with them, so no command runs on inputs
+    // that still hold the routine's offset-0, uninverted readings.
+    private boolean calibrationReleasePending = false;
 
     // ------------------------------------------------------------------
     // LIVE TUNABLES. One set for the whole drivetrain, pushed to all four
@@ -227,11 +267,30 @@ public class Swerve implements Subsystem {
     private ChassisSpeeds cachedSpeeds = new ChassisSpeeds();
 
     public Swerve(GyroIO gyroIO, ModuleIO flIO, ModuleIO frIO, ModuleIO blIO, ModuleIO brIO) {
+        this(gyroIO, SwerveCalibration.boot(), flIO, frIO, blIO, brIO);
+    }
+
+    /**
+     * Builds the drivetrain with a given calibration. The robot uses the
+     * five-argument constructor, which loads what this robot booted with
+     * ({@link SwerveCalibration#boot()}); tests pass one of their own.
+     */
+    public Swerve(GyroIO gyroIO, SwerveCalibration.Status bootCalibration,
+            ModuleIO flIO, ModuleIO frIO, ModuleIO blIO, ModuleIO brIO) {
         this.gyroIO = gyroIO;
         modules[0] = new Module(flIO, 0);
         modules[1] = new Module(frIO, 1);
         modules[2] = new Module(blIO, 2);
         modules[3] = new Module(brIO, 3);
+
+        // The IOs already wrote the offsets and inversions into the devices; a
+        // module missing any of them refuses the whole drivetrain until it is
+        // measured.
+        calibration = bootCalibration;
+        refuseUnlessCalibrated();
+        if (calibration.refusesAny()) {
+            DriverStation.reportError("[Swerve] " + calibration.refusal(), false);
+        }
 
         poseEstimator = new SwerveDrivePoseEstimator(
             kinematics, rawGyroRotation, getModulePositions(), new Pose2d());
@@ -305,6 +364,8 @@ public class Swerve implements Subsystem {
             PhoenixOdometryThread.odometryLock.unlock();
         }
         Logger.processInputs("Swerve/Gyro", gyroInputs);
+
+        calibrationPeriodic();
 
         // Live tuning, pushed to all four modules at once. Non-short-circuit OR so
         // every tunable's change edge is consumed each loop; see
@@ -381,6 +442,173 @@ public class Swerve implements Subsystem {
         cachedModuleStates = states;
         cachedSpeeds = kinematics.toChassisSpeeds(states);
         RobotState.getInstance().update(getPose(), cachedSpeeds);
+    }
+
+    // ------------------------------------------------------------------
+    // Swerve calibration (see SwerveCalibration)
+    // ------------------------------------------------------------------
+    private void calibrationPeriodic() {
+        // periodic() has just read every module, so values written last loop
+        // are now in the inputs.
+        if (calibrationReleasePending && calibrationRoutine.step() == Routine.Step.IDLE) {
+            calibrationReleasePending = false;
+            refuseUnlessCalibrated();
+        }
+        boolean next = calibrationNext.get();
+        boolean cancel = calibrationCancel.get();
+        // A button is a request, not a state: clear it once read. Never while
+        // replaying, where the logged presses are the input.
+        if (!Logger.hasReplaySource()) {
+            if (next) {
+                calibrationNext.set(false);
+            }
+            if (cancel) {
+                calibrationCancel.set(false);
+            }
+        }
+        String gate = SwerveCalibration.gate(calibration.enforced(),
+            DriverStation.isEnabled(),
+            DriverStation.isFMSAttached(),
+            DriverStation.isTest());
+        Routine.Reading[] now = new Routine.Reading[4];
+        for (int i = 0; i < 4; i++) {
+            now[i] = modules[i].calibrationReading();
+        }
+
+        // Before the routine runs, so a run started this loop is not overwritten.
+        applyPendingCalibrationIfDisabled();
+        Routine.Action action = calibrationRoutine.update(gate, next, cancel, now);
+        switch (action) {
+            case ENTER:
+                // Measure with nothing in the way: coast so the wheels turn by
+                // hand, offsets at 0 so the encoder reads raw, and both
+                // inversions off so each motor reports its own direction.
+                for (Module module : modules) {
+                    module.setRefused(true);
+                    module.setCalibration(0.0, false, false);
+                }
+                setBrakeMode(false);
+                break;
+            case FINISH:
+                finishCalibration(calibrationRoutine.result());
+                break;
+            case ABORT:
+                // Written below if the robot is disabled (Cancel), otherwise
+                // on the first disabled loop (the gate was lost to an enable);
+                // the modules stay refused until then.
+                calibrationApplyPending = true;
+                break;
+            default:
+                break;
+        }
+        applyPendingCalibrationIfDisabled();
+        if (next || cancel || action != Routine.Action.NONE) {
+            String line = "[Swerve] " + calibrationRoutine.prompt();
+            System.out.println(line);
+            DriverStation.reportWarning(line, false);
+        }
+        Logger.recordOutput("SwerveCalibration/Step", calibrationRoutine.step().name());
+        Logger.recordOutput("SwerveCalibration/Prompt", calibrationRoutine.prompt());
+        Logger.recordOutput("SwerveCalibration/DriveRefused", isDriveRefused());
+    }
+
+    private void applyPendingCalibrationIfDisabled() {
+        if (calibrationApplyPending && !DriverStation.isEnabled()) {
+            calibrationApplyPending = false;
+            applyCalibration();
+        }
+    }
+
+    /** Stores a finished run, applies it, and prints the paste-ready lines. */
+    private void finishCalibration(Routine.Result result) {
+        List<String> lines = new ArrayList<>();
+        if (result.measured().isEmpty()) {
+            // A run that measured nothing is a failed run, not a calibration:
+            // keep whatever the robot had.
+            lines.add("Nothing was measured, so nothing was stored and the old calibration stays.");
+        } else {
+            SwerveCalibration.Stored stored = SwerveCalibration.storedForThisRobot(
+                result.measured(), Instant.now().toString(), BuildConstants.GIT_SHA);
+            String problem = SwerveCalibration.write(SwerveCalibration.operatingFile(), stored);
+            calibrationWriteProblem = problem.isEmpty() ? ""
+                : problem + " The new calibration applies until the code restarts, and is then lost.";
+            calibration = SwerveCalibration.forThisRobot(true, new SwerveCalibration.Loaded(stored, ""));
+            lines.add(problem.isEmpty() ? "Stored in " + SwerveCalibration.operatingFile() + "." : calibrationWriteProblem);
+            lines.add("To pin these in source control, paste over SwerveConstants:");
+            for (Corner c : Corner.values()) {
+                SwerveCalibration.Measured m = result.measured().get(c);
+                if (m != null) {
+                    lines.add(SwerveCalibration.pasteLine(c, c.config(), m, stored.driveFamily()));
+                }
+            }
+        }
+        lines.addAll(result.notMeasured());
+        if (!calibration.warning().isEmpty()) {
+            lines.add(calibration.warning());
+        }
+        applyCalibration();
+        for (String line : lines) {
+            System.out.println("[Swerve] " + line);
+        }
+        DriverStation.reportWarning("[Swerve] " + String.join(" ", lines), false);
+        Logger.recordOutput("SwerveCalibration/PasteLines", lines.toArray(String[]::new));
+    }
+
+    /**
+     * Writes what each module runs with into its devices. Only while disabled.
+     * Every module stays refused until the next periodic() has read the devices
+     * with these values; then the drive is refused only if a module is incomplete.
+     */
+    private void applyCalibration() {
+        String[] applied = new String[4];
+        for (Corner c : Corner.values()) {
+            SwerveCalibration.Applied a = calibration.module(c);
+            Module module = modules[c.ordinal()];
+            module.setCalibration(a.deviceOffset(), a.deviceDriveInverted(), a.deviceTurnInverted());
+            module.setRefused(true);
+            applied[c.ordinal()] = c.name() + ": " + a.describe();
+        }
+        calibrationReleasePending = true;
+        setBrakeMode(true);
+        Logger.recordOutput("SwerveCalibration/Applied", applied);
+    }
+
+    /**
+     * Refuses all four modules when any one of them is missing a value (design
+     * 2.5 step 7): a robot on three wheels with the fourth at neutral is not a
+     * robot that drives correctly, and one wheel that missed a calibration run
+     * must not leave the other three driving.
+     */
+    private void refuseUnlessCalibrated() {
+        boolean refuse = calibration.refusesAny();
+        for (Module module : modules) {
+            module.setRefused(refuse);
+        }
+    }
+
+    /** True while the drive is refused (any module uncalibrated, or the routine is running). */
+    public boolean isDriveRefused() {
+        for (Module module : modules) {
+            if (module.isRefused()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The HIGH alert's text, or "" when every module may drive. */
+    public String getCalibrationRefusal() {
+        if (calibrationApplyPending) {
+            return "Swerve will not drive. " + SwerveCalibration.ROUTINE + " stopped while the robot was enabled; "
+                + "disable the robot so the modules get their calibration back.";
+        }
+        return calibrationRoutine.step() == Routine.Step.IDLE ? calibration.refusal() : "";
+    }
+
+    /** The MEDIUM alert's text (a measured value that looks wrong, or a file that was not written), or "". */
+    public String getCalibrationWarning() {
+        return String.join(" ", List.of(calibration.warning(), calibrationWriteProblem).stream()
+            .filter(t -> !t.isEmpty()).toList());
     }
 
     // ------------------------------------------------------------------

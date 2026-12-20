@@ -188,3 +188,7 @@ compile_commands.json
 
 # Claude Code per-user settings: local permissions, never shared
 .claude/settings.local.json
+
+# Swerve calibration the simulator writes under the operating directory
+# (the project root in simulation; /home/lvuser/calibration on the robot)
+/calibration/

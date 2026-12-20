@@ -21,6 +21,7 @@ import edu.wpi.first.wpilibj.Timer;
 import frc.robot.Constants.SwerveConstants;
 import frc.robot.Constants.SwerveConstants.ModuleConfig;
 import frc.robot.hardware.Resolved;
+import frc.robot.hardware.SwerveCalibration;
 
 /**
  * NEO (Spark MAX) swerve module: drive in closed-loop velocity, steer in
@@ -28,7 +29,13 @@ import frc.robot.hardware.Resolved;
  * so the steer relative encoder is SEEDED from the CANcoder's absolute reading at
  * boot. Selected on the real robot when {@link frc.robot.Constants.Hardware#DRIVE_MOTOR}
  * is a SPARK MAX motor. Uses the SAME per-module CAN IDs + CANcoder offsets as the Kraken version,
- * so switching motor type needs no other changes.
+ * so switching motor type needs no other changes (the inversions are measured
+ * again after a TalonFX-to-SPARK swap; see {@link SwerveCalibration}).
+ *
+ * <p>The encoder offset and the two inversions come from
+ * {@link SwerveCalibration}: typed, measured, or missing. A missing value is
+ * written as 0 or not inverted, and the module is refused by {@code Swerve}
+ * until it is measured, so that value never steers or drives it.
  */
 public class ModuleIONeo implements ModuleIO {
 
@@ -39,6 +46,8 @@ public class ModuleIONeo implements ModuleIO {
     private final SparkClosedLoopController driveController;
     private final SparkClosedLoopController turnController;
     private final CANcoder cancoder;
+    private final CANcoderConfiguration cancoderConfig = new CANcoderConfiguration();
+    private final int cancoderId;
 
     // The drive feedforward is applied per-call in volts rather than configured
     // on the controller, so live gains have to live here for setDriveVelocity to
@@ -47,20 +56,20 @@ public class ModuleIONeo implements ModuleIO {
     private double driveKS = SwerveConstants.DRIVE_kS;
     private double driveKV = Resolved.Swerve.driveKv();
 
-    public ModuleIONeo(ModuleConfig cfg) {
+    public ModuleIONeo(ModuleConfig cfg, SwerveCalibration.Applied cal) {
         driveMotor = new SparkMax(cfg.driveId(), MotorType.kBrushless);
         turnMotor = new SparkMax(cfg.turnId(), MotorType.kBrushless);
         cancoder = new CANcoder(cfg.cancoderId(), SwerveConstants.CAN_BUS_HANDLE);
+        cancoderId = cfg.cancoderId();
 
-        CANcoderConfiguration cc = new CANcoderConfiguration();
-        cc.MagnetSensor.MagnetOffset = cfg.encoderOffsetRotations();
-        cc.MagnetSensor.SensorDirection = SensorDirectionValue.CounterClockwise_Positive;
-        cancoder.getConfigurator().apply(cc);
+        cancoderConfig.MagnetSensor.MagnetOffset = cal.deviceOffset();
+        cancoderConfig.MagnetSensor.SensorDirection = SensorDirectionValue.CounterClockwise_Positive;
+        cancoder.getConfigurator().apply(cancoderConfig);
 
         // Drive: encoder scaled to WHEEL radians / rad-per-sec.
         SparkMaxConfig driveConfig = new SparkMaxConfig();
         driveConfig
-            .inverted(cfg.driveInverted())
+            .inverted(cal.deviceDriveInverted())
             .idleMode(IdleMode.kBrake)
             .smartCurrentLimit((int) Math.round(Resolved.Swerve.driveCurrentLimit())) // NEO-sized, not the Kraken stator figure
             .voltageCompensation(12.0);
@@ -76,7 +85,7 @@ public class ModuleIONeo implements ModuleIO {
         // Steer: encoder scaled to WHEEL radians; position wrapping over [-pi, pi].
         SparkMaxConfig turnConfig = new SparkMaxConfig();
         turnConfig
-            .inverted(cfg.turnInverted())
+            .inverted(cal.deviceTurnInverted())
             .idleMode(IdleMode.kBrake)
             .smartCurrentLimit((int) Math.round(Resolved.Swerve.steerCurrentLimit()))
             .voltageCompensation(12.0);
@@ -98,17 +107,23 @@ public class ModuleIONeo implements ModuleIO {
         turnController = turnMotor.getClosedLoopController();
 
         driveEncoder.setPosition(0);
-        // Seed the steer relative encoder from the CANcoder's absolute angle -
-        // WAITING for a real frame first. Reading immediately after boot can
-        // return a silent 0 before any CAN frame has arrived, which would seed
-        // every steer angle wrong with no message.
+        seedSteerEncoder(1.0);
+    }
+
+    /**
+     * Seed the steer relative encoder from the CANcoder's absolute angle -
+     * WAITING for a real frame first. Reading immediately after boot can return
+     * a silent 0 before any CAN frame has arrived, which would seed every steer
+     * angle wrong with no message.
+     */
+    private void seedSteerEncoder(double timeoutSeconds) {
         var absolutePosition = cancoder.getAbsolutePosition();
-        absolutePosition.waitForUpdate(1.0);
+        absolutePosition.waitForUpdate(timeoutSeconds);
         if (absolutePosition.getStatus().isOK()) {
             turnEncoder.setPosition(absolutePosition.getValueAsDouble() * 2.0 * Math.PI);
         } else {
             edu.wpi.first.wpilibj.DriverStation.reportError(
-                "[Swerve] CANcoder " + cfg.cancoderId() + " did not respond - steer angle NOT seeded!", false);
+                "[Swerve] CANcoder " + cancoderId + " did not respond - steer angle NOT seeded!", false);
         }
     }
 
@@ -126,7 +141,10 @@ public class ModuleIONeo implements ModuleIO {
         inputs.turnConnected = turnMotor.getBusVoltage() > 4.0;
         inputs.turnEncoderConnected = cancoder.isConnected();
         inputs.turnAbsolutePosition = Rotation2d.fromRotations(cancoder.getAbsolutePosition().getValueAsDouble());
-        inputs.turnPosition = Rotation2d.fromRadians(turnEncoder.getPosition());
+        // The steer relative encoder is the motor's own sensor, so it is also the
+        // reading the calibration routine compares with the CANcoder.
+        inputs.turnMotorPositionRad = turnEncoder.getPosition();
+        inputs.turnPosition = Rotation2d.fromRadians(inputs.turnMotorPositionRad);
         inputs.turnVelocityRadPerSec = turnEncoder.getVelocity();
         inputs.turnAppliedVolts = turnMotor.getAppliedOutput() * turnMotor.getBusVoltage();
         inputs.turnCurrentAmps = turnMotor.getOutputCurrent();
@@ -194,5 +212,18 @@ public class ModuleIONeo implements ModuleIO {
     public void setTurnCurrentLimit(double amps) {
         turnMotor.configure(new SparkMaxConfig().smartCurrentLimit((int) Math.round(amps)),
             ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters);
+    }
+
+    @Override
+    public void setCalibration(double encoderOffsetRotations, boolean driveInverted, boolean turnInverted) {
+        cancoderConfig.MagnetSensor.MagnetOffset = encoderOffsetRotations;
+        cancoder.getConfigurator().apply(cancoderConfig.MagnetSensor);
+        driveMotor.configure(new SparkMaxConfig().inverted(driveInverted),
+            ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters);
+        turnMotor.configure(new SparkMaxConfig().inverted(turnInverted),
+            ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters);
+        // The steer relative encoder was seeded through the old offset (and may
+        // now count the other way), so seed it again.
+        seedSteerEncoder(0.5);
     }
 }

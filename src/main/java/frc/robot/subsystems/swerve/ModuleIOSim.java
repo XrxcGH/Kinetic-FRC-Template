@@ -87,7 +87,8 @@ public class ModuleIOSim implements ModuleIO {
 
         inputs.turnConnected = true;
         inputs.turnEncoderConnected = true;
-        inputs.turnPosition = Rotation2d.fromRadians(turnSim.getAngularPositionRad());
+        inputs.turnMotorPositionRad = turnSim.getAngularPositionRad();
+        inputs.turnPosition = Rotation2d.fromRadians(inputs.turnMotorPositionRad);
         inputs.turnAbsolutePosition = inputs.turnPosition;
         inputs.turnVelocityRadPerSec = turnSim.getAngularVelocityRadPerSec();
         inputs.turnAppliedVolts = turnAppliedVolts;

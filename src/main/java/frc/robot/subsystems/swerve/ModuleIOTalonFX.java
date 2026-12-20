@@ -28,6 +28,7 @@ import frc.robot.Constants.SwerveConstants;
 import frc.robot.Constants.SwerveConstants.ModuleConfig;
 import frc.robot.hardware.Derived.EncoderMode;
 import frc.robot.hardware.Resolved;
+import frc.robot.hardware.SwerveCalibration;
 import frc.robot.util.PhoenixUtil;
 
 /**
@@ -41,6 +42,11 @@ import frc.robot.util.PhoenixUtil;
  * otherwise (the resolved encoder mode). A fused module whose steer TalonFX
  * reports no Pro license falls back to remote and raises an alert. Every
  * request asks for FOC exactly when the resolved drive or steer motor uses it.
+ *
+ * <p>The encoder offset and the two inversions come from
+ * {@link SwerveCalibration}: typed, measured, or missing. A missing value is
+ * written as 0 or not inverted, and the module is refused by {@code Swerve}
+ * until it is measured, so that value never steers or drives it.
  */
 public class ModuleIOTalonFX implements ModuleIO {
 
@@ -58,6 +64,7 @@ public class ModuleIOTalonFX implements ModuleIO {
     private final StatusSignal<Voltage> turnAppliedVolts;
     private final StatusSignal<Current> turnCurrent;
     private final StatusSignal<Angle> turnAbsolutePosition;
+    private final StatusSignal<Angle> turnRotorPosition;
 
     private final Queue<Double> timestampQueue;
     private final Queue<Double> drivePositionQueue;
@@ -72,19 +79,18 @@ public class ModuleIOTalonFX implements ModuleIO {
 
     private final TalonFXConfiguration driveConfig = new TalonFXConfiguration();
     private final TalonFXConfiguration turnConfig = new TalonFXConfiguration();
+    private final CANcoderConfiguration cancoderConfig = new CANcoderConfiguration();
 
-    public ModuleIOTalonFX(ModuleConfig cfg) {
+    public ModuleIOTalonFX(ModuleConfig cfg, SwerveCalibration.Applied cal) {
         driveTalon = new TalonFX(cfg.driveId(), SwerveConstants.CAN_BUS_HANDLE);
         turnTalon = new TalonFX(cfg.turnId(), SwerveConstants.CAN_BUS_HANDLE);
         cancoder = new CANcoder(cfg.cancoderId(), SwerveConstants.CAN_BUS_HANDLE);
 
-        CANcoderConfiguration cc = new CANcoderConfiguration();
-        cc.MagnetSensor.MagnetOffset = cfg.encoderOffsetRotations();
-        cc.MagnetSensor.SensorDirection = SensorDirectionValue.CounterClockwise_Positive;
-        cancoder.getConfigurator().apply(cc);
+        cancoderConfig.MagnetSensor.MagnetOffset = cal.deviceOffset();
+        cancoderConfig.MagnetSensor.SensorDirection = SensorDirectionValue.CounterClockwise_Positive;
+        cancoder.getConfigurator().apply(cancoderConfig);
 
-        driveConfig.MotorOutput.Inverted = cfg.driveInverted()
-            ? InvertedValue.Clockwise_Positive : InvertedValue.CounterClockwise_Positive;
+        driveConfig.MotorOutput.Inverted = inverted(cal.deviceDriveInverted());
         driveConfig.MotorOutput.NeutralMode = NeutralModeValue.Brake;
         driveConfig.Feedback.SensorToMechanismRatio = Resolved.Swerve.driveGearRatio();
         driveConfig.CurrentLimits.StatorCurrentLimit = Resolved.Swerve.driveCurrentLimit();
@@ -99,8 +105,7 @@ public class ModuleIOTalonFX implements ModuleIO {
         driveTalon.setPosition(0);
         PhoenixUtil.warnIfUnlicensed(Resolved.Swerve.driveFoc(), "Swerve drive", driveTalon);
 
-        turnConfig.MotorOutput.Inverted = cfg.turnInverted()
-            ? InvertedValue.Clockwise_Positive : InvertedValue.CounterClockwise_Positive;
+        turnConfig.MotorOutput.Inverted = inverted(cal.deviceTurnInverted());
         turnConfig.MotorOutput.NeutralMode = NeutralModeValue.Brake;
         turnConfig.Feedback.FeedbackRemoteSensorID = cfg.cancoderId();
         turnConfig.Feedback.FeedbackSensorSource = steerSensorSource(turnTalon);
@@ -122,11 +127,13 @@ public class ModuleIOTalonFX implements ModuleIO {
         turnAppliedVolts = turnTalon.getMotorVoltage();
         turnCurrent = turnTalon.getSupplyCurrent();
         turnAbsolutePosition = cancoder.getAbsolutePosition();
+        turnRotorPosition = turnTalon.getRotorPosition();
 
         // Position signals run at the odometry rate; everything else at 50 Hz.
         BaseStatusSignal.setUpdateFrequencyForAll(Resolved.Swerve.odometryFrequencyHz(), drivePosition, turnPosition);
         BaseStatusSignal.setUpdateFrequencyForAll(50.0,
-            driveVelocity, driveAppliedVolts, driveCurrent, turnVelocity, turnAppliedVolts, turnCurrent, turnAbsolutePosition);
+            driveVelocity, driveAppliedVolts, driveCurrent, turnVelocity, turnAppliedVolts, turnCurrent, turnAbsolutePosition,
+            turnRotorPosition);
         driveTalon.optimizeBusUtilization();
         turnTalon.optimizeBusUtilization();
         cancoder.optimizeBusUtilization();
@@ -170,6 +177,10 @@ public class ModuleIOTalonFX implements ModuleIO {
         inputs.turnVelocityRadPerSec = turnVelocity.getValueAsDouble() * 2.0 * Math.PI;
         inputs.turnAppliedVolts = turnAppliedVolts.getValueAsDouble();
         inputs.turnCurrentAmps = turnCurrent.getValueAsDouble();
+        // The rotor, not the CANcoder-fed position above: the calibration
+        // routine compares the motor's own direction with the encoder's.
+        BaseStatusSignal.refreshAll(turnRotorPosition);
+        inputs.turnMotorPositionRad = turnRotorPosition.getValueAsDouble() * 2.0 * Math.PI / Resolved.Swerve.turnGearRatio();
 
         // Drain the high-frequency odometry samples collected since last loop.
         inputs.odometryTimestamps = timestampQueue.stream().mapToDouble(Double::doubleValue).toArray();
@@ -234,6 +245,20 @@ public class ModuleIOTalonFX implements ModuleIO {
     @Override
     public void setTurnCurrentLimit(double amps) {
         turnTalon.getConfigurator().apply(statorLimit(amps));
+    }
+
+    @Override
+    public void setCalibration(double encoderOffsetRotations, boolean driveInverted, boolean turnInverted) {
+        cancoderConfig.MagnetSensor.MagnetOffset = encoderOffsetRotations;
+        cancoder.getConfigurator().apply(cancoderConfig.MagnetSensor);
+        driveConfig.MotorOutput.Inverted = inverted(driveInverted);
+        driveTalon.getConfigurator().apply(driveConfig.MotorOutput);
+        turnConfig.MotorOutput.Inverted = inverted(turnInverted);
+        turnTalon.getConfigurator().apply(turnConfig.MotorOutput);
+    }
+
+    private static InvertedValue inverted(boolean inverted) {
+        return inverted ? InvertedValue.Clockwise_Positive : InvertedValue.CounterClockwise_Positive;
     }
 
     private static CurrentLimitsConfigs statorLimit(double amps) {

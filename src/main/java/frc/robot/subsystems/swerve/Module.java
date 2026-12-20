@@ -9,20 +9,52 @@ import edu.wpi.first.math.kinematics.SwerveModuleState;
 import edu.wpi.first.math.system.plant.DCMotor;
 
 import frc.robot.hardware.Resolved;
+import frc.robot.hardware.SwerveCalibration;
 
 /**
  * One swerve module: wraps a {@link ModuleIO}, converts wheel radians to meters,
  * optimizes/cosine-scales the commanded state, and exposes its state/position.
+ *
+ * <p>A REFUSED module (every module while any one has no measured or typed
+ * encoder offset or inversion on a real robot, or while the calibration
+ * routine runs; {@link Swerve} refuses all four together)
+ * commands neutral output on every call that would otherwise move it. A wrong
+ * steer inversion turns the steer loop into positive feedback and spins the
+ * wheel, so a guess is never driven.
  */
 public class Module {
 
     private final ModuleIO io;
     private final ModuleIOInputsAutoLogged inputs = new ModuleIOInputsAutoLogged();
     private final int index;
+    private boolean refused = false;
 
     public Module(ModuleIO io, int index) {
         this.io = io;
         this.index = index;
+    }
+
+    /** Refuse (or allow again) every command that would move this module. */
+    public void setRefused(boolean refused) {
+        this.refused = refused;
+        if (refused) {
+            stop();
+        }
+    }
+
+    public boolean isRefused() { return refused; }
+
+    /** Write an encoder offset and inversions into the devices (see {@link ModuleIO#setCalibration}). */
+    public void setCalibration(double encoderOffsetRotations, boolean driveInverted, boolean turnInverted) {
+        io.setCalibration(encoderOffsetRotations, driveInverted, turnInverted);
+    }
+
+    /** This loop's readings for the calibration routine, in rotations. */
+    public SwerveCalibration.Routine.Reading calibrationReading() {
+        return new SwerveCalibration.Routine.Reading(
+            inputs.turnAbsolutePosition.getRotations(),
+            inputs.turnMotorPositionRad / (2.0 * Math.PI),
+            inputs.drivePositionRad / (2.0 * Math.PI));
     }
 
     /** Refresh + log this module's inputs. Called once per loop by {@link Swerve}. */
@@ -47,6 +79,10 @@ public class Module {
      * and converted to volts through the drive motor model.
      */
     public SwerveModuleState runSetpoint(SwerveModuleState state, Translation2d wheelForceNewtons) {
+        if (refused) {
+            stop();
+            return new SwerveModuleState(0.0, getAngle());
+        }
         // Copy first: optimize() mutates in place, and the caller logs the ORIGINAL
         // setpoint separately from the optimized one returned here.
         SwerveModuleState optimized = new SwerveModuleState(state.speedMetersPerSecond, state.angle);
@@ -71,6 +107,10 @@ public class Module {
 
     /** Drive open-loop at a voltage with the wheel pointed straight (SysId). */
     public void runCharacterization(double volts) {
+        if (refused) {
+            stop();
+            return;
+        }
         io.setTurnPosition(new Rotation2d());
         io.setDriveOpenLoop(volts);
     }

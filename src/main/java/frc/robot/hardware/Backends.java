@@ -92,12 +92,17 @@ public final class Backends {
         }
     }
 
+    /** The offset and inversions a real module runs with: typed, measured, or missing. */
+    private static SwerveCalibration.Applied calibration(ModuleConfig cfg) {
+        return SwerveCalibration.boot().module(SwerveCalibration.Corner.of(cfg));
+    }
+
     public static ModuleIO module(Mode mode, ModuleConfig cfg) {
         switch (BackendChoice.module(mode, selection())) {
             case TALONFX:
-                return new ModuleIOTalonFX(cfg);
+                return new ModuleIOTalonFX(cfg, calibration(cfg));
             case SPARK:
-                return new ModuleIONeo(cfg);
+                return new ModuleIONeo(cfg, calibration(cfg));
             case SIM:
                 return new ModuleIOSim();
             default:

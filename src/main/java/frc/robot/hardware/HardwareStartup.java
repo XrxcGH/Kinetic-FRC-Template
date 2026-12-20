@@ -40,9 +40,14 @@ public final class HardwareStartup {
 
     private HardwareStartup() {}
 
-    /** Records the selection and every resolved value as log metadata. Call before {@code Logger.start()}. */
+    /**
+     * Records the selection, every resolved value, and the swerve calibration
+     * the robot booted with (each module's offset and inversions and where they
+     * came from) as log metadata. Call before {@code Logger.start()}.
+     */
     public static void recordMetadata() {
         Resolved.shipped().metadata().forEach(Logger::recordMetadata);
+        SwerveCalibration.boot().metadata().forEach(Logger::recordMetadata);
     }
 
     /**
@@ -60,6 +65,15 @@ public final class HardwareStartup {
         Result r = new Result(problems);
         for (String line : Resolved.shipped().report()) {
             System.out.println(PREFIX + line);
+        }
+        // Not an error: the robot code starts, and Swerve refuses the modules
+        // that are missing a value until they are measured (HIGH alert).
+        SwerveCalibration.Status calibration = SwerveCalibration.boot();
+        for (String line : calibration.report()) {
+            System.out.println(PREFIX + line);
+        }
+        if (calibration.refusesAny()) {
+            System.out.println(PREFIX + "WARNING: " + calibration.refusal());
         }
         for (Problem p : r.notes()) {
             System.out.println(PREFIX + "NOTE: " + p.message());
