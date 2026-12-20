@@ -2,6 +2,10 @@
 
 What changed in each version of the Kinetic FRC Template. The newest version is at the top.
 
+## Unreleased
+
+- **Docs**: a NOTICE file names the template's copyright and the libraries that keep their own licenses, and the README ends with the Groundwork footer.
+
 ## 1.0.0
 
 The first release of the Kinetic FRC Template: a state-based Java robot project for WPILib 2026 and the roboRIO, with AdvantageKit deterministic replay, swerve, PathPlanner and Choreo autonomous, Elastic, live tuning, and simulation.

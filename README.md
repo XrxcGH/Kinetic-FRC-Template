@@ -1168,4 +1168,6 @@ back to this list once the robot drives.
 The AdvantageKit IO-layer and deterministic-replay structure and the
 `LocalADStarAK` pathfinder follow the patterns popularized by **Team 6328
 (Mechanical Advantage)**, and the utility and hardware-abstraction design was
-informed by **Team 4738 (Patribots)**. Licensed under the Apache License 2.0.
+informed by **Team 4738 (Patribots)**. Licensed under the Apache License 2.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+<p align="center"><a href="https://groundworkrobotics.org"><img src="docs/assets/groundwork-mark.svg" width="28" height="28" alt="Groundwork Robotics"></a><br><sub>A GROUNDWORK ROBOTICS PROJECT</sub></p>
