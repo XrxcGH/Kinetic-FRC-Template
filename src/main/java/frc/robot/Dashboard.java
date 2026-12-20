@@ -135,6 +135,12 @@ public class Dashboard {
         "Swerve gyro disconnected - heading falls back to wheel-delta integration.", AlertType.kError);
     private final Alert modulesDisconnectedAlert = new Alert(
         "One or more swerve modules are not responding on CAN.", AlertType.kError);
+    // A module with no encoder offset or inversion (typed or measured) refuses
+    // to drive; this names it and the routine that measures it.
+    private final Alert swerveUncalibratedAlert = new Alert("", AlertType.kError);
+    // A measured steer inversion the module preset disagrees with, a drive
+    // pattern that suggests a wheel was pointed wrong, or a file not written.
+    private final Alert swerveCalibrationCheckAlert = new Alert("", AlertType.kWarning);
     private final Alert cameraDisconnectedAlert = new Alert(
         "One or more vision cameras are disconnected.", AlertType.kWarning);
     private final Alert allianceUnknownAlert = new Alert(
@@ -481,6 +487,16 @@ public class Dashboard {
 
         gyroDisconnectedAlert.set(!swerve.isGyroConnected());
         modulesDisconnectedAlert.set(!swerve.areModulesConnected());
+        String refusal = swerve.getCalibrationRefusal();
+        if (!refusal.isEmpty()) {
+            swerveUncalibratedAlert.setText(refusal);
+        }
+        swerveUncalibratedAlert.set(!refusal.isEmpty());
+        String calibrationWarning = swerve.getCalibrationWarning();
+        if (!calibrationWarning.isEmpty()) {
+            swerveCalibrationCheckAlert.setText(calibrationWarning);
+        }
+        swerveCalibrationCheckAlert.set(!calibrationWarning.isEmpty());
 
         boolean allCamerasUp = true;
         for (int i = 0; i < vision.getCameraCount(); i++) {
@@ -525,11 +541,13 @@ public class Dashboard {
         dirtyBuildAlert.set("true".equals(BuildConstants.GIT_DIRTY));
 
         // One boolean the drive team can stage the robot on: all hardware
-        // answering, alliance known, controllers plugged in. Vision readiness is
+        // answering, every swerve module calibrated, alliance known, controllers
+        // plugged in. Vision readiness is
         // separate so a tag-less pit doesn't mask a hardware problem.
         boolean ready = disconnected.isEmpty()
             && swerve.isGyroConnected()
             && swerve.areModulesConnected()
+            && !swerve.isDriveRefused()
             && dsAttached
             && AllianceFlipUtil.isAllianceKnown()
             && DriverStation.isJoystickConnected(0)

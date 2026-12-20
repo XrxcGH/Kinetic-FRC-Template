@@ -32,6 +32,10 @@ public interface ModuleIO {
         public double turnVelocityRadPerSec = 0.0;
         public double turnAppliedVolts = 0.0;
         public double turnCurrentAmps = 0.0;
+        // The steer motor's own position, in WHEEL radians and in the direction
+        // its positive output turns it (not the absolute encoder). Read by the
+        // swerve calibration routine to measure the steer inversion.
+        public double turnMotorPositionRad = 0.0;
 
         // High-frequency odometry samples for this loop (one entry per sample).
         public double[] odometryTimestamps = new double[0];
@@ -82,4 +86,13 @@ public interface ModuleIO {
     /** Re-apply the steer motor's current limit live (amps). Same enabled-freeze
      *  as {@link #setDriveCurrentLimit}. */
     default void setTurnCurrentLimit(double amps) {}
+
+    /**
+     * Write an encoder offset (rotations, into the absolute encoder's own
+     * offset, so it is applied in exactly one place) and the two motor
+     * inversions into the devices. Called by the swerve calibration routine:
+     * with (0, false, false) while it measures, and with the values the module
+     * runs with when it finishes or stops. Never called while enabled.
+     */
+    default void setCalibration(double encoderOffsetRotations, boolean driveInverted, boolean turnInverted) {}
 }

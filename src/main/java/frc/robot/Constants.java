@@ -235,10 +235,15 @@ public final class Constants {
      * The gear ratios, the wheel size, the current limits, and the odometry rate
      * below are AUTO and follow {@link Hardware#SWERVE_MODULE} and
      * {@link Hardware#MODULE_RATIO}. The CAN IDs, the encoder offsets, and the
-     * gains carry over.
+     * gains carry over. The module inversions do not: after a change of motor
+     * family (TalonFX to SPARK or back) the robot refuses to drive until they
+     * are measured again, whether they came from the calibration file or were
+     * pinned here; see the per-module block.
      *
-     * Get the module CAN IDs, CANcoder offsets, and gains from the CTRE Tuner X
-     * Swerve Project Generator / SysId and paste them into the fields below.
+     * Get the module CAN IDs and gains from the CTRE Tuner X Swerve Project
+     * Generator / SysId and paste them into the fields below. The encoder
+     * offsets and inversions are measured on the robot by the Calibrate swerve
+     * routine in Test mode.
      */
     public static final class SwerveConstants {
 
@@ -359,12 +364,31 @@ public final class Constants {
         // it from CAD or SysId.
         public static final double ROBOT_MOI = AUTO; // VERIFY/FIXED/AUTO
 
-        // --- Per-module hardware (ADD CAN IDs + VERIFY offsets/inversions) ---
+        // --- Per-module hardware (ADD CAN IDs; offsets and inversions are measured) ---
         // encoderOffsetRotations: the CANcoder MagnetOffset (rotations). It is
-        // ADDED to the raw reading, so with the wheel pointed straight forward
-        // enter the NEGATED absolute reading. (Tuner X's swerve setup reports a
-        // ready-to-use, already-negated offset.) VERIFY: a straight wheel must
-        // then read 0.
+        // ADDED to the raw reading, so a wheel pointed straight forward reads 0.
+        // driveInverted, turnInverted: which way each motor is mounted.
+        //
+        // AUTO, all three: the robot measures them. Put it in Test mode,
+        // leave it disabled, and press Next on /SwerveCalibration/Next: point the
+        // wheels forward, turn each a quarter turn counterclockwise, point them
+        // forward again, push the robot forward. The robot stores the result in
+        // /home/lvuser/calibration/swerve-offsets.json (not in Preferences,
+        // which any dashboard can write) and prints a paste-ready line per
+        // module. Until a module has all three, the robot REFUSES TO DRIVE and
+        // raises an alert naming it: a guessed zero or a guessed inversion is how
+        // a steer motor ends up fighting its own encoder.
+        //
+        // A typed value wins over the file: paste the printed line, for example
+        //   new ModuleConfig(2, 3, 4, 0.1234, false, true, "TALONFX")
+        // to pin a module in source control (do this before an event, in case a
+        // roboRIO is swapped). null for an inversion and AUTO for an offset
+        // mean "measured". The last field is the motor family the inversions
+        // were measured with ("TALONFX" or "SPARK"): pinned inversions apply
+        // only while that family is fitted, so after a DRIVE_MOTOR or
+        // STEER_MOTOR swap to the other family the robot refuses to drive until
+        // they are measured again. new ModuleConfig(2, 3, 4, 0.1234) pins only
+        // the offset, which does not depend on the motors.
         //
         // FIXED, all six fields. A CAN ID is which wire goes where; an inversion
         // is which way a motor is bolted in; an encoder offset is where a wheel
@@ -374,12 +398,22 @@ public final class Constants {
         // silently re-defines "straight ahead" for one module, and the robot then
         // drives crabbed in a way that looks like a gain problem.
         public record ModuleConfig(int driveId, int turnId, int cancoderId,
-            double encoderOffsetRotations, boolean driveInverted, boolean turnInverted) {}
+                double encoderOffsetRotations, Boolean driveInverted, Boolean turnInverted, String motorFamily) {
+            /** CAN IDs only: the offset and both inversions are measured (AUTO). */
+            public ModuleConfig(int driveId, int turnId, int cancoderId) {
+                this(driveId, turnId, cancoderId, AUTO, null, null, null);
+            }
 
-        public static final ModuleConfig FRONT_LEFT  = new ModuleConfig(2, 3, 4, 0.0, false, true);   // ADD/VERIFY
-        public static final ModuleConfig FRONT_RIGHT = new ModuleConfig(5, 6, 7, 0.0, true, true);    // ADD/VERIFY
-        public static final ModuleConfig BACK_LEFT   = new ModuleConfig(8, 9, 10, 0.0, false, true);  // ADD/VERIFY
-        public static final ModuleConfig BACK_RIGHT  = new ModuleConfig(11, 12, 13, 0.0, true, true); // ADD/VERIFY
+            /** CAN IDs and a typed encoder offset: both inversions are measured. */
+            public ModuleConfig(int driveId, int turnId, int cancoderId, double encoderOffsetRotations) {
+                this(driveId, turnId, cancoderId, encoderOffsetRotations, null, null, null);
+            }
+        }
+
+        public static final ModuleConfig FRONT_LEFT  = new ModuleConfig(2, 3, 4);    // ADD; offset and inversions AUTO
+        public static final ModuleConfig FRONT_RIGHT = new ModuleConfig(5, 6, 7);    // ADD; offset and inversions AUTO
+        public static final ModuleConfig BACK_LEFT   = new ModuleConfig(8, 9, 10);   // ADD; offset and inversions AUTO
+        public static final ModuleConfig BACK_RIGHT  = new ModuleConfig(11, 12, 13); // ADD; offset and inversions AUTO
         public static final ModuleConfig[] MODULE_CONFIGS = { FRONT_LEFT, FRONT_RIGHT, BACK_LEFT, BACK_RIGHT };
     }
 
