@@ -105,6 +105,7 @@ public final class HardwareValidation {
         checkVendorLibraries(s, sw, out);
         checkSwerveValues(s, sw, out, reported);
         checkMechanisms(r, out, reported);
+        checkIntakeFamilies(s, out);
         checkLiveRanges(r, ranges, out);
         checkElectronics(s, out);
         return new Result(out);
@@ -351,6 +352,27 @@ public final class HardwareValidation {
         if (Double.isFinite(ceiling) && v.value() > ceiling) {
             error(out, v.field(), m + " " + what + " " + fmt(v.value()) + " A (" + v.field() + ") is above the "
                 + fmt(ceiling) + " A ceiling.");
+        }
+    }
+
+    /** One intake IO drives both intake motors, so both must be on one controller family. */
+    private static void checkIntakeFamilies(HardwareSelection s, List<Problem> out) {
+        Motor pivot = null;
+        Motor roller = null;
+        for (MechanismInputs m : s.mechanisms()) {
+            if (m.name().equals("IntakePivot")) {
+                pivot = m.motor();
+            } else if (m.name().equals("IntakeRoller")) {
+                roller = m.motor();
+            }
+        }
+        if (pivot == null || roller == null || pivot == Motor.AUTO || roller == Motor.AUTO) {
+            return;
+        }
+        if ((pivot.controller() == Controller.TALONFX) != (roller.controller() == Controller.TALONFX)) {
+            error(out, "IntakeConstants.ROLLER_MOTOR", "IntakeConstants.PIVOT_MOTOR is " + family(pivot)
+                + "-family and ROLLER_MOTOR is " + family(roller) + "-family. One intake IO drives both "
+                + "motors, so put both on TalonFX or both on SPARK.");
         }
     }
 

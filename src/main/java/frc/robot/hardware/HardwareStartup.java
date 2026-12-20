@@ -22,7 +22,9 @@ import frc.robot.hardware.HardwareValidation.Result;
  *       metadata so a log names the hardware and the numbers that produced
  *       it.</li>
  *   <li>{@link #check(boolean)}: the selection is checked before anything is
- *       built. Errors throw with the full list, so the robot code does not start
+ *       built, by {@link HardwareValidation} and by
+ *       {@link BackendChoice#notBuiltYet} (a backend this branch has no IO for
+ *       yet). Errors throw with the full list, so the robot code does not start
  *       and the Driver Station shows every problem at once. Warnings are printed
  *       and raised as warning alerts. Notes (a value that came from a default the
  *       team should know about) are printed.</li>
@@ -51,7 +53,10 @@ public final class HardwareStartup {
      * @return the result, when it has no errors
      */
     public static Result check(boolean real) {
-        Result r = HardwareValidation.check(HardwareSelection.shipped(), List.of(), real);
+        HardwareSelection sel = Resolved.shipped().selection();
+        List<Problem> problems = new ArrayList<>(HardwareValidation.check(sel, List.of(), real).problems());
+        problems.addAll(BackendChoice.notBuiltYet(sel));
+        Result r = new Result(problems);
         for (String line : Resolved.shipped().report()) {
             System.out.println(PREFIX + line);
         }
