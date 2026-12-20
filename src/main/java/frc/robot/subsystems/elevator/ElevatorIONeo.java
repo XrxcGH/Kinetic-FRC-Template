@@ -25,7 +25,7 @@ import frc.robot.util.SparkUtil;
 /**
  * NEO (Spark MAX) version of the {@link Elevator} hardware: two NEOs, right
  * following left, MAXMotion position in inches with on-controller kS/kV/kG
- * feedforward. Selected when {@link ElevatorConstants#MOTOR_TYPE} is NEO.
+ * feedforward. Selected when {@link ElevatorConstants#MOTOR} is NEO.
  *
  * GAIN UNITS: {@link ElevatorConstants} gains are PHOENIX units (volts per DRUM
  * ROTATION). The REV loop runs voltage-compensated duty cycle over INCHES, so

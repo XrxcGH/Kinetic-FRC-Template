@@ -8,7 +8,7 @@ import edu.wpi.first.math.kinematics.SwerveModulePosition;
 import edu.wpi.first.math.kinematics.SwerveModuleState;
 import edu.wpi.first.math.system.plant.DCMotor;
 
-import frc.robot.Constants.SwerveConstants;
+import frc.robot.hardware.Resolved;
 
 /**
  * One swerve module: wraps a {@link ModuleIO}, converts wheel radians to meters,
@@ -33,9 +33,7 @@ public class Module {
 
     // Motor model for converting a wheel force feedforward to volts - matched to
     // the configured drive motor (Kraken kT/R differ from NEO by ~2.7x).
-    private static final DCMotor DRIVE_MOTOR_MODEL =
-        SwerveConstants.MODULE_MOTOR == SwerveConstants.ModuleMotor.KRAKEN
-            ? DCMotor.getKrakenX60(1) : DCMotor.getNEO(1);
+    private static final DCMotor DRIVE_MOTOR_MODEL = Resolved.Swerve.driveDcMotor(1);
 
     /** Command a module state (optimized so the wheel never turns more than 90 deg). */
     public SwerveModuleState runSetpoint(SwerveModuleState state) {
@@ -60,13 +58,13 @@ public class Module {
         // Force along the (optimized) wheel direction -> wheel torque -> motor
         // torque -> amps -> volts of extra feedforward.
         double forceAlongWheel = wheelForceNewtons.rotateBy(optimized.angle.unaryMinus()).getX();
-        double motorTorque = forceAlongWheel * SwerveConstants.WHEEL_RADIUS_METERS / SwerveConstants.DRIVE_GEAR_RATIO;
+        double motorTorque = forceAlongWheel * Resolved.Swerve.wheelRadiusMeters() / Resolved.Swerve.driveGearRatio();
         double ffVolts = motorTorque / DRIVE_MOTOR_MODEL.KtNMPerAmp * DRIVE_MOTOR_MODEL.rOhms;
         if (!Double.isFinite(ffVolts)) {
             ffVolts = 0.0; // never forward a NaN into a motor controller
         }
 
-        io.setDriveVelocity(optimized.speedMetersPerSecond / SwerveConstants.WHEEL_RADIUS_METERS, ffVolts);
+        io.setDriveVelocity(optimized.speedMetersPerSecond / Resolved.Swerve.wheelRadiusMeters(), ffVolts);
         io.setTurnPosition(optimized.angle);
         return optimized;
     }
@@ -107,8 +105,8 @@ public class Module {
     public boolean isConnected() {
         return inputs.driveConnected && inputs.turnConnected && inputs.turnEncoderConnected;
     }
-    public double getPositionMeters() { return inputs.drivePositionRad * SwerveConstants.WHEEL_RADIUS_METERS; }
-    public double getVelocityMetersPerSec() { return inputs.driveVelocityRadPerSec * SwerveConstants.WHEEL_RADIUS_METERS; }
+    public double getPositionMeters() { return inputs.drivePositionRad * Resolved.Swerve.wheelRadiusMeters(); }
+    public double getVelocityMetersPerSec() { return inputs.driveVelocityRadPerSec * Resolved.Swerve.wheelRadiusMeters(); }
 
     public SwerveModulePosition getPosition() { return new SwerveModulePosition(getPositionMeters(), getAngle()); }
     public SwerveModuleState getState() { return new SwerveModuleState(getVelocityMetersPerSec(), getAngle()); }

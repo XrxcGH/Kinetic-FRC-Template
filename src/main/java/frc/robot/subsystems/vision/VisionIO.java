@@ -11,7 +11,7 @@ import org.littletonrobotics.junction.AutoLog;
  * The arrays are parallel and sized to the number of cameras.
  *
  * REAL/SIM use {@link VisionIOLimelight} or {@link VisionIOPhoton} (chosen by
- * {@link frc.robot.Constants.VisionConstants#BACKEND}); REPLAY uses a no-op.
+ * {@link frc.robot.Constants.Hardware#VISION}); REPLAY and NONE use a no-op.
  */
 public interface VisionIO {
 

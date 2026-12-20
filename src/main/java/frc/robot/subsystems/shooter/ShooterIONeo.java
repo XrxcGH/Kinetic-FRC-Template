@@ -27,7 +27,7 @@ import frc.robot.util.SparkUtil;
 /**
  * NEO (Spark MAX) version of the {@link Shooter} hardware: two NEOs in
  * closed-loop velocity (wheel rotations/sec) with a per-call kS/kV arbitrary FF
- * in volts. Selected when {@link ShooterConstants#MOTOR_TYPE} is NEO.
+ * in volts. Selected when {@link ShooterConstants#MOTOR} is NEO.
  *
  * GAIN UNITS: both vendors run this loop in wheel rot/s, so only the output
  * base differs - Phoenix kP is volts per rot/s of error, REV is duty cycle per

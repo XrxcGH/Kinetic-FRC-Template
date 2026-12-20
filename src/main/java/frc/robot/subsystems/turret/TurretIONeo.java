@@ -26,7 +26,7 @@ import frc.robot.util.SparkUtil;
 
 /**
  * NEO (Spark MAX) version of the {@link Turret} hardware: closed-loop position
- * in degrees with soft limits. Selected when {@link TurretConstants#MOTOR_TYPE}
+ * in degrees with soft limits. Selected when {@link TurretConstants#MOTOR}
  * is NEO.
  *
  * Gains in {@link TurretConstants} are PHOENIX units (volts per mechanism

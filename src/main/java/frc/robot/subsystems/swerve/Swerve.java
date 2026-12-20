@@ -34,6 +34,7 @@ import frc.robot.Constants;
 import frc.robot.Constants.AutoConstants;
 import frc.robot.Constants.SwerveConstants;
 import frc.robot.RobotState;
+import frc.robot.hardware.Resolved;
 import frc.robot.util.AllianceFlipUtil;
 import frc.robot.util.LoggedTunableNumber;
 import frc.robot.util.TunableSpec;
@@ -97,10 +98,6 @@ public class Swerve implements Subsystem {
     // ------------------------------------------------------------------
     private static final String GROUP = "Driving";
 
-    /** True when the modules are NEOs, which changes what a safe current limit is. */
-    private static final boolean NEO_MODULES =
-        SwerveConstants.MODULE_MOTOR == SwerveConstants.ModuleMotor.NEO;
-
     private final LoggedTunableNumber driveKs = new LoggedTunableNumber(
         TunableSpec.number("Swerve/DriveKs", SwerveConstants.DRIVE_kS)
             .label("Drive: voltage to just start rolling")
@@ -113,7 +110,7 @@ public class Swerve implements Subsystem {
                     + "Raise it if the robot ignores very small stick inputs.")
             .build());
     private final LoggedTunableNumber driveKv = new LoggedTunableNumber(
-        TunableSpec.number("Swerve/DriveKv", SwerveConstants.DRIVE_kV)
+        TunableSpec.number("Swerve/DriveKv", Resolved.Swerve.driveKv())
             .label("Drive: voltage per unit of wheel speed")
             .group(GROUP)
             .unit("volts per wheel radian/sec")
@@ -181,20 +178,18 @@ public class Swerve implements Subsystem {
     // hard the drivetrain is allowed to shove, under a driver who did not ask for
     // that. The edit is held and applied at the next disable.
     private final LoggedTunableNumber driveCurrentLimit = new LoggedTunableNumber(
-        TunableSpec.number("Swerve/DriveCurrentLimit",
-                NEO_MODULES ? SwerveConstants.DRIVE_CURRENT_LIMIT_NEO
-                            : SwerveConstants.DRIVE_STATOR_CURRENT_LIMIT)
+        TunableSpec.number("Swerve/DriveCurrentLimit", Resolved.Swerve.driveCurrentLimit())
             .label("Drive: motor current limit")
             .group(GROUP)
             .unit("amps")
             // The ceiling is a statement about the motor that is actually fitted:
             // a NEO held anywhere near the Kraken's 90 A figure overheats, so the
-            // control cannot be dragged there on a NEO robot.
-            .range(20.0, NEO_MODULES ? 80.0 : 120.0)
+            // control cannot be dragged there on a NEO robot (120 A on a Kraken,
+            // 80 A on a NEO; see frc.robot.hardware.Motor).
+            .range(20.0, Resolved.Swerve.driveCurrentCeiling())
             .step(1.0)
             .unsafeWhileEnabled()
-            .constant(NEO_MODULES ? "SwerveConstants.DRIVE_CURRENT_LIMIT_NEO"
-                                  : "SwerveConstants.DRIVE_STATOR_CURRENT_LIMIT")
+            .constant("SwerveConstants.DRIVE_CURRENT_LIMIT")
             .describe("How much current each drive motor may pull. Lower it if the robot "
                     + "browns out, trips breakers or cooks a motor while shoving; raise it if "
                     + "the robot cannot get out of its own way. Keep pathplanner/settings.json "
@@ -202,11 +197,11 @@ public class Swerve implements Subsystem {
                     + "robot is disabled.")
             .build());
     private final LoggedTunableNumber turnCurrentLimit = new LoggedTunableNumber(
-        TunableSpec.number("Swerve/SteerCurrentLimit", SwerveConstants.TURN_STATOR_CURRENT_LIMIT)
+        TunableSpec.number("Swerve/SteerCurrentLimit", Resolved.Swerve.steerCurrentLimit())
             .label("Steering: motor current limit")
             .group(GROUP)
             .unit("amps")
-            .range(10.0, 60.0)
+            .range(10.0, Resolved.Swerve.steerCurrentCeiling())
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("SwerveConstants.TURN_STATOR_CURRENT_LIMIT")
@@ -330,7 +325,7 @@ public class Swerve implements Subsystem {
             SwerveModulePosition[] positions = new SwerveModulePosition[4];
             for (int m = 0; m < 4; m++) {
                 positions[m] = new SwerveModulePosition(
-                    modules[m].getOdometryDrivePositionsRad()[i] * SwerveConstants.WHEEL_RADIUS_METERS,
+                    modules[m].getOdometryDrivePositionsRad()[i] * Resolved.Swerve.wheelRadiusMeters(),
                     modules[m].getOdometryTurnPositions()[i]);
             }
             if (gyroInputs.connected) {
@@ -397,7 +392,7 @@ public class Swerve implements Subsystem {
         }
         ChassisSpeeds discrete = ChassisSpeeds.discretize(speeds, Constants.LOOP_PERIOD_SECS);
         SwerveModuleState[] setpoints = kinematics.toSwerveModuleStates(discrete);
-        SwerveDriveKinematics.desaturateWheelSpeeds(setpoints, SwerveConstants.MAX_LINEAR_SPEED_MPS);
+        SwerveDriveKinematics.desaturateWheelSpeeds(setpoints, Resolved.Swerve.maxLinearSpeedMps());
         SwerveModuleState[] optimized = new SwerveModuleState[4];
         for (int i = 0; i < 4; i++) {
             Translation2d wheelForce = feedforwards == null ? Translation2d.kZero

@@ -13,7 +13,7 @@ import frc.robot.util.SparkUtil;
 
 /**
  * NEO (Spark MAX) version of the {@link EndEffector} hardware: one open-loop
- * roller claw. Selected when {@link EndEffectorConstants#MOTOR_TYPE} is NEO.
+ * roller claw. Selected when {@link EndEffectorConstants#MOTOR} is NEO.
  */
 public class EndEffectorIONeo implements EndEffectorIO {
 

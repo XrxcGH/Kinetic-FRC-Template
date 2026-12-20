@@ -10,7 +10,7 @@ import edu.wpi.first.math.geometry.Translation2d;
 import edu.wpi.first.math.kinematics.SwerveModuleState;
 import edu.wpi.first.math.system.plant.DCMotor;
 
-import frc.robot.Constants.SwerveConstants;
+import frc.robot.hardware.Resolved;
 import frc.robot.subsystems.swerve.Module;
 import frc.robot.subsystems.swerve.ModuleIO;
 
@@ -31,9 +31,9 @@ class SwerveUnitTest {
 
     @Test
     void driveKvMatchesMaxSpeedInWheelRadianUnits() {
-        double maxWheelRadPerSec = SwerveConstants.MAX_LINEAR_SPEED_MPS / SwerveConstants.WHEEL_RADIUS_METERS;
+        double maxWheelRadPerSec = Resolved.Swerve.maxLinearSpeedMps() / Resolved.Swerve.wheelRadiusMeters();
         double expectedKv = 12.0 / maxWheelRadPerSec;
-        assertEquals(expectedKv, SwerveConstants.DRIVE_kV, expectedKv * 0.15,
+        assertEquals(expectedKv, Resolved.Swerve.driveKv(), expectedKv * 0.15,
             "DRIVE_kV must be in V per WHEEL rad/s (~12V at free speed); a rotor-referenced"
                 + " value here makes the robot drive at a fraction of commanded speed");
     }
@@ -52,10 +52,9 @@ class SwerveUnitTest {
         // -> motor torque -> amps -> volts, using the configured motor's model.
         module.runSetpoint(new SwerveModuleState(1.0, Rotation2d.kZero), new Translation2d(100.0, 0.0));
 
-        DCMotor model = SwerveConstants.MODULE_MOTOR == SwerveConstants.ModuleMotor.KRAKEN
-            ? DCMotor.getKrakenX60(1) : DCMotor.getNEO(1);
-        double expected = 100.0 * SwerveConstants.WHEEL_RADIUS_METERS
-            / SwerveConstants.DRIVE_GEAR_RATIO / model.KtNMPerAmp * model.rOhms;
+        DCMotor model = Resolved.Swerve.driveDcMotor(1);
+        double expected = 100.0 * Resolved.Swerve.wheelRadiusMeters()
+            / Resolved.Swerve.driveGearRatio() / model.KtNMPerAmp * model.rOhms;
         assertEquals(expected, capturedFfVolts[0], 1e-9,
             "wheel-force FF must convert through the configured drive motor's kT and R");
     }

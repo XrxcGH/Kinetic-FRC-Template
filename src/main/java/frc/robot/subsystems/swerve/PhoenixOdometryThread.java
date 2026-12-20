@@ -13,6 +13,7 @@ import com.ctre.phoenix6.StatusSignal;
 import edu.wpi.first.wpilibj.RobotController;
 
 import frc.robot.Constants.SwerveConstants;
+import frc.robot.hardware.Resolved;
 
 /**
  * Samples Phoenix 6 status signals on a dedicated thread so the drivetrain's
@@ -101,12 +102,12 @@ public class PhoenixOdometryThread extends Thread {
             try {
                 if (isCANFD && signals.length > 0) {
                     // CANivore (CAN FD): signals are timesynced - block until all arrive.
-                    BaseStatusSignal.waitForAll(2.0 / SwerveConstants.ODOMETRY_FREQUENCY_HZ, signals);
+                    BaseStatusSignal.waitForAll(2.0 / Resolved.Swerve.odometryFrequencyHz(), signals);
                 } else {
                     // roboRIO bus (or nothing registered): waitForAll cannot block on
                     // multiple signals here, so poll at the odometry rate and fetch
                     // the freshest values.
-                    Thread.sleep((long) (1000.0 / SwerveConstants.ODOMETRY_FREQUENCY_HZ));
+                    Thread.sleep((long) (1000.0 / Resolved.Swerve.odometryFrequencyHz()));
                     if (signals.length > 0) {
                         BaseStatusSignal.refreshAll(signals);
                     }

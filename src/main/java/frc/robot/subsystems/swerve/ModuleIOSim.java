@@ -10,11 +10,11 @@ import edu.wpi.first.wpilibj.Timer;
 import edu.wpi.first.wpilibj.simulation.DCMotorSim;
 
 import frc.robot.Constants;
-import frc.robot.Constants.SwerveConstants;
+import frc.robot.hardware.Resolved;
 
 /**
  * Physics simulation of a swerve module (motor-agnostic - used in SIM regardless
- * of {@link SwerveConstants#MODULE_MOTOR}). Runs the closed loops with WPILib
+ * of {@link frc.robot.Constants.Hardware#DRIVE_MOTOR}). Runs the closed loops with WPILib
  * controllers so the module behaves like the real firmware. Gains here are
  * sim-only.
  *
@@ -52,9 +52,9 @@ public class ModuleIOSim implements ModuleIO {
         DCMotor driveMotor = DCMotor.getKrakenX60(1);
         DCMotor turnMotor = DCMotor.getKrakenX60(1);
         driveSim = new DCMotorSim(
-            LinearSystemId.createDCMotorSystem(driveMotor, 0.025, SwerveConstants.DRIVE_GEAR_RATIO), driveMotor);
+            LinearSystemId.createDCMotorSystem(driveMotor, 0.025, Resolved.Swerve.driveGearRatio()), driveMotor);
         turnSim = new DCMotorSim(
-            LinearSystemId.createDCMotorSystem(turnMotor, 0.004, SwerveConstants.TURN_GEAR_RATIO), turnMotor);
+            LinearSystemId.createDCMotorSystem(turnMotor, 0.004, Resolved.Swerve.turnGearRatio()), turnMotor);
         turnController.enableContinuousInput(-Math.PI, Math.PI);
     }
 
