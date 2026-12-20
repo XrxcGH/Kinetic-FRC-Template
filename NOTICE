@@ -1,0 +1,12 @@
+Kinetic FRC Template
+Copyright 2026 Eric Dean
+
+The Kinetic FRC Template is licensed under the Apache License, Version 2.0. The
+full text is in the LICENSE file that comes with this NOTICE.
+
+WPILib, the vendor libraries named in vendordeps/ (AdvantageKit, CTRE Phoenix 6,
+REVLib, PathPlannerLib, and PhotonLib), and GradleRIO keep their own licenses.
+Gradle downloads them; they are not part of this repository.
+
+FIRST, FIRST Robotics Competition, and FRC are trademarks of FIRST (For
+Inspiration and Recognition of Science and Technology).
