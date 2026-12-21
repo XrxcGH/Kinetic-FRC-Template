@@ -5,6 +5,7 @@ What changed in each version of the Kinetic FRC Template. The newest version is 
 ## Unreleased
 
 - **Docs**: a NOTICE file names the template's copyright and the libraries that keep their own licenses, and the README ends with the Groundwork footer.
+- **Docs**: CONTRIBUTING.md, CODE_OF_CONDUCT.md, and SECURITY.md say how to help, how people treat each other, and how to report a security problem privately, and a DCO check asks outside contributors to sign off every commit in a pull request.
 
 ## 1.0.0
 
