@@ -1013,7 +1013,8 @@ somewhere nobody expects, so:
 - If the tags put the robot up to 2 m (`VisionConstants.MAX_AUTO_CORRECTION_METERS`)
   beside its pose on the way, the pose moves to the tags **slowly** (0.5 m/s), and the
   robot goes back to its path without a jump.
-- If they put it farther away than that for 2 seconds, the auto **stops**.
+- If they put it farther away than that, in 10 frames that agree and for at least
+  0.3 s, the auto **stops**.
 - If a step throws an error, the auto stops, the Driver Station shows the error, and
   teleop works as usual.
 - If the auto's files cannot be read, it does not run, and an alert names the auto.

@@ -250,9 +250,12 @@ public class Turret {
      * first sets every mechanism to its safe default and then aims, in the same loop.
      */
     private void updateTrackingRate() {
-        if (tracking && wasTracking) {
+        double rate = (targetDegrees - previousTarget) / Constants.LOOP_PERIOD_SECS;
+        // A faster one is a step to a new aim, not something to follow: a turret that
+        // sweeps toward it must not count as on target on the way.
+        if (tracking && wasTracking && Math.abs(rate) <= TurretConstants.MAX_TRACKING_RATE) {
             // Averaged over a few loops, because the aim jitters with the pose.
-            trackingRate = targetRate.calculate((targetDegrees - previousTarget) / Constants.LOOP_PERIOD_SECS);
+            trackingRate = targetRate.calculate(rate);
         } else {
             targetRate.reset();
             trackingRate = 0.0;

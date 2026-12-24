@@ -50,6 +50,7 @@ class ShootingGateTest {
     private static double flywheelFactor; // 1.0 = exactly the asked speed
     private static double turretErrorDeg;
     private static double turretExtraDegPerSec;
+    private static double turretMaxDegPerSec;
 
     private static String held = ""; // why the last held loop did not feed
 
@@ -70,8 +71,9 @@ class ShootingGateTest {
 
             @Override
             public void setAngle(double degrees, double velocityRps) {
-                velocity = (degrees - angle) / Constants.LOOP_PERIOD_SECS;
-                angle = degrees;
+                velocity = Math.max(-turretMaxDegPerSec,
+                    Math.min(turretMaxDegPerSec, (degrees - angle) / Constants.LOOP_PERIOD_SECS));
+                angle += velocity * Constants.LOOP_PERIOD_SECS;
             }
 
             @Override
@@ -117,6 +119,7 @@ class ShootingGateTest {
         flywheelFactor = 1.0;
         turretErrorDeg = 0.0;
         turretExtraDegPerSec = 0.0;
+        turretMaxDegPerSec = 1e9;
         stand(3.0, 180.0);
         feeds(50, new ChassisSpeeds());
     }
@@ -181,6 +184,22 @@ class ShootingGateTest {
         feeds(2, new ChassisSpeeds());
         assertEquals(0, feeds());
         assertFalse(superstructure.isShotInTableRange());
+    }
+
+    /** After a jump of the aim, no piece may leave while the turret still sweeps to the new one. */
+    @Test
+    void aStepOfTheAimHoldsThePieceUntilTheTurretIsThere() {
+        turretMaxDegPerSec = 300.0; // 30 degrees in 5 loops
+        stand(3.0, 150.0);
+        int fed = 0;
+        for (int i = 0; i < 40; i++) {
+            if (feeds(1, new ChassisSpeeds()) == 1) {
+                fed++;
+                assertEquals(turret.getTargetDegrees(), turret.getAngleDegrees(),
+                    Constants.TurretConstants.ALLOWED_ERROR, "loop " + i);
+            }
+        }
+        assertTrue(fed > 20, "and then it shoots: " + fed);
     }
 
     /** The turret has to turn to follow the target, and that is not "still moving to the aim". */

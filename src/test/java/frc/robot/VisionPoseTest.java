@@ -225,9 +225,16 @@ class VisionPoseTest {
         h.run(0.5);
         assertTrue(h.speed() > 0.5);
         h.camera.seen = () -> new Pose2d(h.pose().getX(), 7.0, h.pose().getRotation()); // 3 m off
-        h.run(2.5);
-        assertEquals(0.0, h.speed(), 0.05);
-        assertTrue(h.pose().getX() < 13.0, "it stopped on the way: " + h.pose());
+        double from = h.pose().getX();
+        int loops = 0;
+        while (h.speed() > 0.05 && loops < 100) {
+            h.run(Constants.LOOP_PERIOD_SECS);
+            loops++;
+        }
+        String how = String.format("stopped after %.2f s and %.2f m", loops * Constants.LOOP_PERIOD_SECS,
+            h.pose().getX() - from);
+        System.out.println("[VisionPoseTest] pose 3 m wrong: " + how);
+        assertTrue(loops * Constants.LOOP_PERIOD_SECS <= 0.6, how);
         assertEquals(4.0, h.pose().getY(), 0.2, "and the pose did not move to the tags");
     }
 

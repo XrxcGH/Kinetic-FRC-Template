@@ -803,6 +803,9 @@ public final class Constants {
         public static final double MAX_ANGLE = 180.0;  // TUNE/LIVE VERIFY
         public static final double ALLOWED_ERROR = 1.5; // TUNE/LIVE (deg)
         public static final double AT_TARGET_MAX_VELOCITY = 15.0; // TUNE/LIVE deg/s ("at target" must also be slow)
+        // An aim that moves faster than this is a jump to a new aim, and the robot
+        // holds the piece until the turret has arrived there.
+        public static final double MAX_TRACKING_RATE = 120.0; // TUNE (deg/s)
 
         // NOT LIVE: the stick deadband is a controller property, not a robot one.
         public static final double MANUAL_DEADBAND = 0.1;
@@ -1244,9 +1247,11 @@ public final class Constants {
         //   up to MAX_POSE_JUMP_SINGLE_METERS (0.75 m): each frame corrects the pose a little.
         //   up to MAX_AUTO_CORRECTION_METERS (2 m): after SNAP_FRAMES frames that agree,
         //     the pose moves to the tags slowly, and the robot follows it back to its path.
-        //   farther, for POSE_JUMP_BYPASS_SEC: the auto stops. The pose is not to be trusted.
+        //   farther: after SNAP_FRAMES frames that agree, and at least AUTO_STOP_SEC, the
+        //     auto stops. The robot could drive meters in the time that teleop waits.
         // Before the start the limit is AutoConstants.MAX_START_ERROR_METERS (1 m).
         public static final double MAX_AUTO_CORRECTION_METERS = 2.0; // TUNE: clearly more than MAX_START_ERROR_METERS
+        public static final double AUTO_STOP_SEC = 0.3; // TUNE: counted from the first frame that disagreed
         // The robot drives at most about this much faster than its path meanwhile.
         public static final double AUTO_CORRECTION_MPS = 0.5; // TUNE
         // The slow correction ends here, and each frame corrects the rest as usual.

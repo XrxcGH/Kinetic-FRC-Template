@@ -199,7 +199,7 @@ public class Vision {
                     + "accepted and it can never find itself. After this long with nothing "
                     + "accepted, several frames in a row that agree with each other snap the "
                     + "robot into place. That never happens during autonomous: there "
-                    + "a small error is corrected slowly, and a big one stops the auto after this long.")
+                    + "a small error is corrected slowly, and a big one stops the auto much sooner than this.")
             .build());
 
     // ---- How much to trust the cameras, versus the wheels and the gyro ----
@@ -415,17 +415,19 @@ public class Vision {
     }
 
     /**
-     * Disputed for longer than POSE_JUMP_BYPASS_SEC. In autonomous only a big
-     * error counts, because {@link #easeToTags} corrects a small one.
+     * Disputed for longer than POSE_JUMP_BYPASS_SEC. In autonomous only a big error
+     * counts, because {@link #easeToTags} corrects a small one, but it counts sooner.
      */
     @AutoLogOutput(key = "Vision/PoseWrong")
     public boolean isPoseWrong() {
+        if (DriverStation.isAutonomousEnabled()) {
+            return isPoseDisputed() && lastJump.getNorm() > VisionConstants.MAX_AUTO_CORRECTION_METERS
+                && Timer.getTimestamp() - firstJumpTime >= VisionConstants.AUTO_STOP_SEC;
+        }
         // Enabled, the time runs from the first frame that disagreed. While disabled
         // nothing drives, so a robot that has seen no tag yet is placed without a wait.
         double since = jumpsWhileDisabled ? lastFixTimestamp : firstJumpTime;
-        return isPoseDisputed() && Timer.getTimestamp() - since > poseJumpBypassSec.get()
-            && (!DriverStation.isAutonomousEnabled()
-                || lastJump.getNorm() > VisionConstants.MAX_AUTO_CORRECTION_METERS);
+        return isPoseDisputed() && Timer.getTimestamp() - since > poseJumpBypassSec.get();
     }
 
     /** Believes the tags at once if they dispute the pose. RobotContainer calls it as autonomous starts. */

@@ -119,7 +119,7 @@ class NobodyDrivesTest {
         h.run(0.5);
         assertTrue(h.robot.shooterTargetRps() > 0.0);
         h.camera.seen = () -> new Pose2d(h.pose().getX() + 3.0, 6.5, h.pose().getRotation());
-        h.run(2.5); // the cameras must disagree for 2 seconds
+        h.run(1.0);
         assertMechanismsOff();
     }
 
