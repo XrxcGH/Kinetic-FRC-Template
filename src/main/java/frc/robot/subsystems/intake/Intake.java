@@ -432,6 +432,8 @@ public class Intake {
     public void deploy() { setPivotAngle(deployedAngle.get()); }
     public void retract() { setPivotAngle(retractedAngle.get()); }
 
+    public void holdCurrentPivotAngle() { setPivotAngle(getPivotAngleDegrees()); }
+
     public void setPivotAngle(double degrees) {
         pivotTargetDegrees = clampToTravel(degrees);
         pivotActive = true;

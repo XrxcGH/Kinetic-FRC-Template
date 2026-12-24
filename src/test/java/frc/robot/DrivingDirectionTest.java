@@ -102,6 +102,6 @@ class DrivingDirectionTest {
         h.run(0.1);
         assertEquals(SuperState.AIM, h.robot.superstructureState());
         h.setMode(Mode.DISABLED);
-        assertEquals(SuperState.IDLE, h.robot.superstructureState());
+        assertEquals(SuperState.START, h.robot.superstructureState());
     }
 }

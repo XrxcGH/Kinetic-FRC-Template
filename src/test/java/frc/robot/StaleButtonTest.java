@@ -48,7 +48,7 @@ class StaleButtonTest {
         h.run(1.0);
         h.setMode(Mode.TELEOP);
         h.run(0.5);
-        assertEquals(SuperState.IDLE, h.robot.superstructureState());
+        assertEquals(SuperState.START, h.robot.superstructureState());
     }
 
     @Test
@@ -59,7 +59,7 @@ class StaleButtonTest {
         tap(h.operator, A);
         h.setMode(Mode.TELEOP); // straight from autonomous, with no disabled moment between
         h.run(0.5);
-        assertEquals(SuperState.IDLE, h.robot.superstructureState());
+        assertEquals(SuperState.START, h.robot.superstructureState());
     }
 
     @Test
@@ -78,7 +78,7 @@ class StaleButtonTest {
             h.run(0.2);
             h.setMode(Mode.TELEOP);
             h.run(0.5);
-            assertEquals(SuperState.IDLE, h.robot.superstructureState(), "button " + b + " was held at enable");
+            assertEquals(SuperState.START, h.robot.superstructureState(), "button " + b + " was held at enable");
         }
         button(h.operator, RB, false);
         h.run(0.1);
@@ -93,7 +93,7 @@ class StaleButtonTest {
         h.operator.notifyNewData();
         h.setMode(Mode.TELEOP);
         h.run(0.5);
-        assertEquals(SuperState.IDLE, h.robot.superstructureState());
+        assertEquals(SuperState.START, h.robot.superstructureState());
         h.operator.setPOV(-1);
         h.operator.notifyNewData();
         h.run(0.1);
@@ -114,7 +114,7 @@ class StaleButtonTest {
         h.run(0.1);
         assertEquals(SuperState.HOLD, h.robot.superstructureState());
         tap(h.operator, START);
-        assertEquals(SuperState.IDLE, h.robot.superstructureState());
+        assertEquals(SuperState.START, h.robot.superstructureState());
     }
 
     /** WPILib cannot clear the presses of a controller that is unplugged when teleop starts. */
@@ -132,6 +132,6 @@ class StaleButtonTest {
         DriverStationSim.setJoystickPOVCount(1, 1);
         h.releaseAll();
         h.run(0.2);
-        assertEquals(SuperState.IDLE, h.robot.superstructureState());
+        assertEquals(SuperState.START, h.robot.superstructureState());
     }
 }

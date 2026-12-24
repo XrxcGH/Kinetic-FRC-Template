@@ -493,8 +493,9 @@ Test mode, selected on the Driver Station, does three things in this template:
 > before each new run, also before you change the direction. The limits are the `SYSID_` numbers in `SwerveConstants` and
 > `ElevatorConstants`.
 
-Entering Test enabled cancels every command and puts the state machine in `TEST`,
-so it commands no mechanism. The swerve SysId refuses to run on an uncalibrated
+Entering Test enabled cancels every command and puts the state machine in `TEST`.
+No mechanism moves: each one is held where it is, so a raised elevator does not
+sink. Motors hold with force, so keep hands away all the same. The swerve SysId refuses to run on an uncalibrated
 drivetrain. The Elastic layout switches to its **Testing** tab.
 
 ---
@@ -556,7 +557,7 @@ one line, and each has a comment in its own file explaining it:
 | **Not breaking things** | Current limits on every motor from the fitted motor, automatic intake jam clearing, and a boot seed that survives a code redeploy (it waits for the motor controller's first message, and says so if none comes) |
 | **Sensors** | A documented reference catalog of every popular FRC sensor (none wired in by default) |
 | **Simulation** | Physics sim for the drivetrain and every mechanism (runs inside each IO) |
-| **Tests** | 37 test classes: what the robot does with a button, a stick, a tag, or an error, the hardware catalogs and every combination of them, the boot check, swerve calibration, units, PathPlanner sync, the tuning contract, and more |
+| **Tests** | 38 test classes: what the robot does with a button, a stick, a tag, or an error, the hardware catalogs and every combination of them, the boot check, swerve calibration, units, PathPlanner sync, the tuning contract, and more |
 | **Mechanisms** | Elevator, arm, wrist, turret, shooter, intake, indexer, end effector, climber, and LEDs |
 
 ---
@@ -570,11 +571,12 @@ There are no button-to-command bindings. Instead:
 - **Subsystems are plain actuator classes.** Each exposes setpoint setters, state
   getters, and a `periodic()`. They own motors only: no commands, no sensors.
 - **The [`Superstructure`](src/main/java/frc/robot/Superstructure.java) is the
-  brain.** The robot is always in one `SuperState` (IDLE, INTAKE, HOLD, AIM,
+  brain.** The robot is always in one `SuperState` (START, IDLE, INTAKE, HOLD, AIM,
   SHOOT, SCORE_LOW/MID/HIGH, CLIMB_DEPLOY, CLIMB, EJECT, MANUAL, TEST); its
   `periodic()` applies SAFE DEFAULTS for every actuator first, then the current
   state overrides only what it names, so a state can never leave an actuator
-  running at a previous state's command.
+  running at a previous state's command. **START** is the state after every enable:
+  everything is held where it is until the first button or auto action.
 - **Control is polling-based** in [`RobotContainer`](src/main/java/frc/robot/RobotContainer.java):
   teleop reads the controllers to drive the chassis and pick the state.
 
@@ -773,7 +775,7 @@ robot, with nothing in source control to say why.
 | Kind of number | Examples | What happens if you change it while enabled |
 |---|---|---|
 | Gains, feedforwards, speeds, tolerances, trims | `Shooter/kP`, `Arm/MaxVelocity`, `Shooter/TrimRps`, `Intake/StallCurrent` | **Applied at once**, to a mechanism that may be moving. This is the point of live tuning |
-| Preset positions, current limits, and soft limits | `Elevator/StowedHeight`, `Arm/StatorCurrentLimit`, `Turret/MaxAngle` | **Held, not applied.** The robot takes it at the next disable, and goes to a new preset when you enable again |
+| Preset positions, current limits, and soft limits | `Elevator/StowedHeight`, `Arm/StatorCurrentLimit`, `Turret/MaxAngle` | **Held, not applied.** The robot takes it at the next disable, and a new preset counts from the next time a button or an auto sends the mechanism there |
 
 Every number is **clamped to its range on the robot**, so a slider dragged to the
 end, a units mix-up, or a client with a bug cannot reach a mechanism with a wild
@@ -949,7 +951,7 @@ nothing until you let go and press it again. Only the sticks and the driver's A
 **Driver (0):** left and right stick = drive and rotate (scaled); A hold = X-lock
 brake; left bumper = zero heading; (Test mode) hold Back/Start + X/Y = SysId.
 
-**Operator (1):** A / B / Start = INTAKE / HOLD / IDLE; Y / X / Back (hold) = AIM /
+**Operator (1):** A / B / Start = INTAKE / HOLD / IDLE (stow everything); Y / X / Back (hold) = AIM /
 SHOOT / EJECT; D-pad down/left/up = SCORE_LOW / MID / HIGH, then **hold X to
 release the piece** once the mechanisms arrive; right/left bumper = climber
 DEPLOY / CLIMB; left/right stick Y = MANUAL elevator / arm; (Test mode) hold
@@ -1090,7 +1092,7 @@ AdvantageScope. The drivetrain runs on `ModuleIOSim` (a WPILib `DCMotorSim` per
 module, built from the resolved motors), so the robot drives and its odometry
 tracks in simulation.
 
-`./gradlew test` (also run by `build`) runs 37 test classes. They keep passing when you
+`./gradlew test` (also run by `build`) runs 38 test classes. They keep passing when you
 type in your own hardware: the ones that need exact numbers use a fixed robot
 (`ReferenceRobot`). A failure that names one of your constants is about your robot.
 Among them:

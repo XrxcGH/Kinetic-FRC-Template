@@ -384,8 +384,13 @@ public class RobotContainer {
     // Y/X = elevator SysId (the mechanism characterization exemplar). Letting go
     // of either button stops the test, and so does disabling.
     // ==================================================================
-    /** Called from Robot.testInit: the state machine releases every actuator. */
+    /**
+     * Called from Robot.testInit. Every mechanism stays where it is: a target left
+     * over from before must not move it, and a raised one must not sink. From here on
+     * the state machine commands nothing, and only SysId moves the elevator.
+     */
     public void setTestMode() {
+        superstructure.holdStill();
         superstructure.setState(SuperState.TEST);
     }
 
@@ -783,10 +788,9 @@ public class RobotContainer {
     }
     Vision visionForTest() { return vision; }
 
-    /** Called from Robot.disabledInit(): idle the state machine and stop outputs. */
+    /** Called from Robot.disabledInit(): stop every output, and move nothing at the next enable. */
     public void setDisabled() {
-        superstructure.setState(SuperState.IDLE);
-        superstructure.resetStateEntry(); // IDLE entry actions re-fire next loop (climber hold)
+        superstructure.setState(SuperState.START);
         momentaryWasHeld = false; // don't force HOLD on the first teleop loop after re-enable
         swerve.stop();
         elevator.stop();
