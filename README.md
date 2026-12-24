@@ -1,5 +1,13 @@
 # Kinetic FRC Template (WPILib 2026, roboRIO)
 
+> **Which season is this for?** WPILib 2026 and the **roboRIO**: practice, learning,
+> and off-season events whose rules allow a roboRIO. It **cannot be used at official
+> 2027 events**: FIRST requires every FIRST Robotics Competition team to use
+> **Systemcore** in the 2027 season
+> ([FIRST, September 23, 2026](https://www.firstinspires.org/community-blog/2026-systemcore-pricing-and-availability),
+> and [November 17, 2026](https://www.firstinspires.org/community-blog/2026-systemcore-on-sale-date-update)).
+> There is no 2027 version of this template yet. See [Moving to 2027](#moving-to-2027).
+
 Robot code lives in [`src/main/java/frc/robot/`](src/main/java/frc/robot).
 
 A batteries-included, **state-based** Java robot template for FRC teams on
@@ -20,7 +28,7 @@ that hardware are worked out for you (`AUTO`), and a number you type always wins
 The swerve encoder offsets and motor directions are **measured on the robot** by a
 short routine in Test mode, and the robot **refuses to drive** until they are.
 
-> Version 1.0.0 · WPILib 2026 / GradleRIO 2026.2.1 · Java 17 · Phoenix 6 v26 ·
+> Version 1.0.1 · WPILib 2026 / GradleRIO 2026.2.1 · Java 17 · Phoenix 6 v26 ·
 > REVLib 2026 · PathPlannerLib 2026 · AdvantageKit v26 · PhotonVision v2026.
 
 **Who it is for.** An FRC team that programs in Java, has (or is building) a swerve
@@ -133,6 +141,14 @@ them, under [Placeholders and your team number](#placeholders-and-your-team-numb
 grep -rn -I "0000-XXXX" --exclude-dir=build --exclude-dir=bin --exclude-dir=.git --exclude-dir=.gradle --exclude-dir=.claude .
 ```
 
+Windows PowerShell has no `grep`. There, use:
+
+```powershell
+Get-ChildItem -Recurse -File src, .wpilib | Select-String "0000-XXXX"
+```
+
+That one skips the README, so it prints nothing at all.
+
 ### 4. Open it in WPILib VS Code (5 minutes, plus a one-time index)
 
 Open the **2026 WPILib VS Code** shortcut, not a regular VS Code: only that one
@@ -150,24 +166,26 @@ library once, and until it finishes it reports errors that are not real.
 In the VS Code terminal:
 
 ```bash
-./gradlew build          # compile, then run all 24 test classes
+./gradlew build          # compile, then run every test
 ```
 
-On Windows PowerShell that is `.\gradlew build`.
+On Windows PowerShell that is `.\gradlew build`. On macOS and Linux, if you
+downloaded the ZIP and see `Permission denied`, run `chmod +x gradlew` once.
 
 The first build downloads the vendor libraries (Phoenix 6, REVLib, PathPlanner,
 AdvantageKit, PhotonVision). After that, `./gradlew build --offline` works with no
 connection at all.
 
 **How to know it worked:** the last line is `BUILD SUCCESSFUL`, and
-`build/reports/tests/test/index.html` lists 24 test classes, all passing.
+`build/reports/tests/test/index.html` lists every test class, all passing.
 
-**If it fails, it is almost always one of these three:**
+**If it fails, it is almost always one of these:**
 
 | What the error says | What is wrong | What to do |
 |---|---|---|
 | `given for org.gradle.java.home is invalid` | [`gradle.properties`](gradle.properties) points Gradle at the Windows WPILib Java, and you are not on Windows or you installed elsewhere | Edit that one line to your own WPILib Java (`~/wpilib/2026/jdk` on macOS and Linux), or delete the line if `JAVA_HOME` is already that Java |
 | `Plugin [id: 'edu.wpi.first.GradleRIO'] was not found` | WPILib 2026 is not installed, and there is no internet to download the plugin instead | Do step 1. The build also prints a warning naming the folder it looked in |
+| `could not open '...jvm.cfg'`, or `JAVA_HOME is set to an invalid directory` | The `JAVA_HOME` setting on your computer names a Java that was removed, often an old Android Studio | Set `JAVA_HOME` to your WPILib Java (`C:\Users\Public\wpilib\2026\jdk` on Windows), or remove it, and open a new terminal |
 | `Could not resolve` photonlib or akit-autolog | First build on a machine with no internet | Connect once, build once |
 
 ### 6. Drive it in simulation (10 minutes)
@@ -181,7 +199,8 @@ Two windows open: the Sim GUI and its driver station panel. To drive:
 1. In the Sim GUI open **DS > Joysticks** and drag a controller, or one of the
    **Keyboard** entries if you do not have one, onto **Joystick[0]**.
 2. Set **Robot State** to **Teleoperated**.
-3. Push the left stick.
+3. Push the left stick. On **Keyboard 0** that is W, A, S, and D, and Q and E turn
+   the robot.
 
 **How to know it worked:** `AdvantageKit/RealOutputs/Swerve/Pose` in the Sim
 GUI's NetworkTables view changes while you drive, and the mechanisms move when
@@ -254,19 +273,25 @@ clashed, so run it before you deploy. A named CANivore goes in
 
 **3. Measure the frame.** `TRACK_WIDTH_METERS` is left wheel to right wheel and
 `WHEEL_BASE_METERS` is front wheel to back wheel, both center to center of the
-wheels. Weigh the robot with its battery and bumpers for `ROBOT_MASS_KG`. The
-wheel size and the gear ratios come from the module (`AUTO`). Tread wears, so
+wheels. Weigh the robot with its battery and bumpers for `ROBOT_MASS_KG`. For most
+SDS modules the wheel size and the gear ratios come from the module (`AUTO`); for
+the others you type them (see the table under
+[The Hardware block and AUTO](#the-hardware-block-and-auto)). Tread wears, so
 measure a wheel and type `WHEEL_DIAMETER_METERS` once the robot drives.
 
 **4. Read the boot report.** Deploy and read the Driver Station console. Every
 resolved value is printed with where it came from (`5.357 derived (SDS_MK4I
 L3_PLUS)`, `0.102 typed`), followed by notes and warnings. A warning also raises a
-dashboard alert. An error stops the robot code with the full list.
+dashboard alert. An error stops the robot code with the full list. If you changed the
+drive motor or the ratio, the report warns that `SwerveConstants.DRIVE_kV` is still
+the old robot's number and prints the one to type until you have run SysId.
 
 **5. Calibrate the swerve.** Put the Driver Station in **Test**, leave the robot
 **disabled**, and follow the prompts. See [Swerve calibration](#swerve-calibration).
 
-**6. Test drive.** Enable teleop and push the driver's left stick forward.
+**6. Test drive.** First on blocks, with the wheels off the floor: push the stick
+forward a little, and check that all four wheels point forward and roll forward.
+Then on the floor, with room around the robot. Enable teleop and push the driver's left stick forward.
 `DRIVE_SPEED_SCALE` ships at `0.5`, which is deliberately slow. You are looking
 for three things: forward is forward, the wheels do not fight each other, and
 letting go stops the robot.
@@ -295,7 +320,7 @@ Everything you eventually have to do is in the
 
 `Constants.Hardware` names what is bolted on, one line per choice:
 
-| Constant | Ships as | Choices in 1.0.0 |
+| Constant | Ships as | Choices |
 |---|---|---|
 | `DRIVE_MOTOR` | `KRAKEN_X60` | `KRAKEN_X60`, `KRAKEN_X44`, `FALCON_500`, `NEO`, `NEO_2` |
 | `STEER_MOTOR` | `AUTO` (the module's usual steer motor for the drive motor) | `AUTO`, or any motor above that the module holds, in the drive motor's family |
@@ -305,11 +330,24 @@ Everything you eventually have to do is in the
 | `GYRO` | `PIGEON2` | `PIGEON2`, or `NONE` (the heading comes from the wheels and drifts; the boot check warns) |
 | `MECHANISM_MOTOR` | `KRAKEN_X60` | the motors above; each mechanism's `MOTOR` line starts from it and can name its own |
 | `VISION` | `LIMELIGHT` | `LIMELIGHT`, `PHOTONVISION`, `NONE` |
-| `LEDS` | `CANDLE` | `CANDLE` |
+| `LEDS` | `CANDLE` | `CANDLE`, or `NONE` for a robot without one |
 | `POWER` | `NONE` | `NONE` |
 | `GAME_PIECE_SENSOR` | `NONE` | `NONE` |
 | `CANIVORE_NAME` | `""` (the roboRIO's CAN bus) | the CANivore's name |
 | `PHOENIX_PRO` | `false` | `true` when your TalonFXs are licensed: FOC and the fused CANcoder |
+
+**Some modules need numbers from you.** The template only fills in a number that the
+maker has published and that we could confirm:
+
+| `SWERVE_MODULE` | What you type in `SwerveConstants` |
+|---|---|
+| `SDS_MK4I`, `SDS_MK4N`, `SDS_MK5N` | Nothing: the ratios and the wheel size are filled in |
+| `SDS_MK5I` | `TURN_GEAR_RATIO` |
+| `WCP_SWERVE_X`, `WCP_SWERVE_X_FLIPPED`, `WCP_SWERVE_X2`, `WCP_SWERVE_XS`, `WCP_SWERVE_X2S`, `THRIFTY` | `MODULE_RATIO = CUSTOM`, then `DRIVE_GEAR_RATIO`, `TURN_GEAR_RATIO`, and `WHEEL_DIAMETER_METERS` |
+| `CUSTOM` | The same three, and `Hardware.ABS_ENCODER` |
+
+If one is missing, the robot code stops at boot and names the field. The numbers are
+on the maker's product page for your module and gear set.
 
 The catalogs also list hardware that this release cannot drive yet: the NEO
 Vortex (SPARK Flex), the SPARK data-port absolute encoder (and so the REV
@@ -341,7 +379,8 @@ above it. The CAN IDs, the frame, the mass, and the gains are yours to type.
   drive yet, a typed current limit above the motor's ceiling, or a typed top speed
   above the free speed are all errors.
 - **Warnings** print and raise a dashboard alert, and the robot runs: a typed
-  ratio more than 5% from the catalog's, `GYRO = NONE`, a cruise above the free
+  ratio more than 5% from the catalog's, a `DRIVE_kV` more than 15% from the motor's
+  datasheet number, `GYRO = NONE`, a cruise above the free
   speed, or the MOI still being the box estimate.
 - **Notes** print once: a value that came from a default you should know about,
   like the nominal wheel diameter.
@@ -380,22 +419,28 @@ the module and the missing value. The simulator does not need a calibration.
 2. On the Driver Station select **Test**, and leave the robot **disabled**. The
    routine refuses to run while enabled or with an FMS attached.
 3. Press **Next** by setting the boolean `/SwerveCalibration/Next` to `true`. In
-   Elastic, add a Toggle Button bound to that topic; Glass and OutlineViewer can
-   set it too. The robot sets it back to `false` each time it reads it.
+   Elastic, the **Setup** tab has the prompt and a Next and a Cancel button; Glass and
+   OutlineViewer can set the topic too. The robot sets it back to `false` each time it reads it.
    `/SwerveCalibration/Cancel` stops the routine and stores nothing.
 4. Follow the prompts. Each one prints in the Driver Station console and is
    published at `AdvantageKit/RealOutputs/SwerveCalibration/Prompt`:
    1. Point all four wheels straight forward (bevel gears to the robot's left),
       then Next. This measures the offsets.
-   2. Turn each wheel by hand about a quarter turn counterclockwise, seen from
-      above, then Next. This measures the steer directions.
+   2. Turn **one wheel at a time** by hand, the one the prompt names, about a
+      quarter turn counterclockwise, seen from above, then Next. Four times. This
+      measures the steer directions, and finds swapped CAN IDs.
    3. Point all four wheels straight forward again, then Next.
    4. Push the robot forward about 0.3 m in a straight line, then Next. This
       measures the drive directions.
 
 The modules coast while the routine runs, so the wheels turn by hand. When it
 finishes, the robot writes the result to
-`/home/lvuser/calibration/swerve-offsets.json`, applies it, and drives.
+`/home/lvuser/calibration/swerve-offsets.json`, applies it, and may drive.
+
+**Before it drives on the floor**, put the robot on blocks, enable teleop, and push
+the stick forward a little. All four wheels must point forward and roll forward. The
+routine cannot see every mistake: a robot that was pushed backward looks the same to
+it as one with four motors the other way around.
 
 ### Keeping the numbers
 
@@ -416,6 +461,14 @@ apply only while that family is fitted.
 - A module whose absolute encoder counted down during the counterclockwise turn,
   or that moved less than 0.05 of a turn in a step, stores nothing, and the robot
   says which module and why. Run the routine again.
+- So does a module whose wheel was more than 10 degrees from straight while the robot
+  was pushed, whose steer motor turned 20% more or less than its encoder (a wrong
+  gear ratio), or whose wheel was turned while another wheel's encoder moved (swapped
+  CAN IDs).
+- **Every start of the robot code:** each device must accept its settings, and a SPARK
+  module must know its steering angle from the CANcoder. If one does not, no wheel
+  drives, an alert names the module and the device, and the robot tries again while it
+  is disabled.
 - A measured steer direction that differs from the module's usual one, or four
   drive directions that are neither all the same nor left-and-right opposite,
   raise a warning alert. They usually mean a wheel was pointed the wrong way.
@@ -430,8 +483,15 @@ Test mode, selected on the Driver Station, does three things in this template:
 | What | Robot state | How |
 |---|---|---|
 | **Swerve calibration** | Test, **disabled**, no FMS | `/SwerveCalibration/Next` (above) |
-| **Drive SysId** | Test, enabled | Driver: Back + Y / Back + X (dynamic forward / reverse), Start + Y / Start + X (quasistatic) |
-| **Elevator SysId** (the mechanism example) | Test, enabled | Operator: the same buttons |
+| **Drive SysId** | Test, enabled | Driver, **hold**: Back + Y / Back + X (dynamic forward / reverse), Start + Y / Start + X (quasistatic) |
+| **Elevator SysId** (the mechanism example) | Test, enabled | Operator, **hold**: the same buttons |
+
+> **SysId drives the robot by itself.** Keep 5 m clear in front of it and behind it,
+> and keep people away. It runs only **while you hold both buttons**: let go of either
+> one, disable, or change the mode, and it stops. It also stops by itself after 4
+> seconds, 3 m of driving, or 15 inches of elevator travel. Let go of the buttons
+> before each new run, also before you change the direction. The limits are the `SYSID_` numbers in `SwerveConstants` and
+> `ElevatorConstants`.
 
 Entering Test enabled cancels every command and puts the state machine in `TEST`,
 so it commands no mechanism. The swerve SysId refuses to run on an uncalibrated
@@ -461,6 +521,13 @@ grep -rn -I "0000-XXXX" --exclude-dir=build --exclude-dir=bin --exclude-dir=.git
 grep -n teamNumber .wpilib/wpilib_preferences.json
 ```
 
+In Windows PowerShell:
+
+```powershell
+Get-ChildItem -Recurse -File src, .wpilib | Select-String "0000-XXXX"
+Select-String teamNumber .wpilib/wpilib_preferences.json
+```
+
 Three other lines assume a **path or a year** rather than a team number. Each is
 one line, and each has a comment in its own file explaining it:
 
@@ -486,10 +553,10 @@ one line, and each has a comment in its own file explaining it:
 | **Live tuning** | Gains, limits, and setpoints editable from a dashboard without a redeploy, off by default, locked out by the FMS |
 | **Vision** | Limelight **or** PhotonVision pose fusion, chosen with one constant |
 | **Shooting** | Shoot-on-the-move solver (turret, flywheel, and launch angle from pose, velocity, acceleration, and a 3D target); refuses to fire a shot it cannot make |
-| **Not breaking things** | Current limits on every motor from the fitted motor, automatic intake jam clearing, and a boot seed that survives a code redeploy |
+| **Not breaking things** | Current limits on every motor from the fitted motor, automatic intake jam clearing, and a boot seed that survives a code redeploy (it waits for the motor controller's first message, and says so if none comes) |
 | **Sensors** | A documented reference catalog of every popular FRC sensor (none wired in by default) |
 | **Simulation** | Physics sim for the drivetrain and every mechanism (runs inside each IO) |
-| **Tests** | 24 test classes: whole-robot smoke, the hardware catalogs and every combination of them, the boot check, swerve calibration, units, PathPlanner sync, the tuning contract, and more |
+| **Tests** | 37 test classes: what the robot does with a button, a stick, a tag, or an error, the hardware catalogs and every combination of them, the boot check, swerve calibration, units, PathPlanner sync, the tuning contract, and more |
 | **Mechanisms** | Elevator, arm, wrist, turret, shooter, intake, indexer, end effector, climber, and LEDs |
 
 ---
@@ -646,7 +713,8 @@ workflow is [Live tuning](#live-tuning) below.
 | First shot of a volley misses, later ones are fine | `ShooterConstants.IDLE_RPS` | Up toward your slowest real shot speed | `Shooter/Top RPS` while in HOLD |
 | Robot pose jumps on the field view | `VisionConstants.MAX_POSE_JUMP_SINGLE_METERS` | Down | `Vision/RejectCounts`, `Vision/LastRejectReasons` |
 | Vision never corrects the pose | check `Vision/LastRejectReasons` first | it names the gate that is rejecting | the reject counters |
-| Pose snaps every 2 seconds during a match | something else is rejecting good frames | fix that, not `POSE_JUMP_BYPASS_SEC` | `Vision/RejectCounts` |
+| The pose snaps to another place during a match (`Vision/SnapCount` goes up) | the odometry was wrong, or a camera's mounting numbers are | fix that, not `POSE_JUMP_BYPASS_SEC` | `Vision/PoseDisputed`, `Vision/RejectCounts` |
+| The auto does not start, or stops on the way | the alert or the Driver Station message says how far the tags put the robot from the path | move the robot, pick the right auto, or check `FIELD_CHOICE` and the camera mounting | `Vision/PoseDisputed` |
 
 ---
 
@@ -704,13 +772,17 @@ robot, with nothing in source control to say why.
 
 | Kind of number | Examples | What happens if you change it while enabled |
 |---|---|---|
-| Gains, feedforwards, setpoints, speeds, tolerances, trims | `Shooter/kP`, `Arm/MaxVelocity`, `Shooter/TrimRps`, `Intake/StallCurrent` | Applied immediately. This is the point of live tuning |
-| Current limits and soft limits | `Arm/StatorCurrentLimit`, `Elevator/MinPosition`, `Turret/MaxAngle` | **Held, not applied.** The robot takes it at the next disable |
+| Gains, feedforwards, speeds, tolerances, trims | `Shooter/kP`, `Arm/MaxVelocity`, `Shooter/TrimRps`, `Intake/StallCurrent` | **Applied at once**, to a mechanism that may be moving. This is the point of live tuning |
+| Preset positions, current limits, and soft limits | `Elevator/StowedHeight`, `Arm/StatorCurrentLimit`, `Turret/MaxAngle` | **Held, not applied.** The robot takes it at the next disable, and goes to a new preset when you enable again |
 
 Every number is **clamped to its range on the robot**, so a slider dragged to the
 end, a units mix-up, or a client with a bug cannot reach a mechanism with a wild
-value. And **typing a number never moves anything**: a mechanism picks up a new
-value the next time it was going to act anyway.
+value.
+
+**Stand clear while you tune an enabled robot.** Typing a number does not start a
+mechanism that stands still, but one that is already running or holding a position
+uses the new number within 20 ms: a roller changes speed, and an arm with a new gain
+can jump.
 
 ### Keeping a number you found
 
@@ -806,8 +878,13 @@ including the tangential velocity chassis rotation adds at an off-center launche
 Distance to flywheel speed, launch angle, and flight time come from lookup tables
 you fill from test shots (`ShooterConstants`). The math is game-agnostic; the
 target position is an input. The `AIM` and `SHOOT` states feed it live drivetrain
-data and apply the result to the turret (with an omega feedforward to stay
-field-locked) and flywheels.
+data and apply the result to the turret and flywheels.
+
+**On target while moving.** `Turret/AtTarget` compares the turret's speed with how
+fast the aim itself moves, so driving past the target does not block the shot. The
+turret also gets a feedforward against the robot's own rotation, but only through
+`TurretConstants.kV`, which **ships as 0, so it does nothing yet**. Type the seed
+from the boot report (2.4 for a Kraken at 20:1), then tune it.
 
 **It refuses shots it cannot make.** `SHOOT` feeds a piece only when the flywheel
 is at speed, the turret is on target, the turret aim was **not clamped** to a
@@ -835,9 +912,16 @@ tag-count trust model.
 `Vision/RejectCounts`), so "vision is broken" becomes "camera 0 rejected 340
 frames for OUT_OF_BOUNDS". The last gate, `POSE_JUMP`, is the only one that
 compares a frame against where the robot already thinks it is: a single frame
-should never teleport the robot. It steps aside after `POSE_JUMP_BYPASS_SEC` with
-nothing accepted, so a robot placed somewhere odometry does not expect can still
-find itself.
+should never teleport the robot.
+
+**When the tags and the pose disagree.** One wrong frame is ignored. But when 10
+frames in a row put the robot in the same other place, and no frame has agreed with
+the pose for `POSE_JUMP_BYPASS_SEC` (2 seconds), the pose **snaps** to where the tags
+are. While disabled it takes the heading from the tags too; in teleop only the
+position, so the driver's "forward" never turns. In autonomous the pose never snaps:
+the auto stops instead (see
+[Autonomous](#autonomous-and-the-swerve-test-suite)). `Driver/VisionReady` is false
+while the tags disagree.
 
 **Localizing while disabled (match setup).** So the drive team can place the robot
 using the tags before the match, the estimated pose is driven by vision *while
@@ -857,13 +941,18 @@ frame (origin at the blue alliance wall, right side), and the robot names it on
 Controllers are **polled** (no bindings). See the header of
 [`RobotContainer`](src/main/java/frc/robot/RobotContainer.java).
 
+**Only a new press counts.** A button pressed while the robot was disabled or in
+autonomous does nothing in teleop. One that is still held when teleop starts does
+nothing until you let go and press it again. Only the sticks and the driver's A
+(which stops the robot) work at once.
+
 **Driver (0):** left and right stick = drive and rotate (scaled); A hold = X-lock
-brake; left bumper = zero heading; (Test mode) Back/Start + X/Y = SysId.
+brake; left bumper = zero heading; (Test mode) hold Back/Start + X/Y = SysId.
 
 **Operator (1):** A / B / Start = INTAKE / HOLD / IDLE; Y / X / Back (hold) = AIM /
 SHOOT / EJECT; D-pad down/left/up = SCORE_LOW / MID / HIGH, then **hold X to
 release the piece** once the mechanisms arrive; right/left bumper = climber
-DEPLOY / CLIMB; left/right stick Y = MANUAL elevator / arm; (Test mode)
+DEPLOY / CLIMB; left/right stick Y = MANUAL elevator / arm; (Test mode) hold
 Back/Start + Y/X = elevator SysId.
 
 ---
@@ -913,6 +1002,26 @@ with a tag fix it keeps the vision pose and lets the holonomic controller drive 
 **absolute** field path, so a slightly-off placement still finishes on target.
 Without vision it falls back to the path's start pose, so shop testing still works.
 
+**When an auto does not drive.** An auto that starts in the wrong place drives
+somewhere nobody expects, so:
+
+- If the tags put the robot more than 1 m (`AutoConstants.MAX_START_ERROR_METERS`)
+  from the start of the path, the auto **does not run**. An alert says so while the
+  robot is still disabled.
+- If the tags keep disagreeing with the pose for 2 seconds on the way, the auto
+  **stops**.
+- If a step throws an error, the auto stops, the Driver Station shows the error, and
+  teleop works as usual.
+- If the auto's files cannot be read, it does not run, and an alert names the auto.
+- An auto that is stopped early also stops the mechanisms (the `IDLE` state): nothing
+  spins, and the elevator and the arm move to their stowed position.
+- Whenever nothing drives the robot any more (a path was interrupted, or ended while
+  still moving), it stops within 60 ms.
+
+If the robot **is** where it should be and the tags still disagree, a camera's mounting
+numbers in `VisionConstants` are wrong. One camera with wrong numbers is enough to move
+the pose, so check them before the first match.
+
 **The "Swerve Tests" autos are a diagnostic suite.** Run each to isolate a
 different failure and tune gains:
 
@@ -945,7 +1054,7 @@ Run **Straight 3m** and **Rotate In Place** first to dial translation and rotati
   sustained CAN over 90%, loop overruns, an unknown alliance, missing controllers,
   hardware warnings from the boot check, and dirty-build deploys all raise WPILib
   Alerts. `Driver/Ready` and `Driver/VisionReady` give the drive team one staging
-  light each.
+  light each, on the **Setup** tab, next to the auto chooser.
 - **AdvantageScope:** every subsystem logs its IO inputs and outputs through
   AdvantageKit. On the robot the data streams over NetworkTables and writes a
   `.wpilog` (to a USB stick at `/U/logs` when one is plugged in); connect
@@ -979,7 +1088,16 @@ AdvantageScope. The drivetrain runs on `ModuleIOSim` (a WPILib `DCMotorSim` per
 module, built from the resolved motors), so the robot drives and its odometry
 tracks in simulation.
 
-`./gradlew test` (also run by `build`) runs 24 test classes, among them:
+`./gradlew test` (also run by `build`) runs 37 test classes. They keep passing when you
+type in your own hardware: the ones that need exact numbers use a fixed robot
+(`ReferenceRobot`). A failure that names one of your constants is about your robot.
+Among them:
+
+- **`StaleButtonTest`**, **`SysIdHoldTest`**, **`NobodyDrivesTest`**,
+  **`VisionPoseTest`**: the robot does not move when nobody asks it to.
+- **`DrivingDirectionTest`**, **`SwerveOutputTest`**, **`ShootingGateTest`**: stick
+  directions on both alliances, wheel speeds, the gyro's sign, and the four conditions
+  for a shot.
 
 - **`RobotContainerTest`**: the whole robot and state machine wire up and full
   loops run.
@@ -1001,16 +1119,17 @@ tracks in simulation.
   **`GyroAlertTest`**.
 
 A GitHub Actions workflow ([.github/workflows/build.yml](.github/workflows/build.yml))
-runs `./gradlew build` on every push and pull request. Tests fork one JVM per
+runs `./gradlew build` on Windows and on Linux, and the tests with two other sets of
+hardware, on every push and pull request. Tests fork one JVM per
 class because simulated CAN devices reject duplicate IDs within a process.
 
 ---
 
 ## Kinetic
 
-Kinetic is a driver station and tuning app for FTC and FRC teams. This template
-is the FRC starting point Kinetic is built against, and it already publishes
-everything Kinetic will read:
+Kinetic is a driver station and tuning app. **Today it is for FTC teams; FRC support
+is planned for Kinetic 2.x.** Use Elastic and AdvantageScope with this template now.
+The robot already publishes what Kinetic is planned to read:
 
 | What the robot publishes | What Kinetic 2.x is planned to do with it |
 |---|---|
@@ -1020,17 +1139,22 @@ everything Kinetic will read:
 | `/Kinetic/FieldFrame` | Draw the robot's poses in the right field frame |
 | `Sensors.java` and the `Superstructure` | Add sensors and mechanisms in the template's own shape |
 
-**Kinetic's FRC support is coming in Kinetic 2.x.** Until then everything above
-works with Elastic, AdvantageScope, Glass, and OutlineViewer, and nothing in the
+Everything above works with Elastic, AdvantageScope, Glass, and OutlineViewer, and nothing in the
 template needs Kinetic to run.
 
 ---
 
 ## Known limits
 
-Version 1.0.0 is tested by its unit tests and in simulation. These depend on real
-hardware and have not been confirmed on a robot yet:
+Version 1.0.1 is tested by its unit tests, which drive a simulated robot. **It has not
+been tried on a real robot.** These depend on real hardware, so check them yourself
+before you trust them:
 
+- **Stopping.** SysId, the end of an auto, and an interrupted path stop the simulated
+  robot. Try each one slowly, with room and with a hand on the disable key, first.
+- **Snapping to the tags.** Tested with made-up camera frames, not with a camera.
+- **Devices that answer late or refuse a setting.** The simulator cannot make a real
+  motor controller do that. The refusal is tested with a fake one.
 - **Test mode while disabled.** The calibration routine runs when the Driver
   Station is in Test and the robot is disabled. It relies on the Driver Station
   reporting Test while disabled; if the prompt says to select Test mode when you
@@ -1107,14 +1231,23 @@ telemetry and disconnect alert to `Dashboard`.
 | PhotonVision (photonlib) | v2026 | The PhotonVision backend |
 | LimelightHelpers | vendored | The Limelight backend (LLOS 2026.0+) |
 
+**Do not update photonlib with "Check for updates (online)"** in WPILib VS Code. In
+December 2026 its update address already served a version for WPILib 2027, which does
+not work in a 2026 project. If you need a newer one, take the `photonlib.json` of a
+**v2026** release from the
+[PhotonVision releases](https://github.com/PhotonVision/photonvision/releases).
+
 ---
 
 ## Moving to 2027
 
-The 2027 season replaces the roboRIO with **SystemCore**. The WPILib 2027 version
-of this template lives on the separate **`wpilib-2027`** branch, and it builds
-once the vendor libraries publish their WPILib 2027 releases. This branch stays
-on WPILib 2026 and the roboRIO.
+The 2027 season replaces the roboRIO with **Systemcore**, and FIRST requires it at
+official 2027 events
+([FIRST's announcement](https://www.firstinspires.org/community-blog/2026-systemcore-pricing-and-availability)).
+This template is for WPILib 2026 and the roboRIO, so it **cannot be used there**. A
+version for WPILib 2027 **has not been published yet**, and there is no branch for it.
+You can still use this one to learn, to practice, and at off-season events that allow
+a roboRIO (ask the event). The Game Manual has the last word.
 
 **The hardware decisions are the part that costs money.** SystemCore drops a list
 of things the roboRIO had. The ones a small team plausibly owns: **SPI IMUs** (the
@@ -1159,6 +1292,7 @@ back to this list once the robot drives.
 - [ ] Run the **Swerve Tests** suite; tune `AutoConstants` translation and rotation
       `kP`, and validate odometry with **Square**.
 - [ ] Tune every `TUNE` (SysId for the swerve, per-mechanism gains, shooter tables).
+- [ ] Type `DRIVE_kV`: the boot report's number first, your own after SysId.
 - [ ] `./gradlew test` passes, then `simulateJava`, then deploy.
 
 ---

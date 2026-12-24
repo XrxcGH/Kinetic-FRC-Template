@@ -2,8 +2,40 @@
 
 What changed in each version of the Kinetic FRC Template. The newest version is at the top.
 
-## Unreleased
+## 1.0.1
 
+Safety fixes. **Update before you drive.** Tested with unit tests and a simulated robot, not on a real one.
+
+**What your drive team will notice**
+
+- **Buttons**: a button pressed while the robot was disabled or in autonomous no longer acts when teleop starts. Before, a tap on a bumper could raise the climber the moment teleop began. A button that is still held when teleop starts does nothing until you let go and press it again; the sticks and the driver's A work at once.
+- **SysId**: it runs only while you hold its two buttons. Before, one tap drove the robot across the room. It also stops by itself after 4 seconds, 3 m of driving, or 15 inches of elevator travel.
+- **Stopping**: the swerve stops within 60 ms when nothing drives it any more. Before, an interrupted path, a path that ended while moving, or an auto that ended early could leave the robot driving.
+- **Autonomous**: an error in one step ends the auto and shows a message, and the robot code keeps running. An auto that is stopped early also stops the shooter, the rollers, and the feeder.
+- **Vision**: when 10 camera frames in a row put the robot in the same other place, the pose really moves there after 2 seconds. Before, it could stay meters wrong for the whole match. One wrong frame never moves it.
+- **Autonomous**: an auto does not start when the tags put the robot more than 1 m from the start of its path, and an alert says so before the match. It stops when the tags keep disagreeing with the pose on the way. An auto whose files cannot be read now says so on the dashboard.
+- **Live tuning**: a new preset position (a height or an angle) waits until the robot is disabled. Before, typing one moved an enabled mechanism at once. Gains, speeds, and trims still act at once, and the README now says so.
+- **Shooting on the move**: the turret counts as on target while it follows the target, so the robot can shoot while driving past or turning.
+- **Rotation deadband**: `OperatorConstants.ROTATION_DEADBAND` now works; turning used the translation deadband.
+
+**Setting up the robot**
+
+- **Swerve calibration**: you turn one wheel at a time, so swapped CAN IDs are found. A wheel that was not straight during the push, or a steer motor that does not match its encoder, stores nothing and says why.
+- **Swerve**: the robot refuses to drive, and names the module and the device, when a motor controller or an encoder did not take its settings, or when a NEO module does not know its steering angle. It tries again while disabled.
+- **Zero heading** no longer needs a message to the gyro to arrive.
+- **Boot check**: it warns when `DRIVE_kV` is still another robot's number, and prints the one to type.
+- **Boot**: a mechanism waits for its motor controller's first message before it decides whether to set its zero.
+- **LEDs**: `Hardware.LEDS = NONE` works for a robot without a CANdle.
+- **Elastic**: the Setup tab has the Ready lights, the auto chooser, and the calibration prompt with Next and Cancel.
+- **Simulation**: Q and E turn the robot on Keyboard 0.
+- **Replay**: a log of a robot that refused to drive now replays that way.
+
+**Building and docs**
+
+- **Tests**: they keep passing when you type in your own hardware. New ones cover driving directions, wheel speeds, vision, shooting, buttons, and stopping.
+- **macOS and Linux**: `./gradlew` runs without `chmod`, and GitHub now builds on Linux too.
+- **Docs**: the README says at the top that this code is for 2026 and the roboRIO and cannot be used at official 2027 events. It no longer names a 2027 branch, which does not exist.
+- **Docs**: the README says which swerve modules need numbers from you, and NOTICE includes the licenses of LimelightHelpers and Elastic.
 - **Docs**: a NOTICE file names the template's copyright and the libraries that keep their own licenses, and the README ends with the Groundwork footer.
 - **Docs**: CONTRIBUTING.md, CODE_OF_CONDUCT.md, and SECURITY.md say how to help, how people treat each other, and how to report a security problem privately, and a DCO check asks outside contributors to sign off every commit in a pull request.
 

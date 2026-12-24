@@ -6,9 +6,9 @@ IO, an onboard IMU, and an Expansion Hub. It also drops a set of roboRIO
 features, and that is the part that costs money: **no migration tool fixes a part
 that will not plug in.** Work through this before you order sensors for 2027.
 
-This branch is the WPILib 2026 template for the roboRIO. The code side of 2027
-(new packages, Java 25, SystemCore) is done on this template's separate
-`wpilib-2027` branch; see [Moving to 2027](README.md#moving-to-2027). It is
+This template is for WPILib 2026 and the roboRIO, which cannot be used at official
+2027 events. A version for WPILib 2027 (new packages, Java 25, SystemCore) has not
+been published yet; see [Moving to 2027](README.md#moving-to-2027). The code side is
 deliberately not on this list, because software has no shipping deadline and a
 purchase order does.
 

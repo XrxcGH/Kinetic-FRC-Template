@@ -357,12 +357,14 @@ client.
    a motor controller, so it is rejected outright rather than clamped.
 5. **An entry with `safeWhileEnabled: false` is ignored while the robot is
    enabled** and picks up the pending edit at the next disable.
-6. **Nothing moves as a side effect of an edit.** There is no change callback and
-   no listener API anywhere in the implementation. The only way a subsystem
-   notices a new value is by polling from its own `periodic()`, which is already
-   its normal control path. Typing a number cannot, by construction, command a
-   mechanism; it can only change what the mechanism does the next time the state
-   machine asks it to do something.
+6. **An edit never starts a mechanism, but a running one uses it at once.** There is
+   no change callback and no listener API anywhere in the implementation. A
+   subsystem notices a new value by polling from its own `periodic()`, every 20 ms.
+   So an edited gain, speed, or trim reaches a mechanism that is moving or holding
+   on the next loop, and people must stand clear of an enabled robot while
+   somebody tunes it. Preset positions are declared `safeWhileEnabled: false`,
+   because the state machine asks for its position on every loop and an edit would
+   move the mechanism.
 7. **Bounds are validated when the tunable is declared, on the robot, at
    construction.** A range that does not contain its own default, an infinite
    bound, a negative step, a key that collides with the protocol's own topics, or
