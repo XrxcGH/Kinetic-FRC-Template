@@ -919,7 +919,7 @@ frames in a row put the robot in the same other place, and no frame has agreed w
 the pose for `POSE_JUMP_BYPASS_SEC` (2 seconds), the pose **snaps** to where the tags
 are. While disabled it takes the heading from the tags too; in teleop only the
 position, so the driver's "forward" never turns. In autonomous the pose never snaps:
-the auto stops instead (see
+it moves slowly, or the auto stops (see
 [Autonomous](#autonomous-and-the-swerve-test-suite)). `Driver/VisionReady` is false
 while the tags disagree.
 
@@ -1008,8 +1008,10 @@ somewhere nobody expects, so:
 - If the tags put the robot more than 1 m (`AutoConstants.MAX_START_ERROR_METERS`)
   from the start of the path, the auto **does not run**. An alert says so while the
   robot is still disabled.
-- If the tags keep disagreeing with the pose for 2 seconds on the way, the auto
-  **stops**.
+- If the tags put the robot up to 2 m (`VisionConstants.MAX_AUTO_CORRECTION_METERS`)
+  beside its pose on the way, the pose moves to the tags **slowly** (0.5 m/s), and the
+  robot goes back to its path without a jump.
+- If they put it farther away than that for 2 seconds, the auto **stops**.
 - If a step throws an error, the auto stops, the Driver Station shows the error, and
   teleop works as usual.
 - If the auto's files cannot be read, it does not run, and an alert names the auto.

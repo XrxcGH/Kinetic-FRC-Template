@@ -16,6 +16,7 @@ import edu.wpi.first.math.numbers.N3;
 import edu.wpi.first.wpilibj.DriverStation;
 import edu.wpi.first.wpilibj.Timer;
 
+import frc.robot.Constants;
 import frc.robot.Constants.Hardware;
 import frc.robot.Constants.VisionConstants;
 import frc.robot.hardware.VisionBackend;
@@ -70,6 +71,9 @@ public class Vision {
     // Frames in a row that were rejected as POSE_JUMP and agree with each other.
     private int agreeingJumps = 0;
     private Translation2d firstJump = new Translation2d(); // first of them, minus the pose at that time
+    private Translation2d lastJump = new Translation2d();  // the same for the latest one
+    private double firstJumpTime = Double.NEGATIVE_INFINITY;
+    private boolean easing = false; // moving the pose to the tags slowly, in autonomous
     private Pose2d lastJumpPose = new Pose2d();
     private double lastJumpTime = Double.NEGATIVE_INFINITY;
     private boolean jumpsWhileDisabled = false;
@@ -194,8 +198,8 @@ public class Vision {
                     + "code did not expect and every frame looks too far, so nothing is ever "
                     + "accepted and it can never find itself. After this long with nothing "
                     + "accepted, several frames in a row that agree with each other snap the "
-                    + "robot into place. That never happens during autonomous, which stops "
-                    + "instead.")
+                    + "robot into place. That never happens during autonomous: there "
+                    + "a small error is corrected slowly, and a big one stops the auto after this long.")
             .build());
 
     // ---- How much to trust the cameras, versus the wheels and the gyro ----
@@ -283,6 +287,7 @@ public class Vision {
         if (disabled != jumpsWhileDisabled) {
             // The two modes trust different things (see snapToTags), so do not mix their frames.
             agreeingJumps = 0;
+            easing = false;
             jumpsWhileDisabled = disabled;
         }
         List<Pose2d> accepted = new ArrayList<>();
@@ -348,11 +353,31 @@ public class Vision {
             disabledFixStreak = 0;
         }
 
-        // Not in autonomous: a path follower would lunge at the new error.
-        // RobotContainer stops the auto instead.
-        if (isPoseWrong() && !DriverStation.isAutonomousEnabled()) {
-            snapToTags();
+        // Never snap in autonomous: a path follower would lunge at the new error.
+        // A small one is corrected slowly, and RobotContainer stops the auto on a big one.
+        if (DriverStation.isAutonomousEnabled()) {
+            easeToTags();
+        } else {
+            easing = false;
+            if (isPoseWrong()) {
+                snapToTags();
+            }
         }
+    }
+
+    /** In autonomous: moves the pose toward the tags at AUTO_CORRECTION_MPS, so the robot follows gently. */
+    private void easeToTags() {
+        double left = lastJump.getNorm();
+        easing = isPoseDisputed() && left <= VisionConstants.MAX_AUTO_CORRECTION_METERS
+            && left > VisionConstants.AUTO_CORRECTION_DONE_METERS;
+        if (!easing) {
+            return;
+        }
+        Translation2d step = lastJump.times(
+            Math.min(1.0, VisionConstants.AUTO_CORRECTION_MPS * Constants.LOOP_PERIOD_SECS / left));
+        swerve.shiftPose(step);
+        lastJump = lastJump.minus(step);
+        firstJump = firstJump.minus(step); // later frames are compared with this
     }
 
     /** Counts frames in a row that put the robot in the same other place. */
@@ -367,8 +392,10 @@ public class Vision {
         if (!agrees) {
             agreeingJumps = 0;
             firstJump = jump;
+            firstJumpTime = now;
         }
         agreeingJumps++;
+        lastJump = jump;
         lastJumpPose = seen;
         lastJumpTime = now;
     }
@@ -387,9 +414,18 @@ public class Vision {
             && Timer.getTimestamp() - lastJumpTime <= recentFixSeconds.get();
     }
 
-    /** Disputed, and no frame has agreed with the pose for POSE_JUMP_BYPASS_SEC. */
+    /**
+     * Disputed for longer than POSE_JUMP_BYPASS_SEC. In autonomous only a big
+     * error counts, because {@link #easeToTags} corrects a small one.
+     */
+    @AutoLogOutput(key = "Vision/PoseWrong")
     public boolean isPoseWrong() {
-        return isPoseDisputed() && Timer.getTimestamp() - lastFixTimestamp > poseJumpBypassSec.get();
+        // Enabled, the time runs from the first frame that disagreed. While disabled
+        // nothing drives, so a robot that has seen no tag yet is placed without a wait.
+        double since = jumpsWhileDisabled ? lastFixTimestamp : firstJumpTime;
+        return isPoseDisputed() && Timer.getTimestamp() - since > poseJumpBypassSec.get()
+            && (!DriverStation.isAutonomousEnabled()
+                || lastJump.getNorm() > VisionConstants.MAX_AUTO_CORRECTION_METERS);
     }
 
     /** Believes the tags at once if they dispute the pose. RobotContainer calls it as autonomous starts. */
@@ -462,8 +498,8 @@ public class Vision {
         // far", so every frame is rejected, nothing is ever accepted, and the
         // pose can never be corrected. After POSE_JUMP_BYPASS_SEC with nothing
         // accepted, frames that agree with each other move the pose instead (see
-        // snapToTags). At boot lastFixTimestamp is -infinity, so the first tags
-        // the robot sees place it after SNAP_FRAMES frames, without the wait.
+        // snapToTags). While disabled, the first tags the robot sees place it after
+        // SNAP_FRAMES frames, without the wait. In autonomous see easeToTags.
         Pose2d seen = observationPose(i);
         double jump = currentPose.getTranslation().getDistance(seen.getTranslation());
         // Multi-tag earns double the allowance because it is much harder to
@@ -472,6 +508,12 @@ public class Vision {
         double allowed = inputs.observationTagCount[i] >= 2
             ? maxPoseJumpMulti.get()
             : maxPoseJumpSingle.get();
+        if (DriverStation.isAutonomousEnabled()) {
+            // Two tags are believed so strongly that the pose would jump, and the robot
+            // with it. While the pose is moved slowly, no frame may finish it in one step.
+            allowed = easing ? VisionConstants.AUTO_CORRECTION_DONE_METERS
+                : Math.min(allowed, maxPoseJumpSingle.get());
+        }
         if (jump > allowed) {
             return RejectReason.POSE_JUMP;
         }

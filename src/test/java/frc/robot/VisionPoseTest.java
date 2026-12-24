@@ -11,6 +11,14 @@ import org.junit.jupiter.api.Test;
 
 import edu.wpi.first.hal.AllianceStationID;
 import edu.wpi.first.math.geometry.Pose2d;
+import edu.wpi.first.math.geometry.Rotation2d;
+import edu.wpi.first.math.kinematics.ChassisSpeeds;
+import edu.wpi.first.wpilibj2.command.Commands;
+
+import com.pathplanner.lib.auto.AutoBuilder;
+import com.pathplanner.lib.path.GoalEndState;
+import com.pathplanner.lib.path.PathConstraints;
+import com.pathplanner.lib.path.PathPlannerPath;
 
 import frc.robot.RobotHarness.Mode;
 import frc.robot.auto.AutoComposer;
@@ -207,15 +215,90 @@ class VisionPoseTest {
 
     @Test
     void theAutoStopsWhenTheTagsKeepDisagreeingOnTheWay() {
-        h.select(AUTO);
-        h.setMode(Mode.AUTO); // no tag yet, so the start of the path is assumed
+        h.robot.swerve.resetPose(START);
+        PathPlannerPath path = new PathPlannerPath(
+            PathPlannerPath.waypointsFromPoses(START, RobotHarness.at(14, 4, 0)),
+            new PathConstraints(3.0, 4.0, 9.0, 12.0), null, new GoalEndState(0.0, Rotation2d.kZero));
+        path.preventFlipping = true;
+        h.customAuto = AutoBuilder.followPath(path);
+        h.setMode(Mode.AUTO);
         h.run(0.5);
         assertTrue(h.speed() > 0.5);
-        h.camera.seen = () -> new Pose2d(h.pose().getX() + 3.0, 6.5, h.pose().getRotation());
-        h.run(1.0);
+        h.camera.seen = () -> new Pose2d(h.pose().getX(), 7.0, h.pose().getRotation()); // 3 m off
+        h.run(2.5);
         assertEquals(0.0, h.speed(), 0.05);
-        assertTrue(h.pose().getX() < 4.0, "it stopped on the way, and the pose did not snap: " + h.pose());
-        assertEquals(4.0, h.pose().getY(), 0.2);
+        assertTrue(h.pose().getX() < 13.0, "it stopped on the way: " + h.pose());
+        assertEquals(4.0, h.pose().getY(), 0.2, "and the pose did not move to the tags");
+    }
+
+    /** Where the robot really is. The wheels move it as they move the pose; a corrected pose does not. */
+    private static Pose2d truth;
+    private static double fastestSideways;
+
+    private static void drive(double seconds) {
+        for (int i = 0; i < Math.round(seconds / Constants.LOOP_PERIOD_SECS); i++) {
+            h.run(Constants.LOOP_PERIOD_SECS);
+            ChassisSpeeds speeds = ChassisSpeeds.fromRobotRelativeSpeeds(
+                h.robot.swerve.getRobotRelativeSpeeds(), h.pose().getRotation());
+            truth = new Pose2d(truth.getX() + speeds.vxMetersPerSecond * Constants.LOOP_PERIOD_SECS,
+                truth.getY() + speeds.vyMetersPerSecond * Constants.LOOP_PERIOD_SECS, h.pose().getRotation());
+            fastestSideways = Math.max(fastestSideways, Math.abs(speeds.vyMetersPerSecond));
+        }
+    }
+
+    /** Placed 0.9 m beside the start, and the first tag comes into view on the way. */
+    @Test
+    void aSloppyStartIsCorrectedGentlyOnTheWay() {
+        for (int tags = 1; tags <= 2; tags++) {
+            h.reset(new Pose2d());
+            h.camera.tags = tags;
+            h.select(AUTO);
+            truth = RobotHarness.at(2, 4.9, 0);
+            fastestSideways = 0.0;
+            h.setMode(Mode.AUTO);
+            drive(0.1);
+            assertEquals(0.9, error(truth), 0.1, "the start of the path is assumed");
+            h.camera.seen = () -> truth;
+            drive(1.0);
+            assertTrue(h.speed() > 0.5, tags + " tag(s): the auto must not stop");
+            drive(2.5);
+            assertEquals(0.0, error(truth), 0.25, tags + " tag(s): the pose is corrected");
+            assertTrue(truth.getY() < 4.6, tags + " tag(s): the robot goes back to its path: " + truth);
+            assertTrue(fastestSideways < 1.2, tags + " tag(s): no lunge, but " + fastestSideways + " m/s sideways");
+        }
+    }
+
+    /** 5 s without a tag, and the wheels have slipped 0.8 m. */
+    @Test
+    void driftAfterALongTimeWithoutTagsDoesNotStopTheAuto() {
+        h.camera.seen = () -> START;
+        h.run(1.0);
+        h.camera.seen = () -> null;
+        truth = RobotHarness.at(2, 4.8, 0);
+        fastestSideways = 0.0;
+        h.customAuto = Commands.waitSeconds(5.0).andThen(AutoBuilder.buildAuto(AUTO));
+        h.setMode(Mode.AUTO);
+        drive(5.1);
+        h.camera.seen = () -> truth;
+        drive(1.0);
+        assertTrue(h.speed() > 0.5, "the auto must not stop");
+        drive(2.5);
+        assertEquals(0.0, error(truth), 0.25);
+        assertTrue(fastestSideways < 1.2, "no lunge, but " + fastestSideways + " m/s sideways");
+    }
+
+    @Test
+    void aFewWrongFramesDoNothingInAutonomous() {
+        h.robot.swerve.resetPose(START);
+        h.customAuto = Commands.waitSeconds(20.0);
+        h.setMode(Mode.AUTO);
+        for (int frames : new int[] {1, 5}) {
+            h.camera.seen = () -> RobotHarness.at(2, 4.9, 0);
+            h.run(frames * Constants.LOOP_PERIOD_SECS);
+            h.camera.seen = () -> null;
+            h.run(3.0);
+            assertEquals(0.0, error(START), 0.02, frames + " wrong frame(s)");
+        }
     }
 
     @Test

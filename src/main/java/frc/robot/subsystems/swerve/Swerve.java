@@ -789,6 +789,12 @@ public class Swerve implements Subsystem {
     public Pose2d getPose() { return poseEstimator.getEstimatedPosition(); }
     public Rotation2d getRotation() { return getPose().getRotation(); }
 
+    /** Moves the believed position by this much, and keeps the heading. The robot itself does not move. */
+    public void shiftPose(Translation2d shift) {
+        Pose2d pose = getPose();
+        resetPose(new Pose2d(pose.getTranslation().plus(shift), pose.getRotation()));
+    }
+
     public void resetPose(Pose2d pose) {
         poseEstimator.resetPosition(rawGyroRotation, getModulePositions(), pose);
         odometryOnly.resetPosition(rawGyroRotation, getModulePositions(), pose);

@@ -453,6 +453,7 @@ public final class Constants {
         // from the start of its first path: the wrong auto or alliance is selected,
         // or the robot is in the wrong place. Path following would otherwise drive
         // that whole distance at full speed. 1 m leaves room for sloppy placement.
+        // How it fits with the other distances: see "Gross-outlier gate" in VisionConstants.
         public static final double MAX_START_ERROR_METERS = 1.0; // TUNE
     }
 
@@ -1232,12 +1233,24 @@ public final class Constants {
         // While disabled the snap sets the position and the heading. While enabled
         // it sets only the position, because the heading then belongs to the gyro.
         // It never happens during autonomous: a path follower would lunge at the
-        // new error, so autonomous stops instead (see RobotContainer). If you see
+        // new error. If you see
         // the pose jump again and again during a match, the wheels slip a lot or a
         // camera mounting is wrong.
         public static final double POSE_JUMP_BYPASS_SEC = 2.0; // TUNE/LIVE
         public static final int SNAP_FRAMES = 10; // TUNE: frames in a row that must agree
         public static final double SNAP_AGREEMENT_METERS = 0.5; // TUNE: how close those frames must be to each other
+        // AUTONOMOUS, by how far the tags and the pose are apart. Keep the numbers in
+        // this order, or a robot placed 0.9 m off starts its auto and then stops:
+        //   up to MAX_POSE_JUMP_SINGLE_METERS (0.75 m): each frame corrects the pose a little.
+        //   up to MAX_AUTO_CORRECTION_METERS (2 m): after SNAP_FRAMES frames that agree,
+        //     the pose moves to the tags slowly, and the robot follows it back to its path.
+        //   farther, for POSE_JUMP_BYPASS_SEC: the auto stops. The pose is not to be trusted.
+        // Before the start the limit is AutoConstants.MAX_START_ERROR_METERS (1 m).
+        public static final double MAX_AUTO_CORRECTION_METERS = 2.0; // TUNE: clearly more than MAX_START_ERROR_METERS
+        // The robot drives at most about this much faster than its path meanwhile.
+        public static final double AUTO_CORRECTION_MPS = 0.5; // TUNE
+        // The slow correction ends here, and each frame corrects the rest as usual.
+        public static final double AUTO_CORRECTION_DONE_METERS = 0.2; // TUNE
         // While disabled the tags also give a real heading. A frame that disagrees
         // with the robot's heading by more than this counts as a jump too.
         public static final double MAX_HEADING_JUMP_DEG = 20.0; // TUNE
