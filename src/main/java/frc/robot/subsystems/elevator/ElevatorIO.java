@@ -8,6 +8,7 @@ public interface ElevatorIO {
     @AutoLog
     class ElevatorIOInputs {
         public boolean leaderConnected = false;
+        public boolean leaderRestarted = false; // it lost power and came back
         public boolean followerConnected = false;
         public double positionInches = 0.0;          // leader
         public double followerPositionInches = 0.0;  // for the sides-in-sync check

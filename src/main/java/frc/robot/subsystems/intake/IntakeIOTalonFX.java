@@ -148,6 +148,7 @@ public class IntakeIOTalonFX implements IntakeIO {
         }
         inputs.pivotConnected = BaseStatusSignal.refreshAll(
             pivotPosition, pivotVelocity, pivotAppliedVolts, pivotSupplyCurrent).isOK();
+        inputs.pivotRestarted = PhoenixUtil.restarted(pivot);
         inputs.pivotPositionDeg = pivotPosition.getValueAsDouble() * 360.0;
         inputs.pivotVelocityDegPerSec = pivotVelocity.getValueAsDouble() * 360.0;
         inputs.pivotAppliedVolts = pivotAppliedVolts.getValueAsDouble();

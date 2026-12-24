@@ -3,6 +3,9 @@ package frc.robot.util;
 import java.util.function.Supplier;
 
 import com.revrobotics.REVLibError;
+import com.revrobotics.spark.SparkBase;
+
+import edu.wpi.first.wpilibj.RobotBase;
 
 /**
  * Small REVLib helpers - the Spark twin of {@link PhoenixUtil}. Applying a
@@ -16,6 +19,15 @@ import com.revrobotics.REVLibError;
  */
 public final class SparkUtil {
     private SparkUtil() {}
+
+    /** True after a SPARK lost power and came back. It then forgot its position. */
+    public static boolean restarted(SparkBase motor) {
+        if (RobotBase.isReal() && motor.getStickyWarnings().hasReset) {
+            motor.clearFaults(); // the flag stays up until somebody clears it
+            return true;
+        }
+        return false;
+    }
 
     /** Runs {@code command} until it returns kOk or attempts run out. False means it never worked. */
     public static boolean tryUntilOk(int maxAttempts, Supplier<REVLibError> command) {

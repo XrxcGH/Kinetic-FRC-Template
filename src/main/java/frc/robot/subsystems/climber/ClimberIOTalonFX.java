@@ -108,6 +108,7 @@ public class ClimberIOTalonFX implements ClimberIO {
             simState.setRotorVelocity(Units.radiansToRotations(sim.getAngularVelocityRadPerSec()) * ClimberConstants.GEAR_RATIO);
         }
         inputs.connected = BaseStatusSignal.refreshAll(position, velocity, appliedVolts, supplyCurrent).isOK();
+        inputs.restarted = PhoenixUtil.restarted(motor);
         temperature.refresh();
         inputs.positionRotations = position.getValueAsDouble();
         inputs.velocityRps = velocity.getValueAsDouble();

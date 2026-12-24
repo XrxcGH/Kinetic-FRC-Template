@@ -121,6 +121,7 @@ public class WristIOTalonFX implements WristIO {
             simState.setRotorVelocity(Units.radiansToRotations(sim.getVelocityRadPerSec()) * WristConstants.GEAR_RATIO);
         }
         inputs.connected = BaseStatusSignal.refreshAll(position, velocity, appliedVolts, supplyCurrent).isOK();
+        inputs.restarted = PhoenixUtil.restarted(motor);
         temperature.refresh();
         inputs.positionDeg = position.getValueAsDouble() * 360.0;
         inputs.velocityDegPerSec = velocity.getValueAsDouble() * 360.0;

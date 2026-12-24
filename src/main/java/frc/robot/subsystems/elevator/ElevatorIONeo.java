@@ -146,6 +146,7 @@ public class ElevatorIONeo implements ElevatorIO {
                 RobotController.getBatteryVoltage(), Constants.LOOP_PERIOD_SECS);
         }
         inputs.leaderConnected = sim != null || leader.getBusVoltage() > 4.0;
+        inputs.leaderRestarted = SparkUtil.restarted(leader);
         inputs.followerConnected = sim != null || follower.getBusVoltage() > 4.0;
         inputs.positionInches = leaderEncoder.getPosition();
         // An OPPOSED follower spins (and counts) opposite its configured positive

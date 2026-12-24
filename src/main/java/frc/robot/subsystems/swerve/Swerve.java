@@ -32,6 +32,8 @@ import edu.wpi.first.math.kinematics.SwerveModulePosition;
 import edu.wpi.first.math.kinematics.SwerveModuleState;
 import edu.wpi.first.math.numbers.N1;
 import edu.wpi.first.math.numbers.N3;
+import edu.wpi.first.wpilibj.Alert;
+import edu.wpi.first.wpilibj.Alert.AlertType;
 import edu.wpi.first.wpilibj.DriverStation;
 import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.Subsystem;
@@ -101,7 +103,13 @@ public class Swerve implements Subsystem {
     // "is vision helping or hurting?" is answerable from any log.
     private final SwerveDriveOdometry odometryOnly;
 
-    private Rotation2d rawGyroRotation = new Rotation2d();
+    private Rotation2d rawGyroRotation = new Rotation2d(); // the gyro's yaw plus gyroOffset, or from the wheels
+    private Rotation2d gyroOffset = new Rotation2d();
+    private boolean usingGyro = false;
+    private boolean gyroSeen = false;
+    private boolean headingSet = false; // somebody or a camera has said where the robot faces
+    private boolean gyroRestartPending = false;
+    private final Alert gyroCameBackAlert = new Alert("", AlertType.kWarning);
     private SwerveModulePosition[] lastModulePositions = new SwerveModulePosition[] {
         new SwerveModulePosition(), new SwerveModulePosition(),
         new SwerveModulePosition(), new SwerveModulePosition()
@@ -425,7 +433,14 @@ public class Swerve implements Subsystem {
         for (int m = 1; m < 4; m++) {
             sampleCount = Math.min(sampleCount, modules[m].getOdometryTimestamps().length);
         }
-        if (gyroInputs.connected) {
+        boolean gyroAnswers = gyroInputs.connected && gyroInputs.odometryYawPositions.length > 0;
+        gyroRestartPending |= gyroInputs.restarted && gyroSeen;
+        // In the loop in which the gyro comes back (or restarted without dropping out)
+        // the wheels still count, so both can be compared at the same moment below.
+        boolean gyroGone = !usingGyro || gyroRestartPending;
+        boolean gyroReturns = gyroAnswers && (gyroGone || apartFromGyroDeg() > SwerveConstants.GYRO_STEP_DEG);
+        boolean useGyro = gyroAnswers && !gyroReturns;
+        if (useGyro) {
             sampleCount = Math.min(sampleCount, gyroInputs.odometryYawPositions.length);
         }
         double[] sampleTimestamps = modules[0].getOdometryTimestamps();
@@ -436,13 +451,13 @@ public class Swerve implements Subsystem {
                     modules[m].getOdometryDrivePositionsRad()[i] * Resolved.Swerve.wheelRadiusMeters(),
                     modules[m].getOdometryTurnPositions()[i]);
             }
-            if (gyroInputs.connected) {
+            if (useGyro) {
                 // The gyro may queue MORE samples per loop than the modules (e.g.
                 // NEO modules produce one per loop at 100 Hz gyro sampling). Align
                 // from the NEWEST samples so current wheel positions pair with
                 // current yaw rather than a stale one.
                 int gyroCount = gyroInputs.odometryYawPositions.length;
-                rawGyroRotation = gyroInputs.odometryYawPositions[gyroCount - sampleCount + i];
+                rawGyroRotation = gyroInputs.odometryYawPositions[gyroCount - sampleCount + i].plus(gyroOffset);
             } else {
                 // No gyro: derive the heading change from the module deltas.
                 SwerveModulePosition[] deltas = new SwerveModulePosition[4];
@@ -457,6 +472,11 @@ public class Swerve implements Subsystem {
             poseEstimator.updateWithTime(sampleTimestamps[i], rawGyroRotation, positions);
             odometryOnly.update(rawGyroRotation, positions);
         }
+
+        if (gyroReturns) {
+            takeBackGyro(gyroGone);
+        }
+        usingGyro = gyroAnswers;
 
         // Refresh the once-per-loop measured-state caches, then publish the
         // estimate for anything that reads the global RobotState.
@@ -796,6 +816,7 @@ public class Swerve implements Subsystem {
     }
 
     public void resetPose(Pose2d pose) {
+        headingSet = true;
         poseEstimator.resetPosition(rawGyroRotation, getModulePositions(), pose);
         odometryOnly.resetPosition(rawGyroRotation, getModulePositions(), pose);
     }
@@ -811,6 +832,7 @@ public class Swerve implements Subsystem {
         // The pose estimator remembers the offset to the gyro, so the gyro itself
         // is left alone and no CAN message has to arrive for this to work.
         resetPose(new Pose2d(getPose().getTranslation(), fieldForward));
+        gyroCameBackAlert.set(false);
     }
 
     /** Wheel-odometry-only pose (no vision). Logged for vision-divergence triage. */
@@ -824,6 +846,54 @@ public class Swerve implements Subsystem {
     public double getVisionDivergenceMeters() {
         return getPose().getTranslation().getDistance(odometryOnly.getPoseMeters().getTranslation());
     }
+
+    /**
+     * The gyro answers again. Did it keep its angle? Then it knows better than the
+     * wheels, which slip, and it is used as before. If it lost power it starts at 0
+     * again, and "forward" would turn under the driver: then the heading goes on from
+     * the wheels. Either way a warning stays up until the heading is set again.
+     */
+    private void takeBackGyro(boolean wasGone) {
+        boolean restarted = gyroRestartPending;
+        gyroRestartPending = false;
+        Rotation2d yaw = newestGyroYaw();
+        double apartDeg = apartFromGyroDeg();
+        if (!gyroSeen) {
+            // The first answer since the code started. A heading that is already set stays.
+            gyroSeen = true;
+            if (headingSet) {
+                gyroOffset = rawGyroRotation.minus(yaw);
+            } else {
+                rawGyroRotation = yaw;
+            }
+            return;
+        }
+        boolean keptItsAngle = apartDeg <= (restarted ? 2.0 : SwerveConstants.GYRO_KEPT_ANGLE_DEG);
+        if (!keptItsAngle) {
+            gyroOffset = rawGyroRotation.minus(yaw);
+        } else if (!wasGone) {
+            return; // only a slow loop while the robot turned
+        }
+        gyroCameBackAlert.setText(keptItsAngle
+            ? "The gyro was gone for a moment and came back with its old angle. Check its wires, and check that "
+                + "forward is still forward."
+            : "The gyro restarted and forgot its angle. The heading now comes from the wheels and can be off: "
+                + "point the robot away from the driver and zero the heading (left bumper). Check the gyro's wires.");
+        gyroCameBackAlert.set(true);
+        DriverStation.reportWarning("[Swerve] " + gyroCameBackAlert.getText(), false);
+    }
+
+    private Rotation2d newestGyroYaw() {
+        return gyroInputs.odometryYawPositions[gyroInputs.odometryYawPositions.length - 1];
+    }
+
+    /** How far the gyro is from the heading the pose uses now. */
+    private double apartFromGyroDeg() {
+        return Math.abs(newestGyroYaw().plus(gyroOffset).minus(rawGyroRotation).getDegrees());
+    }
+
+    /** The warning after the gyro came back, or "". */
+    public String gyroWarning() { return gyroCameBackAlert.get() ? gyroCameBackAlert.getText() : ""; }
 
     public boolean isGyroConnected() {
         return gyroInputs.connected;

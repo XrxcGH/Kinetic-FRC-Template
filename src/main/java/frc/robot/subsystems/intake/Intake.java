@@ -10,6 +10,7 @@ import frc.robot.hardware.LiveRanges;
 import frc.robot.hardware.Resolved;
 import frc.robot.util.LoggedTunableNumber;
 import frc.robot.util.TunableSpec;
+import frc.robot.util.ZeroWatch;
 
 /**
  * EXAMPLE MECHANISM (state-based + AdvantageKit IO): a deploy-and-roll intake, a
@@ -23,6 +24,7 @@ public class Intake {
     private final IntakeIOInputsAutoLogged inputs = new IntakeIOInputsAutoLogged();
 
     private boolean pivotActive = false;
+    private final ZeroWatch zero = new ZeroWatch("intake");
     private double pivotTargetDegrees = IntakeConstants.PIVOT_START_ANGLE;
     private double rollerSpeed = 0.0;
 
@@ -344,6 +346,7 @@ public class Intake {
     public void periodic() {
         io.updateInputs(inputs);
         Logger.processInputs("Intake", inputs);
+        zero.update(inputs.pivotConnected, inputs.pivotRestarted, inputs.pivotPositionDeg, pivotMaxAngle.get() - pivotMinAngle.get());
 
         // Non-short-circuit OR so every tunable's change edge is consumed each loop.
         if (pivotKP.hasChanged() | pivotKI.hasChanged() | pivotKD.hasChanged() | pivotKG.hasChanged()) {
@@ -371,7 +374,7 @@ public class Intake {
             pivotTargetDegrees = clampToTravel(pivotTargetDegrees);
         }
 
-        if (pivotActive) {
+        if (pivotActive && !zero.isLost()) {
             io.setPivotAngle(pivotTargetDegrees);
         } else {
             io.setPivotNeutral();
@@ -470,6 +473,8 @@ public class Intake {
     public double getPivotAngleDegrees() { return inputs.pivotPositionDeg; }
     public double getRollerCurrent() { return inputs.rollerSupplyCurrentAmps; }
     public boolean isConnected() { return inputs.pivotConnected && inputs.rollerConnected; }
+    /** True after its motor controller restarted and forgot the position. */
+    public boolean isZeroLost() { return zero.isLost(); }
 
     @AutoLogOutput(key = "Intake/PivotTargetDeg")
     public double getPivotTargetDegrees() { return pivotTargetDegrees; }

@@ -17,6 +17,9 @@ Safety fixes. **Update before you drive.** Tested with unit tests and a simulate
 - **Live tuning**: a new preset position (a height or an angle) waits until the robot is disabled. Before, typing one moved an enabled mechanism at once. Gains, speeds, and trims still act at once, and the README now says so.
 - **Enabling**: no mechanism moves when the robot is enabled. Everything stays where it is, also when somebody moved it by hand while the robot was disabled, until the first button or auto action. Before, the elevator, the arm, and the wrist went to their stowed position at once, and the climber drove back to its old one. Press **Start** (IDLE) to stow, and begin an auto with a stow action (`Hold` or `Idle`) if your robot needs one: a warning names what is not stowed before the match.
 - **Test mode**: enabling Test moves no mechanism either. A raised one is held and does not sink.
+- **A motor controller that loses power for a moment** forgets where its mechanism is. The elevator, arm, wrist, turret, climber, or intake is then switched off, and an alert names it, until you put it in its start position and turn the robot off and on. Before, a raised elevator drove far too high. A swerve drive motor that restarts no longer makes the pose jump.
+- **The gyro**: when it comes back after a dropout, the robot checks whether it kept its angle. If it restarted, "forward" stays where it was, and a warning stays up until the driver zeroes the heading.
+- **Elevator**: it stops when its two sides are more than 3 inches apart, and an alert says when one of its two motors does not answer.
 - **Scoring**: the piece is released only when the wrist has arrived too, not only the elevator and the arm.
 - **Shooting on the move**: the turret counts as on target while it follows the target, so the robot can shoot while driving past or turning.
 - **Rotation deadband**: `OperatorConstants.ROTATION_DEADBAND` now works; turning used the translation deadband.

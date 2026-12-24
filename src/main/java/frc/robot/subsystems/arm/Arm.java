@@ -8,6 +8,7 @@ import frc.robot.hardware.LiveRanges;
 import frc.robot.hardware.Resolved;
 import frc.robot.util.LoggedTunableNumber;
 import frc.robot.util.TunableSpec;
+import frc.robot.util.ZeroWatch;
 
 /**
  * EXAMPLE MECHANISM (state-based + AdvantageKit IO): a single-jointed pivot arm,
@@ -30,6 +31,7 @@ public class Arm {
     private final ArmIOInputsAutoLogged inputs = new ArmIOInputsAutoLogged();
 
     private ControlMode mode = ControlMode.NEUTRAL;
+    private final ZeroWatch zero = new ZeroWatch("arm");
     private double targetDegrees = ArmConstants.START_ANGLE;
     private double manualOutput = 0.0;
 
@@ -278,6 +280,7 @@ public class Arm {
     public void periodic() {
         io.updateInputs(inputs);
         Logger.processInputs("Arm", inputs);
+        zero.update(inputs.connected, inputs.restarted, inputs.positionDeg, maxAngle.get() - minAngle.get());
 
         // Non-short-circuit OR so every tunable's change edge is consumed each loop.
         if (kP.hasChanged() | kI.hasChanged() | kD.hasChanged()
@@ -304,7 +307,7 @@ public class Arm {
             targetDegrees = clampToTravel(targetDegrees);
         }
 
-        switch (mode) {
+        switch (zero.isLost() ? ControlMode.NEUTRAL : mode) {
             case POSITION: io.setAngle(targetDegrees); break;
             case DUTY_CYCLE: io.setDutyCycle(manualOutput); break;
             case NEUTRAL: io.setNeutral(); break;
@@ -362,6 +365,8 @@ public class Arm {
     public double getAngleDegrees() { return inputs.positionDeg; }
     public double getCurrent() { return inputs.supplyCurrentAmps; }
     public boolean isConnected() { return inputs.connected; }
+    /** True after its motor controller restarted and forgot the position. */
+    public boolean isZeroLost() { return zero.isLost(); }
 
     @AutoLogOutput(key = "Arm/TargetDeg")
     public double getTargetDegrees() { return targetDegrees; }

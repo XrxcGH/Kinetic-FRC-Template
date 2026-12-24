@@ -11,6 +11,7 @@ import frc.robot.hardware.LiveRanges;
 import frc.robot.hardware.Resolved;
 import frc.robot.util.LoggedTunableNumber;
 import frc.robot.util.TunableSpec;
+import frc.robot.util.ZeroWatch;
 
 /**
  * EXAMPLE MECHANISM (state-based + AdvantageKit IO): a limited-travel turret, one
@@ -26,6 +27,7 @@ public class Turret {
     private final TurretIOInputsAutoLogged inputs = new TurretIOInputsAutoLogged();
 
     private ControlMode mode = ControlMode.NEUTRAL;
+    private final ZeroWatch zero = new ZeroWatch("turret");
     private double targetDegrees = 0.0;
     private double targetVelocityRps = 0.0;
     private double manualOutput = 0.0;
@@ -215,6 +217,7 @@ public class Turret {
     public void periodic() {
         io.updateInputs(inputs);
         Logger.processInputs("Turret", inputs);
+        zero.update(inputs.connected, inputs.restarted, inputs.positionDeg, maxAngle.get() - minAngle.get());
 
         // Non-short-circuit OR so every tunable's change edge is consumed each loop.
         if (kP.hasChanged() | kI.hasChanged() | kD.hasChanged()
@@ -238,7 +241,7 @@ public class Turret {
 
         updateTrackingRate();
 
-        switch (mode) {
+        switch (zero.isLost() ? ControlMode.NEUTRAL : mode) {
             case POSITION: io.setAngle(targetDegrees, targetVelocityRps); break;
             case DUTY_CYCLE: io.setDutyCycle(manualOutput); break;
             case NEUTRAL: io.setNeutral(); break;
@@ -320,6 +323,8 @@ public class Turret {
 
     public double getAngleDegrees() { return inputs.positionDeg; }
     public boolean isConnected() { return inputs.connected; }
+    /** True after its motor controller restarted and forgot the position. */
+    public boolean isZeroLost() { return zero.isLost(); }
 
     @AutoLogOutput(key = "Turret/TargetDeg")
     public double getTargetDegrees() { return targetDegrees; }

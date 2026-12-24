@@ -557,7 +557,7 @@ one line, and each has a comment in its own file explaining it:
 | **Not breaking things** | Current limits on every motor from the fitted motor, automatic intake jam clearing, and a boot seed that survives a code redeploy (it waits for the motor controller's first message, and says so if none comes) |
 | **Sensors** | A documented reference catalog of every popular FRC sensor (none wired in by default) |
 | **Simulation** | Physics sim for the drivetrain and every mechanism (runs inside each IO) |
-| **Tests** | 38 test classes: what the robot does with a button, a stick, a tag, or an error, the hardware catalogs and every combination of them, the boot check, swerve calibration, units, PathPlanner sync, the tuning contract, and more |
+| **Tests** | 39 test classes: what the robot does with a button, a stick, a tag, or an error, the hardware catalogs and every combination of them, the boot check, swerve calibration, units, PathPlanner sync, the tuning contract, and more |
 | **Mechanisms** | Elevator, arm, wrist, turret, shooter, intake, indexer, end effector, climber, and LEDs |
 
 ---
@@ -1098,7 +1098,7 @@ AdvantageScope. The drivetrain runs on `ModuleIOSim` (a WPILib `DCMotorSim` per
 module, built from the resolved motors), so the robot drives and its odometry
 tracks in simulation.
 
-`./gradlew test` (also run by `build`) runs 38 test classes. They keep passing when you
+`./gradlew test` (also run by `build`) runs 39 test classes. They keep passing when you
 type in your own hardware: the ones that need exact numbers use a fixed robot
 (`ReferenceRobot`). A failure that names one of your constants is about your robot.
 Among them:

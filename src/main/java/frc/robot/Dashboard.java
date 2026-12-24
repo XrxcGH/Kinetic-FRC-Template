@@ -135,7 +135,8 @@ public class Dashboard {
     private final Alert lowBatteryAlert = new Alert(
         "Battery resting voltage is low - swap the battery before the next match.", AlertType.kWarning);
     private final Alert elevatorSyncAlert = new Alert(
-        "Elevator sides out of sync - check for belt slippage or mechanical binding.", AlertType.kWarning);
+        "Elevator sides out of sync. If they get farther apart, the elevator stops. Check for a slipped belt, binding, "
+            + "or a motor controller that lost power for a moment.", AlertType.kWarning);
     // ---- Competition-day health alerts: computed state finally SURFACED ----
     private final Alert mechanismDisconnectedAlert = new Alert("", AlertType.kError);
     private final Alert gyroDisconnectedAlert = new Alert(
@@ -190,8 +191,9 @@ public class Dashboard {
     // work rather than field work, and both are silent disasters if nobody says so.
     private final Alert composedProblemAlert = new Alert("", AlertType.kWarning);
     // The selected auto will refuse to run from where the tags put the robot.
-    private final Alert notStowedAlert = new Alert("", AlertType.kWarning);
     private final Alert autoStartAlert = new Alert("", AlertType.kError);
+    /** A mechanism is not stowed. Only a warning: the auto still runs. */
+    private final Alert notStowedAlert = new Alert("", AlertType.kWarning);
     private boolean brownoutLatched = false;
     private final Debouncer canDebouncer = new Debouncer(1.0);
     private final Debouncer loopDebouncer = new Debouncer(1.0);
@@ -573,7 +575,10 @@ public class Dashboard {
         // answering, every swerve module calibrated, alliance known, controllers
         // plugged in. Vision readiness is
         // separate so a tag-less pit doesn't mask a hardware problem.
+        boolean zeroLost = elevator.isZeroLost() || arm.isZeroLost() || wrist.isZeroLost()
+            || turret.isZeroLost() || intake.isZeroLost() || climber.isZeroLost();
         boolean ready = disconnected.isEmpty()
+            && !zeroLost
             && !gyroMissing(Hardware.GYRO, swerve.isGyroConnected())
             && swerve.areModulesConnected()
             && !swerve.isDriveRefused()

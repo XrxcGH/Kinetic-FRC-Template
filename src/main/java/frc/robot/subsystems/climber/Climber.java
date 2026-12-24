@@ -8,6 +8,7 @@ import frc.robot.hardware.LiveRanges;
 import frc.robot.hardware.Resolved;
 import frc.robot.util.LoggedTunableNumber;
 import frc.robot.util.TunableSpec;
+import frc.robot.util.ZeroWatch;
 
 /**
  * EXAMPLE MECHANISM (state-based + AdvantageKit IO): an endgame climber winch,
@@ -22,6 +23,7 @@ public class Climber {
     private final ClimberIOInputsAutoLogged inputs = new ClimberIOInputsAutoLogged();
 
     private ControlMode mode = ControlMode.NEUTRAL;
+    private final ZeroWatch zero = new ZeroWatch("climber");
     private double targetRotations = 0.0;
     private double manualOutput = 0.0;
 
@@ -208,6 +210,7 @@ public class Climber {
     public void periodic() {
         io.updateInputs(inputs);
         Logger.processInputs("Climber", inputs);
+        zero.update(inputs.connected, inputs.restarted, inputs.positionRotations, maxPosition.get() - minPosition.get());
 
         // Non-short-circuit OR so every tunable's change edge is consumed each loop.
         if (kP.hasChanged() | kI.hasChanged() | kD.hasChanged()) {
@@ -227,7 +230,7 @@ public class Climber {
             targetRotations = clampToTravel(targetRotations);
         }
 
-        switch (mode) {
+        switch (zero.isLost() ? ControlMode.NEUTRAL : mode) {
             case POSITION: io.setPosition(targetRotations); break;
             case DUTY_CYCLE: io.setDutyCycle(manualOutput); break;
             case NEUTRAL: io.setNeutral(); break;
@@ -272,6 +275,8 @@ public class Climber {
 
     public double getPositionRotations() { return inputs.positionRotations; }
     public boolean isConnected() { return inputs.connected; }
+    /** True after its motor controller restarted and forgot the position. */
+    public boolean isZeroLost() { return zero.isLost(); }
 
     @AutoLogOutput(key = "Climber/TargetRotations")
     public double getTargetRotations() { return targetRotations; }

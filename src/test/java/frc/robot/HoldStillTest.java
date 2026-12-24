@@ -99,7 +99,7 @@ class HoldStillTest {
     @BeforeEach
     void disabledWithEverythingStowed() {
         enable(false);
-        elevatorAt = armAt = wristAt = turretAt = climberAt = intakeAt = 0.0;
+        moveByHandTo(0, 0, 0, 0, 0, 0);
         superstructure.setScoreRelease(false);
         superstructure.setState(SuperState.START);
         loops(3);
@@ -124,12 +124,23 @@ class HoldStillTest {
     }
 
     private static void moveEverythingByHand() {
-        elevatorAt = 21.0;
-        armAt = 47.0;
-        wristAt = 13.0;
-        turretAt = -35.0;
-        climberAt = 6.0;
-        intakeAt = 52.0;
+        moveByHandTo(21.0, 47.0, 13.0, -35.0, 6.0, 52.0);
+    }
+
+    /** In small steps: a jump looks like a motor controller that lost its zero. */
+    private static void moveByHandTo(double elevatorTo, double armTo, double wristTo, double turretTo,
+            double climberTo, double intakeTo) {
+        double[] from = {elevatorAt, armAt, wristAt, turretAt, climberAt, intakeAt};
+        for (int i = 1; i <= 20; i++) {
+            double part = i / 20.0;
+            elevatorAt = from[0] + (elevatorTo - from[0]) * part;
+            armAt = from[1] + (armTo - from[1]) * part;
+            wristAt = from[2] + (wristTo - from[2]) * part;
+            turretAt = from[3] + (turretTo - from[3]) * part;
+            climberAt = from[4] + (climberTo - from[4]) * part;
+            intakeAt = from[5] + (intakeTo - from[5]) * part;
+            loops(1);
+        }
         loops(3);
     }
 
@@ -176,9 +187,7 @@ class HoldStillTest {
     /** Pushed past a soft limit by hand: even the small way back would be a movement. */
     @Test
     void aMechanismBeyondItsSoftLimitStaysThereToo() {
-        elevatorAt = ElevatorConstants.MAX_POSITION + 1.5;
-        armAt = ArmConstants.MIN_ANGLE - 4.0;
-        loops(3);
+        moveByHandTo(ElevatorConstants.MAX_POSITION + 1.5, ArmConstants.MIN_ANGLE - 4.0, 0, 0, 0, 0);
         enable(true);
         loops(10);
         assertEquals(elevatorAt, elevator.getTargetInches(), 1e-9);
@@ -188,8 +197,7 @@ class HoldStillTest {
     @Test
     void aMechanismThatIsNotStowedIsNamed() {
         assertEquals(List.of(), superstructure.notStowed());
-        elevatorAt = 21.0;
-        loops(1);
+        moveByHandTo(21.0, 0, 0, 0, 0, 0);
         assertEquals(List.of("elevator"), superstructure.notStowed());
         moveEverythingByHand(); // the wrist is within a tenth of its travel
         assertEquals(List.of("elevator", "arm", "intake", "climber"), superstructure.notStowed());
@@ -216,10 +224,9 @@ class HoldStillTest {
         superstructure.setState(SuperState.SCORE_HIGH);
         for (int late = 0; late < names.length; late++) {
             superstructure.setScoreRelease(false);
-            elevatorAt = ElevatorConstants.Preset.HIGH.inches() - (late == 0 ? 5.0 : 0.0);
-            armAt = ArmConstants.Preset.SCORE.degrees() - (late == 1 ? 20.0 : 0.0);
-            wristAt = WristConstants.Preset.SCORE.degrees() - (late == 2 ? 20.0 : 0.0);
-            loops(3);
+            moveByHandTo(ElevatorConstants.Preset.HIGH.inches() - (late == 0 ? 5.0 : 0.0),
+                ArmConstants.Preset.SCORE.degrees() - (late == 1 ? 20.0 : 0.0),
+                WristConstants.Preset.SCORE.degrees() - (late == 2 ? 20.0 : 0.0), 0, 0, 0);
             double holding = endEffector.getCommandedSpeed();
             superstructure.setScoreRelease(true);
             loops(1);

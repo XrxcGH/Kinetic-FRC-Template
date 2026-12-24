@@ -1,5 +1,6 @@
 package frc.robot.util;
 
+import com.ctre.phoenix6.hardware.ParentDevice;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
@@ -36,6 +37,11 @@ public final class PhoenixUtil {
         }
         System.err.println("[PhoenixUtil] config did not apply cleanly after " + maxAttempts + " attempts");
         return false;
+    }
+
+    /** True once after a device lost power and came back. It then forgot its position. */
+    public static boolean restarted(ParentDevice device) {
+        return RobotBase.isReal() && device.hasResetOccurred();
     }
 
     /**

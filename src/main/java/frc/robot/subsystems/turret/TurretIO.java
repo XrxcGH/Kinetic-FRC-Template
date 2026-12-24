@@ -8,6 +8,7 @@ public interface TurretIO {
     @AutoLog
     class TurretIOInputs {
         public boolean connected = false;
+        public boolean restarted = false; // it lost power and came back
         public double positionDeg = 0.0;
         public double velocityDegPerSec = 0.0;
         public double appliedVolts = 0.0;

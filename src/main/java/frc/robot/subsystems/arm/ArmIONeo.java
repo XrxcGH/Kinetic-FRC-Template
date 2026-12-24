@@ -135,6 +135,7 @@ public class ArmIONeo implements ArmIO {
         // A disconnected Spark reads ~0 V bus voltage; in sim the SparkSim
         // supplies it. (REV has no cheap explicit "connected" signal.)
         inputs.connected = sim != null || motor.getBusVoltage() > 4.0;
+        inputs.restarted = SparkUtil.restarted(motor);
         inputs.positionDeg = encoder.getPosition();
         inputs.velocityDegPerSec = encoder.getVelocity();
         inputs.appliedVolts = motor.getAppliedOutput() * motor.getBusVoltage();

@@ -114,6 +114,7 @@ public class WristIONeo implements WristIO {
                 RobotController.getBatteryVoltage(), Constants.LOOP_PERIOD_SECS);
         }
         inputs.connected = sim != null || motor.getBusVoltage() > 4.0;
+        inputs.restarted = SparkUtil.restarted(motor);
         inputs.positionDeg = encoder.getPosition();
         inputs.velocityDegPerSec = encoder.getVelocity();
         inputs.appliedVolts = motor.getAppliedOutput() * motor.getBusVoltage();

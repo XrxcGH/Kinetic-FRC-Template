@@ -8,6 +8,7 @@ import frc.robot.hardware.LiveRanges;
 import frc.robot.hardware.Resolved;
 import frc.robot.util.LoggedTunableNumber;
 import frc.robot.util.TunableSpec;
+import frc.robot.util.ZeroWatch;
 
 /**
  * EXAMPLE MECHANISM (state-based + AdvantageKit IO): the end-effector pitch
@@ -23,6 +24,7 @@ public class Wrist {
     private final WristIOInputsAutoLogged inputs = new WristIOInputsAutoLogged();
 
     private ControlMode mode = ControlMode.NEUTRAL;
+    private final ZeroWatch zero = new ZeroWatch("wrist");
     private double targetDegrees = WristConstants.START_ANGLE;
     private double manualOutput = 0.0;
 
@@ -274,6 +276,7 @@ public class Wrist {
     public void periodic() {
         io.updateInputs(inputs);
         Logger.processInputs("Wrist", inputs);
+        zero.update(inputs.connected, inputs.restarted, inputs.positionDeg, maxAngle.get() - minAngle.get());
 
         // Non-short-circuit OR so every tunable's change edge is consumed each loop.
         if (kP.hasChanged() | kI.hasChanged() | kD.hasChanged()
@@ -300,7 +303,7 @@ public class Wrist {
             targetDegrees = clampToTravel(targetDegrees);
         }
 
-        switch (mode) {
+        switch (zero.isLost() ? ControlMode.NEUTRAL : mode) {
             case POSITION: io.setAngle(targetDegrees); break;
             case DUTY_CYCLE: io.setDutyCycle(manualOutput); break;
             case NEUTRAL: io.setNeutral(); break;
@@ -350,6 +353,8 @@ public class Wrist {
 
     public double getAngleDegrees() { return inputs.positionDeg; }
     public boolean isConnected() { return inputs.connected; }
+    /** True after its motor controller restarted and forgot the position. */
+    public boolean isZeroLost() { return zero.isLost(); }
 
     @AutoLogOutput(key = "Wrist/TargetDeg")
     public double getTargetDegrees() { return targetDegrees; }

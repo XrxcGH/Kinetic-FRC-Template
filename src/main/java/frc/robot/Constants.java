@@ -251,6 +251,11 @@ public final class Constants {
          *  built on it, the mechanism TalonFXs included, so a named CANivore
          *  carries all of them. Edit {@link Hardware#CANIVORE_NAME}, not this line. */
         public static final CANBus CAN_BUS_HANDLE = new CANBus(Hardware.CANIVORE_NAME);
+        // A gyro that comes back this close to the heading from the wheels has kept its
+        // angle. Farther away, it restarted at 0. The wheels drift little in a short gap.
+        public static final double GYRO_KEPT_ANGLE_DEG = 10.0; // TUNE
+        // One loop never turns the robot this far: compare the gyro with the wheels.
+        public static final double GYRO_STEP_DEG = 20.0; // FIXED
         public static final int PIGEON_ID = 1; // ADD/FIXED: a CAN ID is wiring; a dashboard must not move it
 
         // --- Geometry --- FIXED, every one of them.
@@ -1249,6 +1254,7 @@ public final class Constants {
         //     the pose moves to the tags slowly, and the robot follows it back to its path.
         //   farther: after SNAP_FRAMES frames that agree, and at least AUTO_STOP_SEC, the
         //     auto stops. The robot could drive meters in the time that teleop waits.
+        //     It still rolls: about 1 to 1.3 m from 3 m/s, SIMULATED. Your brakes will differ.
         // Before the start the limit is AutoConstants.MAX_START_ERROR_METERS (1 m).
         public static final double MAX_AUTO_CORRECTION_METERS = 2.0; // TUNE: clearly more than MAX_START_ERROR_METERS
         public static final double AUTO_STOP_SEC = 0.3; // TUNE: counted from the first frame that disagreed

@@ -6,6 +6,7 @@ import static edu.wpi.first.units.Units.Volts;
 import org.littletonrobotics.junction.AutoLogOutput;
 import org.littletonrobotics.junction.Logger;
 
+import edu.wpi.first.math.filter.Debouncer;
 import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.Subsystem;
 import edu.wpi.first.wpilibj2.command.sysid.SysIdRoutine;
@@ -15,6 +16,7 @@ import frc.robot.hardware.LiveRanges;
 import frc.robot.hardware.Resolved;
 import frc.robot.util.LoggedTunableNumber;
 import frc.robot.util.TunableSpec;
+import frc.robot.util.ZeroWatch;
 
 /**
  * EXAMPLE MECHANISM (state-based + AdvantageKit IO): a linear elevator, two
@@ -35,6 +37,8 @@ public class Elevator implements Subsystem {
     private final ElevatorIOInputsAutoLogged inputs = new ElevatorIOInputsAutoLogged();
 
     private ControlMode mode = ControlMode.NEUTRAL;
+    private final Debouncer apartDebouncer = new Debouncer(0.1); // one late reading is not a fault
+    private final ZeroWatch zero = new ZeroWatch("elevator");
     private double targetInches = 0.0;
     private double manualOutput = 0.0;
 
@@ -315,6 +319,7 @@ public class Elevator implements Subsystem {
     public void periodic() {
         io.updateInputs(inputs);
         Logger.processInputs("Elevator", inputs);
+        zero.update(inputs.leaderConnected, inputs.leaderRestarted, inputs.positionInches, maxPosition.get() - minPosition.get());
 
         // Non-short-circuit OR so every tunable's change edge is consumed each
         // loop; see TUNING-PROTOCOL.md for why "||" would drop edits.
@@ -343,7 +348,7 @@ public class Elevator implements Subsystem {
             targetInches = clampToTravel(targetInches);
         }
 
-        switch (mode) {
+        switch (mustStop() ? ControlMode.NEUTRAL : mode) {
             case POSITION: io.setPosition(targetInches); break;
             case DUTY_CYCLE: io.setDutyCycle(manualOutput); break;
             case NEUTRAL: io.setNeutral(); break;
@@ -415,12 +420,14 @@ public class Elevator implements Subsystem {
 
     public void stop() { mode = ControlMode.NEUTRAL; }
 
-    public void resetEncoder() { io.resetPosition(0); targetInches = 0.0; }
+    public void resetEncoder() { io.resetPosition(0); targetInches = 0.0; zero.zeroed(); }
 
     private static double clamp(double v, double limit) { return Math.max(-limit, Math.min(limit, v)); }
 
     public double getPositionInches() { return inputs.positionInches; }
-    public boolean isConnected() { return inputs.leaderConnected; }
+    public boolean isConnected() { return inputs.leaderConnected && inputs.followerConnected; }
+    /** True after its motor controller restarted and forgot the position. */
+    public boolean isZeroLost() { return zero.isLost(); }
 
     @AutoLogOutput(key = "Elevator/TargetInches")
     public double getTargetInches() { return targetInches; }
@@ -432,9 +439,25 @@ public class Elevator implements Subsystem {
             && Math.abs(inputs.velocityInchesPerSec) <= atTargetMaxVelocity.get();
     }
 
-    /** True when both sides agree; a persistent mismatch means slippage/binding. */
+    /**
+     * Pushing on while one side hangs behind bends the elevator, so it stops. Only at
+     * three times the tolerance that raises the alert: the two motors are read a moment
+     * apart, and a fast elevator moves an inch in that moment.
+     */
+    private boolean mustStop() {
+        return zero.isLost() || apartDebouncer.calculate(sidesApartInches() > 3.0 * syncTolerance.get());
+    }
+
+    private double sidesApartInches() {
+        return inputs.leaderConnected && inputs.followerConnected
+            ? Math.abs(inputs.positionInches - inputs.followerPositionInches) : 0.0;
+    }
+
+    /**
+     * True when both sides agree; a persistent mismatch means slippage/binding. A
+     * follower that does not answer sends no position to compare: isConnected() says so.
+     */
     public boolean sidesInSync() {
-        return Math.abs(inputs.positionInches - inputs.followerPositionInches)
-            <= syncTolerance.get();
+        return sidesApartInches() <= syncTolerance.get();
     }
 }

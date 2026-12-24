@@ -123,6 +123,7 @@ public class IntakeIONeo implements IntakeIO {
                 RobotController.getBatteryVoltage(), Constants.LOOP_PERIOD_SECS);
         }
         inputs.pivotConnected = pivotSim != null || pivot.getBusVoltage() > 4.0;
+        inputs.pivotRestarted = SparkUtil.restarted(pivot);
         inputs.pivotPositionDeg = pivotEncoder.getPosition();
         inputs.pivotVelocityDegPerSec = pivotEncoder.getVelocity();
         inputs.pivotAppliedVolts = pivot.getAppliedOutput() * pivot.getBusVoltage();

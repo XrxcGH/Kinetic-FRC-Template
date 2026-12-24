@@ -2,6 +2,8 @@ package frc.robot.subsystems.swerve;
 
 import org.littletonrobotics.junction.Logger;
 
+import edu.wpi.first.wpilibj.Alert;
+import edu.wpi.first.wpilibj.Alert.AlertType;
 import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.math.geometry.Translation2d;
 import edu.wpi.first.math.kinematics.SwerveModulePosition;
@@ -29,9 +31,19 @@ public class Module {
     private final int index;
     private boolean refused = false;
 
+    private static final double MAX_STEP_MARGIN_RAD = 1.0; // about 5 cm of driving
+    private double[] drivePositionsRad = new double[0];
+    private double driveOffsetRad = 0.0;
+    private double lastRawRad = Double.NaN;
+    private double lastSampleTime = 0.0;
+    private final Alert driveRestartedAlert;
+
     public Module(ModuleIO io, int index) {
         this.io = io;
         this.index = index;
+        driveRestartedAlert = new Alert("Swerve module " + index + ": the drive encoder jumped, so its motor "
+            + "controller probably lost power for a moment. The jump was left out of the pose. Check its power "
+            + "wires, and check the pose.", AlertType.kWarning);
     }
 
     /** Refuse (or allow again) every command that would move this module. */
@@ -68,6 +80,34 @@ public class Module {
     public void periodic() {
         io.updateInputs(inputs);
         Logger.processInputs("Swerve/Module" + index, inputs);
+        dropImpossibleSteps();
+    }
+
+    /**
+     * A drive controller that loses power for a moment comes back counting from zero,
+     * and the pose would jump by meters. A step that no wheel can roll in that time is
+     * therefore left out, and the count goes on from where it was.
+     */
+    private void dropImpossibleSteps() {
+        double[] raw = inputs.odometryDrivePositionsRad;
+        drivePositionsRad = new double[raw.length];
+        for (int i = 0; i < raw.length; i++) {
+            double time = i < inputs.odometryTimestamps.length ? inputs.odometryTimestamps[i] : lastSampleTime;
+            if (Double.isNaN(lastRawRad)) {
+                lastRawRad = raw[i];
+            } else {
+                double possible = MAX_STEP_MARGIN_RAD
+                    + 1.5 * Resolved.Swerve.maxLinearSpeedMps() / Resolved.Swerve.wheelRadiusMeters()
+                        * Math.max(0.0, time - lastSampleTime);
+                if (Math.abs(raw[i] - lastRawRad) > possible) {
+                    driveOffsetRad += lastRawRad - raw[i];
+                    driveRestartedAlert.set(true);
+                }
+            }
+            lastRawRad = raw[i];
+            lastSampleTime = time;
+            drivePositionsRad[i] = raw[i] + driveOffsetRad;
+        }
     }
 
     // Motor model for converting a wheel force feedforward to volts - matched to
@@ -152,7 +192,7 @@ public class Module {
     public boolean isConnected() {
         return inputs.driveConnected && inputs.turnConnected && inputs.turnEncoderConnected;
     }
-    public double getPositionMeters() { return inputs.drivePositionRad * Resolved.Swerve.wheelRadiusMeters(); }
+    public double getPositionMeters() { return (inputs.drivePositionRad + driveOffsetRad) * Resolved.Swerve.wheelRadiusMeters(); }
     public double getVelocityMetersPerSec() { return inputs.driveVelocityRadPerSec * Resolved.Swerve.wheelRadiusMeters(); }
 
     public SwerveModulePosition getPosition() { return new SwerveModulePosition(getPositionMeters(), getAngle()); }
@@ -166,6 +206,6 @@ public class Module {
 
     // High-frequency odometry samples collected this loop (see PhoenixOdometryThread).
     public double[] getOdometryTimestamps() { return inputs.odometryTimestamps; }
-    public double[] getOdometryDrivePositionsRad() { return inputs.odometryDrivePositionsRad; }
+    public double[] getOdometryDrivePositionsRad() { return drivePositionsRad; }
     public Rotation2d[] getOdometryTurnPositions() { return inputs.odometryTurnPositions; }
 }

@@ -8,6 +8,7 @@ public interface IntakeIO {
     @AutoLog
     class IntakeIOInputs {
         public boolean pivotConnected = false;
+        public boolean pivotRestarted = false; // it lost power and came back
         public double pivotPositionDeg = 0.0;
         public double pivotVelocityDegPerSec = 0.0;
         public double pivotAppliedVolts = 0.0;
