@@ -937,6 +937,10 @@ public class Swerve implements Subsystem {
      * counted and named - nothing is silently dropped here.
      */
     public void addVisionMeasurement(Pose2d visionPose, double timestampSeconds, Matrix<N3, N1> stdDevs) {
+        if (!Double.isFinite(visionPose.getX()) || !Double.isFinite(visionPose.getY())
+                || !Double.isFinite(visionPose.getRotation().getRadians())) {
+            return; // one NaN would stay in the pose for good (Vision rejects it by name)
+        }
         poseEstimator.addVisionMeasurement(visionPose, timestampSeconds, stdDevs);
     }
 

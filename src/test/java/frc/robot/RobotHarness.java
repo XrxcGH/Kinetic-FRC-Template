@@ -41,6 +41,9 @@ final class RobotHarness {
         Supplier<Pose2d> seen = () -> null;
         int tags = 1;
         double tagDistance = 2.5;
+        boolean ambiguous = false;
+        double height = 0.0;
+        double timestamp = Double.NaN; // NaN: a new frame in every loop
 
         @Override
         public void updateInputs(VisionIOInputs in) {
@@ -52,9 +55,11 @@ final class RobotHarness {
             in.observationXMeters = new double[] {p.getX()};
             in.observationYMeters = new double[] {p.getY()};
             in.observationThetaRad = new double[] {p.getRotation().getRadians()};
-            in.observationTimestamp = new double[] {Timer.getTimestamp()};
+            in.observationTimestamp = new double[] {Double.isNaN(timestamp) ? Timer.getTimestamp() : timestamp};
             in.observationTagCount = new int[] {tags};
             in.observationAvgTagDist = new double[] {tagDistance};
+            in.observationAmbiguous = new boolean[] {ambiguous};
+            in.observationHeightMeters = new double[] {height};
         }
     }
 
@@ -88,6 +93,9 @@ final class RobotHarness {
     void reset(Pose2d pose) {
         camera.seen = () -> null;
         camera.tags = 1;
+        camera.ambiguous = false;
+        camera.height = 0.0;
+        camera.timestamp = Double.NaN;
         customAuto = null;
         releaseAll();
         alliance(AllianceStationID.Blue1);

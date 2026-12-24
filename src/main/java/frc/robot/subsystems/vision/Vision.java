@@ -48,7 +48,8 @@ public class Vision {
     /** Why a frame did not reach the pose estimator. Logged per camera. */
     public enum RejectReason {
         NONE, NO_OBSERVATION, DUPLICATE_FRAME, STALE_TIMESTAMP,
-        TOO_FAR, OUT_OF_BOUNDS, ROTATING_TOO_FAST, POSE_JUMP
+        TOO_FAR, OUT_OF_BOUNDS, ROTATING_TOO_FAST, POSE_JUMP,
+        AMBIGUOUS, BAD_HEIGHT, NOT_A_NUMBER, FUTURE_TIMESTAMP
     }
 
     private final Swerve swerve;
@@ -61,6 +62,7 @@ public class Vision {
     private double lastFixTimestamp = Double.NEGATIVE_INFINITY;
     private double[] lastJudgedTimestamps = new double[0];
     private final int[] rejectCounts = new int[RejectReason.values().length];
+    private int[][] rejectCountsPerCamera = new int[0][];
     private String[] lastRejectReasons = new String[0];
     private Pose2d[] acceptedPoses = new Pose2d[0];
     private Pose2d[] rejectedPoses = new Pose2d[0];
@@ -276,6 +278,7 @@ public class Vision {
         if (lastJudgedTimestamps.length != cameras) {
             lastJudgedTimestamps = new double[cameras];
             lastRejectReasons = new String[cameras];
+            rejectCountsPerCamera = new int[cameras][RejectReason.values().length];
         }
 
         boolean disabled = DriverStation.isDisabled();
@@ -305,12 +308,17 @@ public class Vision {
             if (reason != RejectReason.DUPLICATE_FRAME || lastRejectReasons[i] == null) {
                 lastRejectReasons[i] = reason.name(); // a repeat of a frame keeps that frame's verdict
             }
-            if (inputs.hasObservation[i]) {
+            if (inputs.hasObservation[i]) { // judged once, also when it was refused
                 lastJudgedTimestamps[i] = inputs.observationTimestamp[i];
             }
             if (reason != RejectReason.NONE) {
-                rejectCounts[reason.ordinal()]++;
-                if (inputs.hasObservation[i]) {
+                // Only frames are counted, and each one once. A loop without a new frame is not a rejection.
+                if (reason != RejectReason.NO_OBSERVATION && reason != RejectReason.DUPLICATE_FRAME) {
+                    rejectCounts[reason.ordinal()]++;
+                    int count = ++rejectCountsPerCamera[i][reason.ordinal()];
+                    Logger.recordOutput("Vision/Camera" + i + "/Rejected/" + reason, count);
+                }
+                if (inputs.hasObservation[i] && reason != RejectReason.NOT_A_NUMBER) {
                     rejected.add(observationPose(i));
                 }
                 // NO_OBSERVATION / DUPLICATE_FRAME carry no NEW information -
@@ -474,6 +482,23 @@ public class Vision {
         }
         if (now - inputs.observationTimestamp[i] > maxObservationAge.get()) {
             return RejectReason.STALE_TIMESTAMP;
+        }
+        if (inputs.observationTimestamp[i] - now > VisionConstants.MAX_FUTURE_SEC) {
+            return RejectReason.FUTURE_TIMESTAMP;
+        }
+        // Every comparison with NaN is false, so it would pass all the checks below
+        // and make the pose NaN for the rest of the match.
+        if (!Double.isFinite(inputs.observationXMeters[i]) || !Double.isFinite(inputs.observationYMeters[i])
+                || !Double.isFinite(inputs.observationThetaRad[i]) || !Double.isFinite(inputs.observationAvgTagDist[i])
+                || !Double.isFinite(inputs.observationTimestamp[i])) {
+            return RejectReason.NOT_A_NUMBER;
+        }
+        if (i < inputs.observationAmbiguous.length && inputs.observationAmbiguous[i]) {
+            return RejectReason.AMBIGUOUS;
+        }
+        if (i < inputs.observationHeightMeters.length
+                && !(Math.abs(inputs.observationHeightMeters[i]) <= VisionConstants.MAX_POSE_HEIGHT_METERS)) {
+            return RejectReason.BAD_HEIGHT;
         }
         if (inputs.observationAvgTagDist[i] > maxTagDistance.get()) {
             return RejectReason.TOO_FAR;

@@ -26,6 +26,10 @@ public interface VisionIO {
         public double[] observationTimestamp = new double[0]; // FPGA seconds
         public int[] observationTagCount = new int[0];
         public double[] observationAvgTagDist = new double[0]; // meters
+        // One tag that fits two mirrored poses, so nobody can say which one is right.
+        public boolean[] observationAmbiguous = new boolean[0];
+        // How far above the floor the solve puts the robot. 0 when the camera does not say.
+        public double[] observationHeightMeters = new double[0];
     }
 
     default void updateInputs(VisionIOInputs inputs) {}

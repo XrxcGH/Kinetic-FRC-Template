@@ -46,6 +46,8 @@ public class VisionIOPhoton implements VisionIO {
         inputs.observationTimestamp = new double[n];
         inputs.observationTagCount = new int[n];
         inputs.observationAvgTagDist = new double[n];
+        inputs.observationAmbiguous = new boolean[n];
+        inputs.observationHeightMeters = new double[n];
 
         for (int i = 0; i < n; i++) {
             inputs.cameraConnected[i] = cameras[i].isConnected();
@@ -55,9 +57,10 @@ public class VisionIOPhoton implements VisionIO {
                 continue;
             }
             // Drain EVERY unread result (high-FPS cameras produce several per
-            // robot loop) and keep the freshest VALID estimate rather than
-            // judging only the newest frame.
+            // robot loop) and keep the freshest VALID estimate. If none is valid,
+            // the newest one goes to Vision, which rejects it by name.
             EstimatedRobotPose pose = null;
+            boolean valid = false;
             for (PhotonPipelineResult result : results) {
                 inputs.cameraSeesTarget[i] |= result.hasTargets();
                 if (!result.hasTargets()) {
@@ -67,8 +70,9 @@ public class VisionIOPhoton implements VisionIO {
                 if (estimate.isEmpty()) {
                     estimate = estimators[i].estimateLowestAmbiguityPose(result);
                 }
-                if (estimate.isPresent() && isValid(estimate.get())) {
+                if (estimate.isPresent() && (isValid(estimate.get()) || !valid)) {
                     pose = estimate.get();
+                    valid = isValid(pose);
                 }
             }
             if (pose == null) {
@@ -81,6 +85,8 @@ public class VisionIOPhoton implements VisionIO {
             inputs.observationTimestamp[i] = pose.timestampSeconds;
             inputs.observationTagCount[i] = pose.targetsUsed.size();
             inputs.observationAvgTagDist[i] = averageTagDistance(pose);
+            inputs.observationAmbiguous[i] = isAmbiguous(pose);
+            inputs.observationHeightMeters[i] = pose.estimatedPose.getZ();
         }
     }
 
@@ -93,8 +99,7 @@ public class VisionIOPhoton implements VisionIO {
     }
 
     private boolean isValid(EstimatedRobotPose estimate) {
-        List<PhotonTrackedTarget> targets = estimate.targetsUsed;
-        if (targets.size() == 1 && targets.get(0).getPoseAmbiguity() > maxAmbiguity) {
+        if (isAmbiguous(estimate)) {
             return false;
         }
         Pose3d pose = estimate.estimatedPose;
@@ -105,7 +110,12 @@ public class VisionIOPhoton implements VisionIO {
         // meter underground or in the air is always a bad tag solution.
         return pose.getX() >= -margin && pose.getX() <= length + margin
             && pose.getY() >= -margin && pose.getY() <= width + margin
-            && Math.abs(pose.getZ()) <= 0.75;
+            && Math.abs(pose.getZ()) <= VisionConstants.MAX_POSE_HEIGHT_METERS;
+    }
+
+    private boolean isAmbiguous(EstimatedRobotPose estimate) {
+        List<PhotonTrackedTarget> targets = estimate.targetsUsed;
+        return targets.size() == 1 && targets.get(0).getPoseAmbiguity() > maxAmbiguity;
     }
 
     private double averageTagDistance(EstimatedRobotPose estimate) {

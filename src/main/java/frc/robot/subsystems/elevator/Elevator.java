@@ -389,6 +389,10 @@ public class Elevator implements Subsystem {
     }
 
     public void setPosition(double inches) {
+        if (!Double.isFinite(inches)) {
+            holdCurrentPosition(); // NaN passes through every min and max
+            return;
+        }
         targetInches = clampToTravel(inches);
         mode = ControlMode.POSITION;
     }

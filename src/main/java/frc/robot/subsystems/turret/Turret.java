@@ -269,6 +269,9 @@ public class Turret {
 
     /** Aim to an angle (degrees). */
     public void setAngle(double degrees) {
+        if (!Double.isFinite(degrees)) {
+            degrees = targetDegrees; // NaN passes through every min and max
+        }
         targetDegrees = clamp(degrees);
         targetVelocityRps = 0.0;
         tracking = false;
@@ -277,6 +280,10 @@ public class Turret {
 
     /** Aim to a field-locked angle with an omega feedforward to counter chassis rotation. */
     public void setAngleWithChassisFF(double degrees, double chassisOmegaRadPerSec) {
+        if (!Double.isFinite(degrees) || !Double.isFinite(chassisOmegaRadPerSec)) {
+            setAngle(degrees);
+            return;
+        }
         targetDegrees = clamp(degrees);
         tracking = true;
         targetVelocityRps = -chassisOmegaRadPerSec / (2.0 * Math.PI); // rad/s -> turret rot/s, counter-rotating

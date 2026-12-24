@@ -289,9 +289,20 @@ the old robot's number and prints the one to type until you have run SysId.
 **5. Calibrate the swerve.** Put the Driver Station in **Test**, leave the robot
 **disabled**, and follow the prompts. See [Swerve calibration](#swerve-calibration).
 
-**6. Test drive.** First on blocks, with the wheels off the floor: push the stick
-forward a little, and check that all four wheels point forward and roll forward.
-Then on the floor, with room around the robot. Enable teleop and push the driver's left stick forward.
+**6. Test drive.** This is the first time the motors get power, so prepare it:
+
+- Put the robot on blocks, with all wheels off the floor. Secure it, so it cannot roll off.
+- If mechanisms are fitted, first check each one's `INVERTED`, soft limits, and start
+  position, or unplug its motors. Nothing moves at enable, but the first button does.
+- Everybody steps back and keeps hands, hair, and sleeves away. Say "enabling" out loud.
+- One person does nothing but watch the robot, with a finger on **Enter**: that
+  **disables** it. The **Space bar** is the **emergency stop**. Use it when something is
+  really wrong; afterwards the roboRIO has to be restarted.
+
+Enable teleop, push the driver's left stick forward a little, and check that all four
+wheels point forward and roll forward. Disable. Then put the robot on the floor with a
+few meters of free space on every side, keep the finger on Enter, and push the stick
+forward again.
 `DRIVE_SPEED_SCALE` ships at `0.5`, which is deliberately slow. You are looking
 for three things: forward is forward, the wheels do not fight each other, and
 letting go stops the robot.
@@ -307,7 +318,7 @@ see [Autonomous and the swerve test suite](#autonomous-and-the-swerve-test-suite
 | The example mechanisms (elevator, arm, wrist, turret, shooter, intake, indexer, end effector, climber, LEDs) | They are built with placeholder CAN IDs. On a real robot they raise "not responding" alerts for motors you do not have, which is expected and does not stop the drivetrain | You have a real mechanism, and can copy the example closest to it |
 | Vision (`VisionConstants`) | Odometry runs on the wheels and gyro alone. Vision only corrects it. Set `Hardware.VISION = VisionBackend.NONE` to turn it off | A camera is mounted and you can measure where it sits |
 | Shoot-on-the-move (`AimingCalculator`, the `ShooterConstants` tables) | It needs a target position and lookup tables filled in from real test shots | You are shooting at something |
-| PathPlanner autos | An auto is planned against the robot's mass, MOI, and speed, so it is off until those are real | The robot drives straight |
+| PathPlanner autos | An auto is planned against the robot's mass, MOI, and speed, so leave the chooser on **None** until those are yours. Nothing else stops you: every auto can be selected and run from the start | The robot drives straight |
 | SysId and gain tuning | Feedforward and PID gains mean nothing until the hardware and frame are right | Step 6 above works |
 | [Live tuning](#live-tuning) | It ships OFF, so the robot runs exactly the gains in the deployed code, and turning it on later needs no redeploy | You sit down to tune gains, and want to edit them from the dashboard |
 
@@ -415,7 +426,8 @@ the module and the missing value. The simulator does not need a calibration.
 
 ### Running it
 
-1. Put the robot on blocks or on the floor with room to push it 0.3 m forward.
+1. Put the robot on the floor, with room to push it 0.3 m forward. (Turning the wheels by
+   hand is easier on blocks; then lower the robot to the floor before the push.)
 2. On the Driver Station select **Test**, and leave the robot **disabled**. The
    routine refuses to run while enabled or with an FMS attached.
 3. Press **Next** by setting the boolean `/SwerveCalibration/Next` to `true`. In
@@ -910,8 +922,8 @@ the matching config in `VisionConstants`. Both produce logged, replayable pose
 observations that `Vision` fuses into odometry with a shared distance and
 tag-count trust model.
 
-**Every rejected frame is named and counted** (`Vision/LastRejectReasons`,
-`Vision/RejectCounts`), so "vision is broken" becomes "camera 0 rejected 340
+**Every rejected frame is named and counted once** (`Vision/LastRejectReasons`, and per
+camera `Vision/Camera0/Rejected/OUT_OF_BOUNDS`), so "vision is broken" becomes "camera 0 rejected 340
 frames for OUT_OF_BOUNDS". The last gate, `POSE_JUMP`, is the only one that
 compares a frame against where the robot already thinks it is: a single frame
 should never teleport the robot.
@@ -1285,8 +1297,11 @@ back to this list once the robot drives.
 - [ ] Fill every `ADD` (CAN IDs, presets, camera names, shooter target and tables).
 - [ ] Confirm the CAN ID map matches your wiring; no duplicates on a bus.
 - [ ] Deploy and read the boot report; clear every error and read every warning.
-- [ ] Run [Swerve calibration](#swerve-calibration), then paste the printed lines into `SwerveConstants`.
-- [ ] Verify every `VERIFY` (frame, mass, bumpers, wheel diameter, soft limits, mechanism `INVERTED`).
+- [ ] Verify every `VERIFY` (frame, mass, bumpers, wheel diameter, soft limits, mechanism `INVERTED`)
+      **before the first enable**, or unplug the mechanisms you have not checked.
+- [ ] Run [Swerve calibration](#swerve-calibration) (disabled), then paste the printed lines into `SwerveConstants`.
+- [ ] First enable: on blocks, with one person ready to disable (step 6 of
+      [the first hour](#the-first-hour-on-a-real-robot)).
 - [ ] Fill the camera config for `Hardware.VISION` (Limelight mountings go in
       `LIMELIGHT_ROBOT_TO_CAMERA`, pushed from code at boot).
 - [ ] Set `VisionConstants.FIELD_CHOICE` to the EXPLICIT AprilTag layout for your

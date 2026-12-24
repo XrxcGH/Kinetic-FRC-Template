@@ -1218,6 +1218,11 @@ public final class Constants {
         // estimator's history buffer only reaches ~1.5 s back, and a stale frame
         // says nothing about where the robot is NOW.
         public static final double MAX_OBSERVATION_AGE_SEC = 0.5; // TUNE/LIVE
+        // The clocks of a camera and the robot differ a little. A frame farther in the
+        // future than this has a wrong time, and would be fused at the wrong place.
+        public static final double MAX_FUTURE_SEC = 0.1; // FIXED
+        // A robot is on the floor. A solve that says otherwise is wrong.
+        public static final double MAX_POSE_HEIGHT_METERS = 0.75; // FIXED
 
         // ---- Gross-outlier gate (POSE_JUMP) ----
         // No single camera frame should teleport the robot. Every other filter

@@ -10,9 +10,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import edu.wpi.first.hal.AllianceStationID;
+import edu.wpi.first.math.VecBuilder;
 import edu.wpi.first.math.geometry.Pose2d;
 import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.math.kinematics.ChassisSpeeds;
+import edu.wpi.first.wpilibj.Timer;
 import edu.wpi.first.wpilibj2.command.CommandScheduler;
 import edu.wpi.first.wpilibj2.command.Commands;
 
@@ -312,6 +314,71 @@ class VisionPoseTest {
             h.camera.seen = () -> null;
             h.run(3.0);
             assertEquals(0.0, error(START), 0.02, frames + " wrong frame(s)");
+        }
+    }
+
+    /** Rejected, and by this name, and the pose stays. Returns how many were counted. */
+    private static int rejectedAs(RejectReason reason) {
+        int before = rejects(reason);
+        h.run(0.2);
+        assertEquals(reason.name(), h.robot.visionForTest().getLastRejectReasons()[0]);
+        assertEquals(0.0, error(START), 0.01, reason.name());
+        h.camera.seen = () -> START;
+        h.camera.ambiguous = false;
+        h.camera.height = 0.0;
+        h.camera.timestamp = Double.NaN;
+        h.run(0.1);
+        return rejects(reason) - before;
+    }
+
+    @Test
+    void framesThatCannotBeTrueAreRejectedByName() {
+        h.robot.swerve.resetPose(START);
+        h.camera.ambiguous = true;
+        h.camera.seen = () -> START;
+        assertEquals(10, rejectedAs(RejectReason.AMBIGUOUS));
+        h.camera.height = 1.2;
+        assertEquals(10, rejectedAs(RejectReason.BAD_HEIGHT));
+        h.camera.seen = () -> new Pose2d(Double.NaN, 4, Rotation2d.kZero);
+        assertEquals(10, rejectedAs(RejectReason.NOT_A_NUMBER));
+        h.camera.seen = () -> RobotHarness.at(2.3, 4, 0);
+        h.camera.timestamp = Timer.getTimestamp() + 20.0;
+        rejectedAs(RejectReason.FUTURE_TIMESTAMP);
+        h.robot.swerve.addVisionMeasurement(new Pose2d(Double.NaN, 4, Rotation2d.kZero), Timer.getTimestamp(),
+            VecBuilder.fill(0.1, 0.1, 0.1));
+        h.run(0.1);
+        assertEquals(0.0, error(START), 0.05);
+    }
+
+    /** A frame stays published until the next one, and is still only one frame. */
+    @Test
+    void aFrameIsJudgedAndCountedOnce() {
+        h.robot.swerve.resetPose(START);
+        h.camera.seen = () -> RobotHarness.at(-3, 4, 0);
+        h.camera.timestamp = Timer.getTimestamp();
+        int before = rejects(RejectReason.OUT_OF_BOUNDS);
+        int none = rejects(RejectReason.NO_OBSERVATION);
+        h.run(0.2);
+        h.camera.seen = () -> null;
+        h.run(0.2);
+        assertEquals(1, rejects(RejectReason.OUT_OF_BOUNDS) - before);
+        assertEquals(none, rejects(RejectReason.NO_OBSERVATION), "a loop without a frame is not a rejection");
+
+        // Refused because the robot was spinning: not accepted later, when it stands.
+        h.setMode(Mode.TELEOP);
+        h.driver.setRightX(1.0);
+        h.driver.notifyNewData();
+        h.run(1.0);
+        Pose2d blurred = h.pose();
+        h.camera.seen = () -> blurred;
+        h.camera.timestamp = Timer.getTimestamp();
+        h.run(0.04);
+        assertEquals("ROTATING_TOO_FAST", h.robot.visionForTest().getLastRejectReasons()[0]);
+        h.driver.setRightX(0.0);
+        h.driver.notifyNewData();
+        for (int i = 0; i < 20; i++) {
+            h.run(0.02);
+            assertEquals(0, h.robot.visionForTest().getAcceptedMeasurements(), "loop " + i);
         }
     }
 
