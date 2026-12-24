@@ -1,6 +1,6 @@
 package frc.robot.subsystems.swerve;
 
-import static edu.wpi.first.units.Units.Second;
+import static edu.wpi.first.units.Units.Seconds;
 import static edu.wpi.first.units.Units.Volts;
 
 import java.time.Instant;
@@ -64,6 +64,11 @@ import frc.robot.util.TunableSpec;
  * {@code implements Subsystem} only so SysId + PathPlanner (the command-based
  * external tools) can require it; it is driven directly (no default command), and
  * {@link #periodic()} is called manually from RobotContainer.
+ *
+ * <p><b>Nobody driving means stopped.</b> A motor controller keeps the last speed
+ * it was given, and an interrupted path sends no final "stop". So whatever moves
+ * the robot (the sticks, a path, AutoAlign, SysId) has to command it again every
+ * loop, and {@link #periodic()} stops the robot when the commands end.
  *
  * Odometry samples arrive from {@link PhoenixOdometryThread} at
  * {@link SwerveConstants#ODOMETRY_FREQUENCY_HZ} for Kraken modules + the Pigeon
@@ -258,6 +263,15 @@ public class Swerve implements Subsystem {
     @AutoLogOutput(key = "Swerve/ModuleSetpointsOptimized")
     private SwerveModuleState[] moduleSetpointsOptimized = new SwerveModuleState[0];
 
+    // Loops with no drive command after which a moving robot is stopped. Not 1:
+    // between two steps of an auto there can be a loop with no command, and
+    // stopping there would make a chain of paths stutter. 3 loops are 60 ms.
+    private static final int LOOPS_WITHOUT_COMMAND = 3;
+    // True while the last command told the wheels to move, and how many loops ago
+    // that command came.
+    private boolean commandedToMove = false;
+    private int loopsSinceCommand = 0;
+
     // Measured states/speeds, cached ONCE per loop at the end of periodic(): they
     // derive purely from inputs refreshed there, yet are re-read 5+ times per loop
     // (autolog annotations, Dashboard, RobotState, PathPlanner, aiming, vision
@@ -299,7 +313,8 @@ public class Swerve implements Subsystem {
         configureAutoBuilder();
 
         sysId = new SysIdRoutine(
-            new SysIdRoutine.Config(null, null, null,
+            new SysIdRoutine.Config(null, Volts.of(SwerveConstants.SYSID_STEP_VOLTS),
+                Seconds.of(SwerveConstants.SYSID_TIMEOUT_SEC),
                 state -> Logger.recordOutput("Swerve/SysIdState", state.toString())),
             new SysIdRoutine.Mechanism(voltage -> runCharacterization(voltage.in(Volts)), null, this));
 
@@ -442,6 +457,19 @@ public class Swerve implements Subsystem {
         cachedModuleStates = states;
         cachedSpeeds = kinematics.toChassisSpeeds(states);
         RobotState.getInstance().update(getPose(), cachedSpeeds);
+
+        // Nobody drives any more: stop (see the class comment). A robot that was
+        // told to stand still, X-lock included, is left alone.
+        loopsSinceCommand++;
+        if (commandedToMove && loopsSinceCommand >= LOOPS_WITHOUT_COMMAND) {
+            stop();
+        }
+    }
+
+    /** Every method that drives the wheels calls this, so periodic() knows somebody still drives. */
+    private void noteCommand(boolean moves) {
+        commandedToMove = moves;
+        loopsSinceCommand = 0;
     }
 
     // ------------------------------------------------------------------
@@ -640,6 +668,8 @@ public class Swerve implements Subsystem {
                     || feedforwards.robotRelativeForcesYNewtons().length < 4)) {
             feedforwards = null;
         }
+        noteCommand(feedforwards != null || speeds.vxMetersPerSecond != 0.0
+            || speeds.vyMetersPerSecond != 0.0 || speeds.omegaRadiansPerSecond != 0.0);
         ChassisSpeeds discrete = ChassisSpeeds.discretize(speeds, Constants.LOOP_PERIOD_SECS);
         SwerveModuleState[] setpoints = kinematics.toSwerveModuleStates(discrete);
         SwerveDriveKinematics.desaturateWheelSpeeds(setpoints, Resolved.Swerve.maxLinearSpeedMps());
@@ -667,6 +697,7 @@ public class Swerve implements Subsystem {
 
     /** X-lock: point the wheels toward the center so the robot resists pushing. */
     public void stopWithX() {
+        noteCommand(false);
         for (int i = 0; i < 4; i++) {
             modules[i].runSetpoint(new SwerveModuleState(0.0, SwerveConstants.MODULE_TRANSLATIONS[i].getAngle()));
         }
@@ -676,13 +707,33 @@ public class Swerve implements Subsystem {
     // SysId (drive characterization)
     // ------------------------------------------------------------------
     public void runCharacterization(double volts) {
+        noteCommand(volts != 0.0);
         for (Module module : modules) {
             module.runCharacterization(volts);
         }
     }
 
-    public Command sysIdQuasistatic(SysIdRoutine.Direction direction) { return sysId.quasistatic(direction); }
-    public Command sysIdDynamic(SysIdRoutine.Direction direction) { return sysId.dynamic(direction); }
+    public Command sysIdQuasistatic(SysIdRoutine.Direction direction) { return limitDistance(sysId.quasistatic(direction)); }
+    public Command sysIdDynamic(SysIdRoutine.Direction direction) { return limitDistance(sysId.dynamic(direction)); }
+
+    /** Ends a SysId test once any wheel has rolled SYSID_MAX_DISTANCE_METERS. */
+    private Command limitDistance(Command test) {
+        double[] start = new double[4];
+        return test
+            .beforeStarting(() -> {
+                for (int i = 0; i < 4; i++) {
+                    start[i] = modules[i].getPositionMeters();
+                }
+            })
+            .until(() -> {
+                for (int i = 0; i < 4; i++) {
+                    if (Math.abs(modules[i].getPositionMeters() - start[i]) >= SwerveConstants.SYSID_MAX_DISTANCE_METERS) {
+                        return true;
+                    }
+                }
+                return false;
+            });
+    }
 
     // ------------------------------------------------------------------
     // State + odometry

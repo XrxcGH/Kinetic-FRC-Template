@@ -34,6 +34,11 @@ import frc.robot.util.TunableSpec;
  * same reason, which also makes {@link #hasRecentFix()} count only measurements
  * that actually reached the pose estimator.
  *
+ * <p>WHEN THE TAGS DISAGREE WITH THE POSE. Fusing a frame only nudges the pose a
+ * little, so a pose that is meters wrong is never fixed that way. Instead, once
+ * {@link VisionConstants#SNAP_FRAMES} frames in a row show the same other place,
+ * the pose is reset to it (see {@link #snapToTags}).
+ *
  * Backend (Limelight vs PhotonVision) is chosen by one constant,
  * {@link Hardware#VISION}, which selects the IO in RobotContainer.
  */
@@ -53,7 +58,7 @@ public class Vision {
     private boolean sawTargetThisLoop = false;
     private int acceptedThisLoop = 0;
     private double lastFixTimestamp = Double.NEGATIVE_INFINITY;
-    private double[] lastFusedTimestamps = new double[0];
+    private double[] lastJudgedTimestamps = new double[0];
     private final int[] rejectCounts = new int[RejectReason.values().length];
     private String[] lastRejectReasons = new String[0];
     private Pose2d[] acceptedPoses = new Pose2d[0];
@@ -61,6 +66,14 @@ public class Vision {
     // While DISABLED, heading trust waits for two CONSECUTIVE loops with a fix so
     // a single ambiguous MegaTag1 flicker cannot flip the seeded heading.
     private int disabledFixStreak = 0;
+
+    // Frames in a row that were rejected as POSE_JUMP and agree with each other.
+    private int agreeingJumps = 0;
+    private Translation2d firstJump = new Translation2d(); // first of them, minus the pose at that time
+    private Pose2d lastJumpPose = new Pose2d();
+    private double lastJumpTime = Double.NEGATIVE_INFINITY;
+    private boolean jumpsWhileDisabled = false;
+    private int snapCount = 0;
 
     // ------------------------------------------------------------------
     // LIVE TUNABLES. Every one of these is a GATE or a TRUST number - a
@@ -180,8 +193,9 @@ public class Vision {
             .describe("Without this the jump check is a trap: put the robot down somewhere the "
                     + "code did not expect and every frame looks too far, so nothing is ever "
                     + "accepted and it can never find itself. After this long with nothing "
-                    + "accepted, the check steps aside and the next sensible frame is allowed "
-                    + "to snap the robot into place.")
+                    + "accepted, several frames in a row that agree with each other snap the "
+                    + "robot into place. That never happens during autonomous, which stops "
+                    + "instead.")
             .build());
 
     // ---- How much to trust the cameras, versus the wheels and the gyro ----
@@ -255,8 +269,8 @@ public class Vision {
         Logger.processInputs("Vision", inputs);
 
         int cameras = inputs.hasObservation.length;
-        if (lastFusedTimestamps.length != cameras) {
-            lastFusedTimestamps = new double[cameras];
+        if (lastJudgedTimestamps.length != cameras) {
+            lastJudgedTimestamps = new double[cameras];
             lastRejectReasons = new String[cameras];
         }
 
@@ -265,7 +279,12 @@ public class Vision {
         double omega = Math.abs(swerve.getRobotRelativeSpeeds().omegaRadiansPerSecond);
         // Where the estimator already thinks the robot is, read ONCE so every
         // camera this loop is judged against the same belief.
-        Translation2d currentTranslation = swerve.getPose().getTranslation();
+        Pose2d currentPose = swerve.getPose();
+        if (disabled != jumpsWhileDisabled) {
+            // The two modes trust different things (see snapToTags), so do not mix their frames.
+            agreeingJumps = 0;
+            jumpsWhileDisabled = disabled;
+        }
         List<Pose2d> accepted = new ArrayList<>();
         List<Pose2d> rejected = new ArrayList<>();
 
@@ -277,8 +296,13 @@ public class Vision {
                 sawTargetThisLoop = true;
             }
 
-            RejectReason reason = classify(i, now, omega, currentTranslation);
-            lastRejectReasons[i] = reason.name();
+            RejectReason reason = classify(i, now, omega, currentPose, disabled);
+            if (reason != RejectReason.DUPLICATE_FRAME || lastRejectReasons[i] == null) {
+                lastRejectReasons[i] = reason.name(); // a repeat of a frame keeps that frame's verdict
+            }
+            if (inputs.hasObservation[i]) {
+                lastJudgedTimestamps[i] = inputs.observationTimestamp[i];
+            }
             if (reason != RejectReason.NONE) {
                 rejectCounts[reason.ordinal()]++;
                 if (inputs.hasObservation[i]) {
@@ -290,15 +314,18 @@ public class Vision {
                 if (reason != RejectReason.NO_OBSERVATION && reason != RejectReason.DUPLICATE_FRAME) {
                     freshObservationRejected = true;
                 }
+                if (reason == RejectReason.POSE_JUMP) {
+                    noteJump(observationPose(i), currentPose, now);
+                }
                 continue;
             }
 
             Pose2d pose = observationPose(i);
             swerve.addVisionMeasurement(pose, inputs.observationTimestamp[i],
                 stdDevs(inputs.observationTagCount[i], inputs.observationAvgTagDist[i], disabled));
-            lastFusedTimestamps[i] = inputs.observationTimestamp[i];
             accepted.add(pose);
             acceptedThisLoop++;
+            agreeingJumps = 0; // a frame that agrees with the pose ends the argument
         }
 
         acceptedPoses = accepted.toArray(new Pose2d[0]);
@@ -320,16 +347,89 @@ public class Vision {
         } else if (freshObservationRejected) {
             disabledFixStreak = 0;
         }
+
+        // Not in autonomous: a path follower would lunge at the new error.
+        // RobotContainer stops the auto instead.
+        if (isPoseWrong() && !DriverStation.isAutonomousEnabled()) {
+            snapToTags();
+        }
     }
 
+    /** Counts frames in a row that put the robot in the same other place. */
+    private void noteJump(Pose2d seen, Pose2d currentPose, double now) {
+        // Compared as "how far off", not "where", so a driving robot's frames agree too.
+        Translation2d jump = seen.getTranslation().minus(currentPose.getTranslation());
+        boolean agrees = agreeingJumps > 0
+            && now - lastJumpTime <= recentFixSeconds.get()
+            && jump.getDistance(firstJump) <= VisionConstants.SNAP_AGREEMENT_METERS
+            // Only while disabled do both backends give a heading from the tags.
+            && (!jumpsWhileDisabled || headingApartDeg(seen, lastJumpPose) <= VisionConstants.MAX_HEADING_JUMP_DEG);
+        if (!agrees) {
+            agreeingJumps = 0;
+            firstJump = jump;
+        }
+        agreeingJumps++;
+        lastJumpPose = seen;
+        lastJumpTime = now;
+    }
+
+    private static double headingApartDeg(Pose2d a, Pose2d b) {
+        return Math.abs(a.getRotation().minus(b.getRotation()).getDegrees());
+    }
+
+    /**
+     * True while the last {@link VisionConstants#SNAP_FRAMES} frames, or more, all
+     * put the robot in the same place and that is not where the pose says it is.
+     */
+    @AutoLogOutput(key = "Vision/PoseDisputed")
+    public boolean isPoseDisputed() {
+        return agreeingJumps >= VisionConstants.SNAP_FRAMES
+            && Timer.getTimestamp() - lastJumpTime <= recentFixSeconds.get();
+    }
+
+    /** Disputed, and no frame has agreed with the pose for POSE_JUMP_BYPASS_SEC. */
+    public boolean isPoseWrong() {
+        return isPoseDisputed() && Timer.getTimestamp() - lastFixTimestamp > poseJumpBypassSec.get();
+    }
+
+    /** Believes the tags at once if they dispute the pose. RobotContainer calls it as autonomous starts. */
+    public void snapIfDisputed() {
+        if (isPoseDisputed()) {
+            snapToTags();
+        }
+    }
+
+    /**
+     * Resets the pose to where the tags put the robot. While disabled that includes
+     * the heading, which then comes from the tags. While enabled the heading stays
+     * the gyro's: the Limelight only repeats the heading it was given, and a
+     * driver's "forward" must not turn in the middle of a match.
+     */
+    private void snapToTags() {
+        Pose2d from = swerve.getPose();
+        Pose2d to = jumpsWhileDisabled ? lastJumpPose
+            : new Pose2d(lastJumpPose.getTranslation(), from.getRotation());
+        swerve.resetPose(to);
+        agreeingJumps = 0;
+        lastFixTimestamp = Timer.getTimestamp();
+        snapCount++;
+        System.out.println("[Vision] The tags agree that the robot is somewhere else. Pose moved from "
+            + from + " to " + to);
+    }
+
+    /** How often the pose was snapped to the tags since boot. */
+    @AutoLogOutput(key = "Vision/SnapCount")
+    public int getSnapCount() { return snapCount; }
+
     /** Applies every filter in order and names the first one that fails. */
-    private RejectReason classify(int i, double now, double omega, Translation2d currentTranslation) {
+    private RejectReason classify(int i, double now, double omega, Pose2d currentPose, boolean disabled) {
         if (!inputs.hasObservation[i]) {
             return RejectReason.NO_OBSERVATION;
         }
-        if (inputs.observationTimestamp[i] == lastFusedTimestamps[i]) {
+        if (inputs.observationTimestamp[i] == lastJudgedTimestamps[i]) {
             // Cameras run slower than the robot loop; re-fusing the same frame
-            // every loop would double-weight it in the estimator.
+            // every loop would double-weight it in the estimator, and counting a
+            // rejected one again would let a single wrong frame agree with itself.
             return RejectReason.DUPLICATE_FRAME;
         }
         if (now - inputs.observationTimestamp[i] > maxObservationAge.get()) {
@@ -359,21 +459,24 @@ public class Vision {
         // a few meters from where odometry was seeded and every frame is "too
         // far", so every frame is rejected, nothing is ever accepted, and the
         // pose can never be corrected. After POSE_JUMP_BYPASS_SEC with nothing
-        // accepted the gate steps aside and lets the next frame in. At boot
-        // lastFixTimestamp is -infinity, so the very first frames are always
-        // allowed through - which is exactly right for seeding a starting pose.
-        if (now - lastFixTimestamp <= poseJumpBypassSec.get()) {
-            double jump = currentTranslation.getDistance(
-                new Translation2d(inputs.observationXMeters[i], inputs.observationYMeters[i]));
-            // Multi-tag earns double the allowance because it is much harder to
-            // get badly wrong: when it disagrees with odometry by a meter it is
-            // usually odometry that drifted and vision that is right.
-            double allowed = inputs.observationTagCount[i] >= 2
-                ? maxPoseJumpMulti.get()
-                : maxPoseJumpSingle.get();
-            if (jump > allowed) {
-                return RejectReason.POSE_JUMP;
-            }
+        // accepted, frames that agree with each other move the pose instead (see
+        // snapToTags). At boot lastFixTimestamp is -infinity, so the first tags
+        // the robot sees place it after SNAP_FRAMES frames, without the wait.
+        Pose2d seen = observationPose(i);
+        double jump = currentPose.getTranslation().getDistance(seen.getTranslation());
+        // Multi-tag earns double the allowance because it is much harder to
+        // get badly wrong: when it disagrees with odometry by a meter it is
+        // usually odometry that drifted and vision that is right.
+        double allowed = inputs.observationTagCount[i] >= 2
+            ? maxPoseJumpMulti.get()
+            : maxPoseJumpSingle.get();
+        if (jump > allowed) {
+            return RejectReason.POSE_JUMP;
+        }
+        // The right place but facing the wrong way is just as wrong for an auto.
+        // Only while disabled do both backends give a heading from the tags.
+        if (disabled && headingApartDeg(seen, currentPose) > VisionConstants.MAX_HEADING_JUMP_DEG) {
+            return RejectReason.POSE_JUMP;
         }
         return RejectReason.NONE;
     }
@@ -436,12 +539,12 @@ public class Vision {
      * {@link VisionConstants#RECENT_FIX_SECONDS}. Autonomous uses this to decide
      * whether the current (vision-seeded) pose can be trusted instead of resetting
      * to the path's nominal start pose - see {@code RobotContainer}. Counts only
-     * measurements that passed EVERY gate (including rotation), since the gate
-     * now lives here.
+     * measurements that passed EVERY gate, the jump gate included, so true means
+     * the tags AGREE with the pose. It is false while they dispute it.
      */
     @AutoLogOutput(key = "Vision/HasRecentFix")
     public boolean hasRecentFix() {
-        return Timer.getTimestamp() - lastFixTimestamp <= recentFixSeconds.get();
+        return Timer.getTimestamp() - lastFixTimestamp <= recentFixSeconds.get() && !isPoseDisputed();
     }
 
     public String getBackendName() { return Hardware.VISION.name(); }

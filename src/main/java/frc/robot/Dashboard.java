@@ -189,9 +189,12 @@ public class Dashboard {
     // WARNING: a routine exists but has problems, or cannot be saved. Both are pit
     // work rather than field work, and both are silent disasters if nobody says so.
     private final Alert composedProblemAlert = new Alert("", AlertType.kWarning);
+    // The selected auto will refuse to run from where the tags put the robot.
+    private final Alert autoStartAlert = new Alert("", AlertType.kError);
     private boolean brownoutLatched = false;
     private final Debouncer canDebouncer = new Debouncer(1.0);
     private final Debouncer loopDebouncer = new Debouncer(1.0);
+    private final Supplier<String> autoStartProblemSupplier;
     private final DoubleSupplier loopMillisSupplier;
     // CAN status is an expensive native call - poll at ~4 Hz, not 50 Hz.
     private int canPollCounter = 0;
@@ -200,10 +203,12 @@ public class Dashboard {
     public Dashboard(Swerve swerve, Vision vision, Superstructure superstructure, Elevator elevator, Arm arm,
             Wrist wrist, Turret turret, Shooter shooter, Intake intake, Indexer indexer, EndEffector endEffector,
             Climber climber, LEDs leds, AutoComposer autoComposer,
-            Supplier<List<Pose2d>> autoPreviewSupplier, DoubleSupplier loopMillisSupplier) {
+            Supplier<List<Pose2d>> autoPreviewSupplier, Supplier<String> autoStartProblemSupplier,
+            DoubleSupplier loopMillisSupplier) {
         this.swerve = swerve;
         this.autoComposer = autoComposer;
         this.autoPreviewSupplier = autoPreviewSupplier;
+        this.autoStartProblemSupplier = autoStartProblemSupplier;
         this.loopMillisSupplier = loopMillisSupplier;
         this.vision = vision;
         this.superstructure = superstructure;
@@ -544,6 +549,12 @@ public class Dashboard {
         tuningAlert.set(tuningLive || overrides > 0);
 
         publishComposedAutoAlerts();
+        // Only while disabled, when there is still time to move the robot.
+        String startProblem = DriverStation.isDisabled() ? autoStartProblemSupplier.get() : "";
+        if (!startProblem.isEmpty()) {
+            autoStartAlert.setText(startProblem);
+        }
+        autoStartAlert.set(!startProblem.isEmpty());
 
         canErrorAlert.set(canDebouncer.calculate(cachedCanUtilization > 0.90));
         loopOverrunAlert.set(loopDebouncer.calculate(loopMillisSupplier.getAsDouble() > 20.0));

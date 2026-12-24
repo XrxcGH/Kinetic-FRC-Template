@@ -1,5 +1,6 @@
 package frc.robot.subsystems.elevator;
 
+import static edu.wpi.first.units.Units.Seconds;
 import static edu.wpi.first.units.Units.Volts;
 
 import org.littletonrobotics.junction.AutoLogOutput;
@@ -304,7 +305,8 @@ public class Elevator implements Subsystem {
     public Elevator(ElevatorIO io) {
         this.io = io;
         sysId = new SysIdRoutine(
-            new SysIdRoutine.Config(null, null, null,
+            new SysIdRoutine.Config(null, Volts.of(ElevatorConstants.SYSID_STEP_VOLTS),
+                Seconds.of(ElevatorConstants.SYSID_TIMEOUT_SEC),
                 state -> Logger.recordOutput("Elevator/SysIdState", state.toString())),
             new SysIdRoutine.Mechanism(voltage -> this.io.setVolts(voltage.in(Volts)), null, this));
     }
@@ -350,15 +352,23 @@ public class Elevator implements Subsystem {
 
     /** SysId quasistatic sweep (run from Test mode; see RobotContainer). */
     public Command sysIdQuasistatic(SysIdRoutine.Direction direction) {
-        return sysId.quasistatic(direction)
-            .beforeStarting(() -> mode = ControlMode.CHARACTERIZING)
-            .finallyDo(() -> stop());
+        return characterize(sysId.quasistatic(direction));
     }
 
     /** SysId dynamic step (run from Test mode; see RobotContainer). */
     public Command sysIdDynamic(SysIdRoutine.Direction direction) {
-        return sysId.dynamic(direction)
-            .beforeStarting(() -> mode = ControlMode.CHARACTERIZING)
+        return characterize(sysId.dynamic(direction));
+    }
+
+    /** Ends a SysId test after SYSID_MAX_TRAVEL_INCHES, and stops the motors however it ends. */
+    private Command characterize(Command test) {
+        double[] start = new double[1];
+        return test
+            .beforeStarting(() -> {
+                start[0] = getPositionInches();
+                mode = ControlMode.CHARACTERIZING;
+            })
+            .until(() -> Math.abs(getPositionInches() - start[0]) >= ElevatorConstants.SYSID_MAX_TRAVEL_INCHES)
             .finallyDo(() -> stop());
     }
 

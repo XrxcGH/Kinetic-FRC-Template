@@ -337,6 +337,16 @@ public final class Constants {
         public static final double TURN_kP = 15.9;   // TUNE/LIVE
         public static final double TURN_kD = 0.08;   // TUNE/LIVE
 
+        // --- Drive SysId limits (Test mode) ---
+        // The test runs only while its buttons are held, and it ends by itself at
+        // the first of these two limits. The robot still rolls on a little while
+        // it brakes, so keep at least 5 m clear in the direction it drives. More
+        // voltage or distance gives SysId more data: raise these only when the
+        // space is really there.
+        public static final double SYSID_STEP_VOLTS = 4.0;    // TUNE dynamic test voltage
+        public static final double SYSID_TIMEOUT_SEC = 4.0;   // TUNE longest test; the quasistatic one climbs 1 V each second
+        public static final double SYSID_MAX_DISTANCE_METERS = 3.0; // TUNE wheel travel that ends the test
+
         // --- Current limits (amps) ---
         // LIVE, but frozen while the robot is ENABLED: a current limit is what
         // stands between a stalled module and a cooked motor, and lowering it
@@ -439,6 +449,12 @@ public final class Constants {
         public static final double ROTATION_kP = 5.0;    // TUNE (rad/s per radian of error)
         public static final double ROTATION_kI = 0.0;
         public static final double ROTATION_kD = 0.0;
+
+        // The auto does not run when the AprilTags put the robot farther than this
+        // from the start of its first path: the wrong auto or alliance is selected,
+        // or the robot is in the wrong place. Path following would otherwise drive
+        // that whole distance at full speed. 1 m leaves room for sloppy placement.
+        public static final double MAX_START_ERROR_METERS = 1.0; // TUNE
     }
 
     // =========================================================================
@@ -545,6 +561,13 @@ public final class Constants {
         public static final double AT_TARGET_MAX_VELOCITY = 2.0; // TUNE/LIVE in/s
         // Leader/follower height disagreement that indicates belt slip / binding.
         public static final double SYNC_TOLERANCE_INCHES = 1.0; // TUNE/LIVE
+
+        // SysId limits (Test mode): hold-to-run, and it ends by itself at the first
+        // of these. The soft limits above stay active too. Start near the middle of
+        // the travel so there is room both ways.
+        public static final double SYSID_STEP_VOLTS = 3.0;  // TUNE dynamic test voltage
+        public static final double SYSID_TIMEOUT_SEC = 4.0; // TUNE longest test
+        public static final double SYSID_MAX_TRAVEL_INCHES = 15.0; // TUNE carriage travel that ends the test
 
         // Near-zero: the operator stick is already deadbanded AND rescaled by
         // RobotContainer, so a second full-size deadband here would ignore small
@@ -1204,11 +1227,21 @@ public final class Constants {
         // shut. Put the robot on the field a few meters from where odometry was
         // seeded and every frame is "too far", so every frame is rejected and the
         // pose can never be corrected. After this long with nothing accepted, the
-        // gate is skipped and the next plausible frame snaps the robot to where
-        // the tags say it is. If you see the pose jumping every couple of seconds
-        // during a match, good frames are being rejected for some other reason
-        // and the real problem is upstream of here.
+        // robot snaps to where the tags say it is, once SNAP_FRAMES frames in a
+        // row have agreed with each other. One wrong frame can never do it.
+        //
+        // While disabled the snap sets the position and the heading. While enabled
+        // it sets only the position, because the heading then belongs to the gyro.
+        // It never happens during autonomous: a path follower would lunge at the
+        // new error, so autonomous stops instead (see RobotContainer). If you see
+        // the pose jump again and again during a match, the wheels slip a lot or a
+        // camera mounting is wrong.
         public static final double POSE_JUMP_BYPASS_SEC = 2.0; // TUNE/LIVE
+        public static final int SNAP_FRAMES = 10; // TUNE: frames in a row that must agree
+        public static final double SNAP_AGREEMENT_METERS = 0.5; // TUNE: how close those frames must be to each other
+        // While disabled the tags also give a real heading. A frame that disagrees
+        // with the robot's heading by more than this counts as a jump too.
+        public static final double MAX_HEADING_JUMP_DEG = 20.0; // TUNE
 
         // ---- LIMELIGHT backend ----
         // NetworkTables name is "limelight-" + entry. ADD your camera names (as

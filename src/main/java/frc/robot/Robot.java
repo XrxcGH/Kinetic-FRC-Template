@@ -160,7 +160,10 @@ public class Robot extends LoggedRobot {
     public void autonomousPeriodic() {}
 
     @Override
-    public void autonomousExit() {}
+    public void autonomousExit() {
+        // A button pressed during autonomous must not act when teleop starts.
+        m_robotContainer.forgetButtonPresses();
+    }
 
     @Override
     public void teleopInit() {
@@ -168,6 +171,9 @@ public class Robot extends LoggedRobot {
         if (m_autonomousCommand != null) {
             m_autonomousCommand.cancel();
         }
+        // Buttons pressed before this moment (while disabled, or in autonomous)
+        // do nothing. A held one has to be let go and pressed again.
+        m_robotContainer.forgetButtonPresses();
     }
 
     @Override
@@ -184,6 +190,7 @@ public class Robot extends LoggedRobot {
         CommandScheduler.getInstance().cancelAll();
         // Hands the actuators to SysId: the state machine commands nothing in TEST.
         m_robotContainer.setTestMode();
+        m_robotContainer.forgetButtonPresses();
     }
 
     @Override
@@ -192,7 +199,10 @@ public class Robot extends LoggedRobot {
     }
 
     @Override
-    public void testExit() {}
+    public void testExit() {
+        // Leaving Test (or disabling) ends a SysId test at once.
+        m_robotContainer.stopSysId();
+    }
 
     @Override
     public void simulationPeriodic() {
