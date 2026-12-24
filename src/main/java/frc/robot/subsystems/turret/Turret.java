@@ -217,7 +217,7 @@ public class Turret {
     public void periodic() {
         io.updateInputs(inputs);
         Logger.processInputs("Turret", inputs);
-        zero.update(inputs.connected, inputs.restarted, inputs.positionDeg, maxAngle.get() - minAngle.get());
+        zero.update(inputs.connected, inputs.restarted, inputs.noZeroAtBoot, inputs.positionDeg, maxAngle.get() - minAngle.get());
 
         // Non-short-circuit OR so every tunable's change edge is consumed each loop.
         if (kP.hasChanged() | kI.hasChanged() | kD.hasChanged()

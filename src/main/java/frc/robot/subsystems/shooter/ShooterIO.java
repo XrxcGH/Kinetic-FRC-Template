@@ -8,6 +8,7 @@ public interface ShooterIO {
     @AutoLog
     class ShooterIOInputs {
         public boolean topConnected = false;
+        public boolean restarted = false; // a SPARK lost power and came back, without the live values
         public boolean bottomConnected = false;
         public double topRps = 0.0;
         public double bottomRps = 0.0;

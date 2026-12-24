@@ -19,6 +19,7 @@ import org.littletonrobotics.junction.AutoLogOutput;
 import org.littletonrobotics.junction.Logger;
 import org.littletonrobotics.junction.networktables.LoggedNetworkBoolean;
 
+import edu.wpi.first.math.MathUtil;
 import edu.wpi.first.math.Matrix;
 import edu.wpi.first.math.estimator.SwerveDrivePoseEstimator;
 import edu.wpi.first.math.geometry.Pose2d;
@@ -108,7 +109,8 @@ public class Swerve implements Subsystem {
     private boolean usingGyro = false;
     private boolean gyroSeen = false;
     private boolean headingSet = false; // somebody or a camera has said where the robot faces
-    private boolean gyroRestartPending = false;
+    private int gyroLoopsToJudge = 0; // after a reported restart; the wrong angle can arrive a little later
+    private boolean wheelsKnow = true; // all wheels have answered since the gyro was used last
     private final Alert gyroCameBackAlert = new Alert("", AlertType.kWarning);
     private SwerveModulePosition[] lastModulePositions = new SwerveModulePosition[] {
         new SwerveModulePosition(), new SwerveModulePosition(),
@@ -434,12 +436,15 @@ public class Swerve implements Subsystem {
             sampleCount = Math.min(sampleCount, modules[m].getOdometryTimestamps().length);
         }
         boolean gyroAnswers = gyroInputs.connected && gyroInputs.odometryYawPositions.length > 0;
-        gyroRestartPending |= gyroInputs.restarted && gyroSeen;
-        // In the loop in which the gyro comes back (or restarted without dropping out)
-        // the wheels still count, so both can be compared at the same moment below.
-        boolean gyroGone = !usingGyro || gyroRestartPending;
-        boolean gyroReturns = gyroAnswers && (gyroGone || apartFromGyroDeg() > SwerveConstants.GYRO_STEP_DEG);
+        if (gyroInputs.restarted && gyroSeen) {
+            gyroLoopsToJudge = 10;
+        }
+        // In the loop in which the gyro comes back (or may have restarted) the wheels
+        // still count, so both can be compared at the same moment below.
+        boolean gyroReturns = gyroAnswers && (!usingGyro || gyroLoopsToJudge > 0
+            || apartFromGyroDeg() > SwerveConstants.GYRO_STEP_DEG);
         boolean useGyro = gyroAnswers && !gyroReturns;
+        wheelsKnow = areModulesConnected() && (wheelsKnow || useGyro);
         if (useGyro) {
             sampleCount = Math.min(sampleCount, gyroInputs.odometryYawPositions.length);
         }
@@ -474,7 +479,11 @@ public class Swerve implements Subsystem {
         }
 
         if (gyroReturns) {
-            takeBackGyro(gyroGone);
+            takeBackGyro();
+            if (sampleCount > 0) { // so that the pose has the right heading in this loop already
+                poseEstimator.updateWithTime(sampleTimestamps[sampleCount - 1], rawGyroRotation, lastModulePositions);
+                odometryOnly.update(rawGyroRotation, lastModulePositions);
+            }
         }
         usingGyro = gyroAnswers;
 
@@ -848,16 +857,21 @@ public class Swerve implements Subsystem {
     }
 
     /**
-     * The gyro answers again. Did it keep its angle? Then it knows better than the
-     * wheels, which slip, and it is used as before. If it lost power it starts at 0
-     * again, and "forward" would turn under the driver: then the heading goes on from
-     * the wheels. Either way a warning stays up until the heading is set again.
+     * The gyro answers again, or its angle has jumped. Normally it is right: it keeps
+     * its angle as long as it has power, also when the CAN bus was gone, and also when
+     * people carry the robot while the wheels stand still. Only a gyro that restarted is
+     * wrong. It then begins at 0 again, and "forward" would turn under the driver, so the
+     * heading goes on from the wheels.
+     *
+     * <p>A gyro that did not report its restart is only suspected: when it is near 0, far
+     * from the wheels, all wheels answered the whole time, and nobody can have carried the
+     * robot because it is enabled.
      */
-    private void takeBackGyro(boolean wasGone) {
-        boolean restarted = gyroRestartPending;
-        gyroRestartPending = false;
+    private void takeBackGyro() {
         Rotation2d yaw = newestGyroYaw();
         double apartDeg = apartFromGyroDeg();
+        boolean reported = gyroLoopsToJudge > 0;
+        gyroLoopsToJudge = Math.max(0, gyroLoopsToJudge - 1);
         if (!gyroSeen) {
             // The first answer since the code started. A heading that is already set stays.
             gyroSeen = true;
@@ -868,17 +882,24 @@ public class Swerve implements Subsystem {
             }
             return;
         }
-        boolean keptItsAngle = apartDeg <= (restarted ? 2.0 : SwerveConstants.GYRO_KEPT_ANGLE_DEG);
-        if (!keptItsAngle) {
+        boolean freshStart = Math.abs(MathUtil.inputModulus(yaw.getDegrees(), -180.0, 180.0))
+            <= SwerveConstants.GYRO_FRESH_START_DEG;
+        boolean restarted = freshStart && (reported ? apartDeg > 2.0
+            : apartDeg > SwerveConstants.GYRO_KEPT_ANGLE_DEG && wheelsKnow && DriverStation.isEnabled());
+        if (restarted) {
             gyroOffset = rawGyroRotation.minus(yaw);
-        } else if (!wasGone) {
-            return; // only a slow loop while the robot turned
+            gyroLoopsToJudge = 0;
+        } else {
+            rawGyroRotation = yaw.plus(gyroOffset);
+            if (usingGyro) {
+                return; // it was never gone
+            }
         }
-        gyroCameBackAlert.setText(keptItsAngle
-            ? "The gyro was gone for a moment and came back with its old angle. Check its wires, and check that "
-                + "forward is still forward."
-            : "The gyro restarted and forgot its angle. The heading now comes from the wheels and can be off: "
-                + "point the robot away from the driver and zero the heading (left bumper). Check the gyro's wires.");
+        gyroCameBackAlert.setText(restarted
+            ? "The gyro restarted and forgot its angle. The heading now comes from the wheels and can be off: "
+                + "point the robot away from the driver and zero the heading (left bumper). Check the gyro's wires."
+            : "The gyro was gone for a moment and came back with its old angle. Check its wires, and check that "
+                + "forward is still forward.");
         gyroCameBackAlert.set(true);
         DriverStation.reportWarning("[Swerve] " + gyroCameBackAlert.getText(), false);
     }

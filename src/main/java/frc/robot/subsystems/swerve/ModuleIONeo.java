@@ -62,6 +62,9 @@ public class ModuleIONeo implements ModuleIO {
     private double nextTry = 0.0;
     // False until the steer encoder has been set from the CANcoder.
     private boolean seeded = false;
+    // After a restart of the steer SPARK: true until it knows its angle again.
+    private boolean steerLost = false;
+    private boolean seedSent = false;
     // The calibration routine compares the two sensors, so leave them alone.
     private boolean measuring = false;
 
@@ -143,11 +146,47 @@ public class ModuleIONeo implements ModuleIO {
      * True when the steer encoder must be set from the CANcoder (both in
      * radians): it never was, or the two disagree by more than 5 degrees, which
      * is what a SPARK that lost power for a moment looks like. A turning wheel is
-     * left alone, because the two readings are not from the same instant.
+     * left alone, because the two readings are not from the same instant. After a
+     * restart that the SPARK reported it is told until {@link #seedArrived}.
      */
-    static boolean needsSeed(boolean seeded, double absoluteRad, double motorRad, double velocityRadPerSec) {
-        return !seeded || Math.abs(velocityRadPerSec) < 0.1
+    static boolean needsSeed(boolean seeded, boolean restarted, double absoluteRad, double motorRad,
+            double velocityRadPerSec) {
+        return !seeded || restarted || Math.abs(velocityRadPerSec) < 0.1
             && Math.abs(MathUtil.angleModulus(absoluteRad - motorRad)) > Math.toRadians(5.0);
+    }
+
+    /** True when the angle that was sent has arrived: both sensors say the same again. */
+    static boolean seedArrived(boolean sent, double absoluteRad, double motorRad) {
+        return sent && Math.abs(MathUtil.angleModulus(absoluteRad - motorRad)) <= Math.toRadians(5.0);
+    }
+
+    /**
+     * A SPARK that loses power in a match forgets the live gains, and the steer SPARK
+     * also the wheel's angle. The CANcoder still knows it, so tell the SPARK at once,
+     * also while enabled. Until it has arrived, this module gets no power.
+     */
+    private void repairAfterRestart(boolean driveRestarted, boolean turnRestarted) {
+        if (driveRestarted) {
+            driveMotor.configure(driveConfig, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters);
+        }
+        if (turnRestarted) {
+            turnMotor.configure(turnConfig, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters);
+            steerLost = true;
+            seedSent = false;
+            DriverStation.reportWarning("[Swerve] Steer SPARK " + turnMotor.getDeviceId() + " restarted. Its module gets "
+                + "no power until it knows its angle again. Check its power wires.", false);
+        }
+        var absolutePosition = cancoder.getAbsolutePosition();
+        if (!steerLost || measuring || !absolutePosition.getStatus().isOK()) {
+            return;
+        }
+        double absolute = absolutePosition.getValueAsDouble() * 2.0 * Math.PI;
+        if (seedArrived(seedSent, absolute, turnEncoder.getPosition())) {
+            steerLost = false;
+            seeded = true;
+        } else if (needsSeed(seeded, steerLost, absolute, turnEncoder.getPosition(), turnEncoder.getVelocity())) {
+            seedSent = turnEncoder.setPosition(absolute) == REVLibError.kOk;
+        }
     }
 
     /** While disabled: finish what boot could not do. */
@@ -162,7 +201,7 @@ public class ModuleIONeo implements ModuleIO {
         var absolutePosition = cancoder.getAbsolutePosition();
         if (!measuring && absolutePosition.getStatus().isOK()) {
             double absolute = absolutePosition.getValueAsDouble() * 2.0 * Math.PI;
-            if (needsSeed(seeded, absolute, turnEncoder.getPosition(), turnEncoder.getVelocity())) {
+            if (!steerLost && needsSeed(seeded, false, absolute, turnEncoder.getPosition(), turnEncoder.getVelocity())) {
                 seeded = turnEncoder.setPosition(absolute) == REVLibError.kOk;
             }
         }
@@ -192,6 +231,8 @@ public class ModuleIONeo implements ModuleIO {
 
     @Override
     public void updateInputs(ModuleIOInputs inputs) {
+        inputs.driveRestarted = SparkUtil.restarted(driveMotor);
+        repairAfterRestart(inputs.driveRestarted, SparkUtil.restarted(turnMotor));
         repairWhileDisabled();
         if (!settingsProblem.isEmpty()) {
             inputs.problem = settingsProblem;
@@ -215,7 +256,8 @@ public class ModuleIONeo implements ModuleIO {
         // The steer relative encoder is the motor's own sensor, so it is also the
         // reading the calibration routine compares with the CANcoder.
         inputs.turnMotorPositionRad = turnEncoder.getPosition();
-        inputs.turnPosition = Rotation2d.fromRadians(inputs.turnMotorPositionRad);
+        inputs.turnPosition = steerLost ? inputs.turnAbsolutePosition
+            : Rotation2d.fromRadians(inputs.turnMotorPositionRad);
         inputs.turnVelocityRadPerSec = turnEncoder.getVelocity();
         inputs.turnAppliedVolts = turnMotor.getAppliedOutput() * turnMotor.getBusVoltage();
         inputs.turnCurrentAmps = turnMotor.getOutputCurrent();
@@ -228,15 +270,27 @@ public class ModuleIONeo implements ModuleIO {
 
     @Override
     public void setDriveVelocity(double velocityRadPerSec, double feedforwardVolts) {
+        if (steerLost) {
+            driveMotor.setVoltage(0.0);
+            return;
+        }
         double ff = driveKS * Math.signum(velocityRadPerSec)
             + driveKV * velocityRadPerSec
             + feedforwardVolts;
         driveController.setSetpoint(velocityRadPerSec, ControlType.kVelocity, ClosedLoopSlot.kSlot0, ff, ArbFFUnits.kVoltage);
     }
 
-    @Override public void setDriveOpenLoop(double volts) { driveMotor.setVoltage(volts); }
-    @Override public void setTurnPosition(Rotation2d rotation) { turnController.setSetpoint(rotation.getRadians(), ControlType.kPosition); }
-    @Override public void setTurnOpenLoop(double volts) { turnMotor.setVoltage(volts); }
+    @Override public void setDriveOpenLoop(double volts) { driveMotor.setVoltage(steerLost ? 0.0 : volts); }
+    @Override public void setTurnOpenLoop(double volts) { turnMotor.setVoltage(steerLost ? 0.0 : volts); }
+
+    @Override
+    public void setTurnPosition(Rotation2d rotation) {
+        if (steerLost) {
+            turnMotor.setVoltage(0.0);
+        } else {
+            turnController.setSetpoint(rotation.getRadians(), ControlType.kPosition);
+        }
+    }
 
     @Override
     public void setDriveBrakeMode(boolean enable) {

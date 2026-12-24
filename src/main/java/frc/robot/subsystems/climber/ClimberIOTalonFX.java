@@ -109,6 +109,7 @@ public class ClimberIOTalonFX implements ClimberIO {
         }
         inputs.connected = BaseStatusSignal.refreshAll(position, velocity, appliedVolts, supplyCurrent).isOK();
         inputs.restarted = PhoenixUtil.restarted(motor);
+        inputs.noZeroAtBoot = BootSeed.gaveNoPosition("Climber");
         temperature.refresh();
         inputs.positionRotations = position.getValueAsDouble();
         inputs.velocityRps = velocity.getValueAsDouble();

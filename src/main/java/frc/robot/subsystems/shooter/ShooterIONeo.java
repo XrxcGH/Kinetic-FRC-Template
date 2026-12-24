@@ -105,6 +105,7 @@ public class ShooterIONeo implements ShooterIO {
         }
         inputs.topConnected = topSim != null || top.getBusVoltage() > 4.0;
         inputs.bottomConnected = topSim != null || bottom.getBusVoltage() > 4.0;
+        inputs.restarted = SparkUtil.restarted(top) | SparkUtil.restarted(bottom);
         inputs.topRps = topEncoder.getVelocity();
         inputs.bottomRps = bottomEncoder.getVelocity();
         inputs.topAppliedVolts = top.getAppliedOutput() * top.getBusVoltage();

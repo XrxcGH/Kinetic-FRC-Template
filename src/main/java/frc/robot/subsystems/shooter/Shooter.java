@@ -247,7 +247,7 @@ public class Shooter {
         Logger.processInputs("Shooter", inputs);
 
         if (kP.hasChanged() | kI.hasChanged() | kD.hasChanged()
-                | kS.hasChanged() | kV.hasChanged()) {
+                | kS.hasChanged() | kV.hasChanged() | inputs.restarted) {
             io.setGains(kP.get(), kI.get(), kD.get(), kS.get(), kV.get());
         }
         if (trimRps.hasChanged()) {
@@ -263,7 +263,7 @@ public class Shooter {
         // Declared unsafeWhileEnabled, so these two only ever report a change
         // while the robot is DISABLED; the edit is held until then. Re-applying a
         // config does not command motion (safety contract rule 4).
-        if (supplyCurrentLimit.hasChanged() | statorCurrentLimit.hasChanged()) {
+        if (supplyCurrentLimit.hasChanged() | statorCurrentLimit.hasChanged() | inputs.restarted) {
             io.setCurrentLimits(supplyCurrentLimit.get(), statorCurrentLimit.get());
         }
 

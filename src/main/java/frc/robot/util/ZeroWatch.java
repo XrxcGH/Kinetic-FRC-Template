@@ -21,43 +21,70 @@ public final class ZeroWatch {
     // More than this part of the travel between two loops is not a movement.
     private static final double IMPOSSIBLE_STEP = 0.25;
     // After a restart that the controller reports itself, a small step is enough.
-    private static final double STEP_AFTER_RESTART = 0.02;
+    private static final double SMALL_STEP = 0.02;
     // After a slow loop the mechanism may really have gone far.
     private static final double SLOW_LOOP_SEC = 0.1;
+    // The report and the wrong position do not arrive in the same loop: watch this long.
+    private static final int LOOPS_AFTER_RESTART = 10;
+    private static final double STEP_BEFORE_REPORT_SEC = 0.5;
 
     private final Alert alert;
     private double last = Double.NaN;
     private double lastTime;
     private boolean wasConnected;
     private boolean lost;
+    private boolean zeroedByCode;
+
+    private int loopsToJudge = 0;
+    private double beforeRestart; // the last position before the report
+    private double steppedToZeroAt = Double.NEGATIVE_INFINITY; // a small step that ended near 0
 
     public ZeroWatch(String mechanism) {
-        alert = new Alert("The " + mechanism + " is switched off: its motor controller restarted and forgot where the "
-            + mechanism + " is. Check its power wires. Then put the " + mechanism
-            + " in its start position, and turn the robot off and on.", AlertType.kError);
+        alert = new Alert("The " + mechanism + " is switched off: its motor controller lost power, or sent nothing at "
+            + "startup, so nobody knows where the " + mechanism + " is. Check its power and CAN wires. Then put the "
+            + mechanism + " in its start position, and turn the robot off and on.", AlertType.kError);
     }
 
     /**
      * Call once per loop, right after the inputs were read.
      *
-     * @param connected whether the controller answers; its position counts only then
-     * @param restarted whether it reports that it restarted
-     * @param position  where it says the mechanism is
-     * @param travel    the whole travel, in the same units
+     * @param connected    whether the controller answers; its position counts only then
+     * @param restarted    true in the one loop in which it reports that it restarted
+     * @param noZeroAtBoot true when it sent no position at startup, so its zero was never set
+     * @param position     where it says the mechanism is
+     * @param travel       the whole travel, in the same units
      */
-    public void update(boolean connected, boolean restarted, double position, double travel) {
+    public void update(boolean connected, boolean restarted, boolean noZeroAtBoot, double position, double travel) {
         double now = Timer.getTimestamp();
-        if (connected && !Double.isNaN(last)) {
-            double step = Math.abs(position - last);
-            boolean slowLoop = wasConnected && now - lastTime > SLOW_LOOP_SEC;
-            if ((restarted && step > STEP_AFTER_RESTART * travel)
-                    || (!slowLoop && step > IMPOSSIBLE_STEP * travel)) {
-                lost = true;
-                alert.set(true);
+        if (noZeroAtBoot && !zeroedByCode) {
+            lost = true;
+        }
+        if (restarted && !Double.isNaN(last)) {
+            if (loopsToJudge == 0) {
+                beforeRestart = last;
             }
+            loopsToJudge = LOOPS_AFTER_RESTART;
+            lost |= now - steppedToZeroAt <= STEP_BEFORE_REPORT_SEC; // the position was faster than the report
         }
         if (connected) {
+            if (!Double.isNaN(last)) {
+                double step = Math.abs(position - last);
+                boolean slowLoop = wasConnected && now - lastTime > SLOW_LOOP_SEC;
+                lost |= !slowLoop && step > IMPOSSIBLE_STEP * travel;
+                if (step > SMALL_STEP * travel && Math.abs(position) <= SMALL_STEP * travel) {
+                    steppedToZeroAt = now;
+                }
+            }
+            if (loopsToJudge > 0) {
+                loopsToJudge--;
+                // A mechanism that really moves goes on from where it was. One that lost
+                // its zero is suddenly near 0.
+                lost |= Math.abs(position - beforeRestart) > SMALL_STEP * travel
+                    && (Math.abs(position) <= SMALL_STEP * travel
+                        || Math.abs(position - last) > SMALL_STEP * travel * 2.0);
+            }
             last = position;
+            alert.set(lost); // a motor that is not there at all has its own alert
         }
         wasConnected = connected;
         lastTime = now;
@@ -69,6 +96,9 @@ public final class ZeroWatch {
     /** The code set the position on purpose, at a hard stop for example. */
     public void zeroed() {
         lost = false;
+        zeroedByCode = true;
+        loopsToJudge = 0;
+        steppedToZeroAt = Double.NEGATIVE_INFINITY;
         last = Double.NaN;
         alert.set(false);
     }

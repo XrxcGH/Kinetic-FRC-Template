@@ -8,6 +8,7 @@ public interface EndEffectorIO {
     @AutoLog
     class EndEffectorIOInputs {
         public boolean connected = false;
+        public boolean restarted = false; // a SPARK lost power and came back, without the live values
         public double velocityRps = 0.0;
         public double appliedVolts = 0.0;
         public double supplyCurrentAmps = 0.0;

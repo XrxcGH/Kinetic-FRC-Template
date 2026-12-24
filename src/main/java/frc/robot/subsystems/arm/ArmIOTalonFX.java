@@ -138,6 +138,7 @@ public class ArmIOTalonFX implements ArmIO {
         }
         inputs.connected = BaseStatusSignal.refreshAll(position, velocity, appliedVolts, supplyCurrent).isOK();
         inputs.restarted = PhoenixUtil.restarted(motor);
+        inputs.noZeroAtBoot = BootSeed.gaveNoPosition("Arm");
         temperature.refresh();
         inputs.positionDeg = position.getValueAsDouble() * 360.0;
         inputs.velocityDegPerSec = velocity.getValueAsDouble() * 360.0;

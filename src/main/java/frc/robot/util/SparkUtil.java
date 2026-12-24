@@ -1,5 +1,7 @@
 package frc.robot.util;
 
+import java.util.IdentityHashMap;
+import java.util.Map;
 import java.util.function.Supplier;
 
 import com.revrobotics.REVLibError;
@@ -20,13 +22,18 @@ import edu.wpi.first.wpilibj.RobotBase;
 public final class SparkUtil {
     private SparkUtil() {}
 
-    /** True after a SPARK lost power and came back. It then forgot its position. */
+    private static final Map<SparkBase, RestartFlag> FLAGS = new IdentityHashMap<>();
+
+    /** True once after a SPARK lost power and came back. It then forgot its position. Call it every loop. */
     public static boolean restarted(SparkBase motor) {
-        if (RobotBase.isReal() && motor.getStickyWarnings().hasReset) {
-            motor.clearFaults(); // the flag stays up until somebody clears it
-            return true;
+        if (!RobotBase.isReal()) {
+            return false;
         }
-        return false;
+        boolean up = motor.getStickyWarnings().hasReset;
+        if (up) {
+            motor.clearFaults(); // it stays up until somebody clears it, and that takes a few loops
+        }
+        return FLAGS.computeIfAbsent(motor, m -> new RestartFlag()).goesUp(up);
     }
 
     /** Runs {@code command} until it returns kOk or attempts run out. False means it never worked. */

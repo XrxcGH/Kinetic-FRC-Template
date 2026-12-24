@@ -119,7 +119,7 @@ class ShootingGateTest {
         flywheelFactor = 1.0;
         turretErrorDeg = 0.0;
         turretExtraDegPerSec = 0.0;
-        turretMaxDegPerSec = 1e9;
+        turretMaxDegPerSec = 1200.0; // a bigger jump looks like a motor controller that lost its zero
         stand(3.0, 180.0);
         feeds(50, new ChassisSpeeds());
     }

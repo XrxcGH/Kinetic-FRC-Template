@@ -43,10 +43,14 @@ class SwerveDeviceTest {
     /** A SPARK forgets the steering angle when it loses power, so it must be told again. */
     @Test
     void aNeoModuleIsToldItsAngleAgain() {
-        assertTrue(ModuleIONeo.needsSeed(false, 1.0, 1.0, 0.0), "never told");
-        assertFalse(ModuleIONeo.needsSeed(true, 1.0, 1.02, 0.0), "agrees");
-        assertFalse(ModuleIONeo.needsSeed(true, 1.0, 1.0 + 2 * Math.PI, 0.0), "a full turn is the same angle");
-        assertTrue(ModuleIONeo.needsSeed(true, 1.0, 0.0, 0.0), "restarted at 0");
-        assertFalse(ModuleIONeo.needsSeed(true, 1.0, 0.0, 3.0), "wait until it stands still");
+        assertTrue(ModuleIONeo.needsSeed(false, false, 1.0, 1.0, 0.0), "never told");
+        assertFalse(ModuleIONeo.needsSeed(true, false, 1.0, 1.02, 0.0), "agrees");
+        assertFalse(ModuleIONeo.needsSeed(true, false, 1.0, 1.0 + 2 * Math.PI, 0.0), "a full turn is the same angle");
+        assertTrue(ModuleIONeo.needsSeed(true, false, 1.0, 0.0, 0.0), "restarted at 0");
+        assertFalse(ModuleIONeo.needsSeed(true, false, 1.0, 0.0, 3.0), "wait until it stands still");
+        assertTrue(ModuleIONeo.needsSeed(true, true, 1.0, 0.0, 3.0), "it said that it restarted: at once");
+        assertFalse(ModuleIONeo.seedArrived(false, 0.0, 0.0), "0 is also what it says right after a restart");
+        assertFalse(ModuleIONeo.seedArrived(true, 1.0, 0.0), "sent, but not there yet");
+        assertTrue(ModuleIONeo.seedArrived(true, 1.0, 1.0 + 2 * Math.PI));
     }
 }

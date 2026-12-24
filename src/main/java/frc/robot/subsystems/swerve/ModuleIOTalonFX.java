@@ -196,6 +196,7 @@ public class ModuleIOTalonFX implements ModuleIO {
         }
         inputs.problem = problem;
         inputs.driveConnected = BaseStatusSignal.refreshAll(drivePosition, driveVelocity, driveAppliedVolts, driveCurrent).isOK();
+        inputs.driveRestarted = PhoenixUtil.restarted(driveTalon);
         inputs.drivePositionRad = drivePosition.getValueAsDouble() * 2.0 * Math.PI;
         inputs.driveVelocityRadPerSec = driveVelocity.getValueAsDouble() * 2.0 * Math.PI;
         inputs.driveAppliedVolts = driveAppliedVolts.getValueAsDouble();

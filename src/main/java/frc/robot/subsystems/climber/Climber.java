@@ -210,7 +210,7 @@ public class Climber {
     public void periodic() {
         io.updateInputs(inputs);
         Logger.processInputs("Climber", inputs);
-        zero.update(inputs.connected, inputs.restarted, inputs.positionRotations, maxPosition.get() - minPosition.get());
+        zero.update(inputs.connected, inputs.restarted, inputs.noZeroAtBoot, inputs.positionRotations, maxPosition.get() - minPosition.get());
 
         // Non-short-circuit OR so every tunable's change edge is consumed each loop.
         if (kP.hasChanged() | kI.hasChanged() | kD.hasChanged()) {

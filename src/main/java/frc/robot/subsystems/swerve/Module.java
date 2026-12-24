@@ -1,5 +1,7 @@
 package frc.robot.subsystems.swerve;
 
+import java.util.Arrays;
+
 import org.littletonrobotics.junction.Logger;
 
 import edu.wpi.first.wpilibj.Alert;
@@ -10,6 +12,7 @@ import edu.wpi.first.math.kinematics.SwerveModulePosition;
 import edu.wpi.first.math.kinematics.SwerveModuleState;
 import edu.wpi.first.math.system.plant.DCMotor;
 
+import frc.robot.Constants;
 import frc.robot.hardware.Resolved;
 import frc.robot.hardware.SwerveCalibration;
 
@@ -35,7 +38,11 @@ public class Module {
     private double[] drivePositionsRad = new double[0];
     private double driveOffsetRad = 0.0;
     private double lastRawRad = Double.NaN;
-    private double lastSampleTime = 0.0;
+    private double answeredTime = Double.NaN; // of the last sample that the motor really sent
+    private static final int LOOPS_AFTER_GAP = 3;
+    private static final int LOOPS_AFTER_RESTART = 10; // the report and the wrong count do not arrive together
+    private int loopsAfterGap = 0;
+    private int loopsAfterRestart = 0;
     private final Alert driveRestartedAlert;
 
     public Module(ModuleIO io, int index) {
@@ -87,27 +94,53 @@ public class Module {
      * A drive controller that loses power for a moment comes back counting from zero,
      * and the pose would jump by meters. A step that no wheel can roll in that time is
      * therefore left out, and the count goes on from where it was.
+     *
+     * <p>After a gap in the answers (a loose CAN wire) the whole distance of the gap
+     * arrives in one step. That one is real, so the time counts from the last answer.
+     * Only a controller that reports a restart gets the limit of a single loop.
      */
     private void dropImpossibleSteps() {
         double[] raw = inputs.odometryDrivePositionsRad;
         drivePositionsRad = new double[raw.length];
+        if (inputs.driveRestarted) {
+            loopsAfterRestart = LOOPS_AFTER_RESTART;
+        }
+        if (!inputs.driveConnected) {
+            loopsAfterGap = LOOPS_AFTER_GAP;
+            Arrays.fill(drivePositionsRad, positionRad()); // nothing new is known
+            return;
+        }
+        double time = answeredTime;
         for (int i = 0; i < raw.length; i++) {
-            double time = i < inputs.odometryTimestamps.length ? inputs.odometryTimestamps[i] : lastSampleTime;
-            if (Double.isNaN(lastRawRad)) {
-                lastRawRad = raw[i];
-            } else {
-                double possible = MAX_STEP_MARGIN_RAD
-                    + 1.5 * Resolved.Swerve.maxLinearSpeedMps() / Resolved.Swerve.wheelRadiusMeters()
-                        * Math.max(0.0, time - lastSampleTime);
+            time = i < inputs.odometryTimestamps.length ? inputs.odometryTimestamps[i] : time;
+            if (!Double.isNaN(lastRawRad)) {
+                double seconds = loopsAfterRestart > 0 ? Constants.LOOP_PERIOD_SECS : Math.max(0.0, time - answeredTime);
+                double possible = MAX_STEP_MARGIN_RAD + 1.5 * seconds
+                    * Resolved.Swerve.maxLinearSpeedMps() / Resolved.Swerve.wheelRadiusMeters();
                 if (Math.abs(raw[i] - lastRawRad) > possible) {
                     driveOffsetRad += lastRawRad - raw[i];
                     driveRestartedAlert.set(true);
                 }
             }
             lastRawRad = raw[i];
-            lastSampleTime = time;
-            drivePositionsRad[i] = raw[i] + driveOffsetRad;
+            drivePositionsRad[i] = positionRad();
         }
+        if (raw.length == 0) {
+            return;
+        }
+        // Old samples can still come first after a gap, so its time counts a little longer.
+        if (loopsAfterGap > 0 && !Double.isNaN(answeredTime)) {
+            loopsAfterGap--;
+        } else {
+            answeredTime = time;
+        }
+        if (loopsAfterRestart > 0) {
+            loopsAfterRestart--;
+        }
+    }
+
+    private double positionRad() {
+        return (Double.isNaN(lastRawRad) ? inputs.drivePositionRad : lastRawRad) + driveOffsetRad;
     }
 
     // Motor model for converting a wheel force feedforward to volts - matched to
@@ -192,7 +225,7 @@ public class Module {
     public boolean isConnected() {
         return inputs.driveConnected && inputs.turnConnected && inputs.turnEncoderConnected;
     }
-    public double getPositionMeters() { return (inputs.drivePositionRad + driveOffsetRad) * Resolved.Swerve.wheelRadiusMeters(); }
+    public double getPositionMeters() { return positionRad() * Resolved.Swerve.wheelRadiusMeters(); }
     public double getVelocityMetersPerSec() { return inputs.driveVelocityRadPerSec * Resolved.Swerve.wheelRadiusMeters(); }
 
     public SwerveModulePosition getPosition() { return new SwerveModulePosition(getPositionMeters(), getAngle()); }

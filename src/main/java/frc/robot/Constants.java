@@ -251,8 +251,10 @@ public final class Constants {
          *  built on it, the mechanism TalonFXs included, so a named CANivore
          *  carries all of them. Edit {@link Hardware#CANIVORE_NAME}, not this line. */
         public static final CANBus CAN_BUS_HANDLE = new CANBus(Hardware.CANIVORE_NAME);
-        // A gyro that comes back this close to the heading from the wheels has kept its
-        // angle. Farther away, it restarted at 0. The wheels drift little in a short gap.
+        // For Swerve.takeBackGyro. A gyro that restarts begins near 0: this near.
+        public static final double GYRO_FRESH_START_DEG = 20.0; // TUNE
+        // If it is then farther than this from the heading of the wheels, it counts as
+        // restarted, even when it did not report that.
         public static final double GYRO_KEPT_ANGLE_DEG = 10.0; // TUNE
         // One loop never turns the robot this far: compare the gyro with the wheels.
         public static final double GYRO_STEP_DEG = 20.0; // FIXED

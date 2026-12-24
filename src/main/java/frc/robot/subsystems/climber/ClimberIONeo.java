@@ -98,6 +98,7 @@ public class ClimberIONeo implements ClimberIO {
         }
         inputs.connected = sim != null || motor.getBusVoltage() > 4.0;
         inputs.restarted = SparkUtil.restarted(motor);
+        inputs.noZeroAtBoot = BootSeed.gaveNoPosition("Climber");
         inputs.positionRotations = encoder.getPosition();
         inputs.velocityRps = encoder.getVelocity();
         inputs.appliedVolts = motor.getAppliedOutput() * motor.getBusVoltage();

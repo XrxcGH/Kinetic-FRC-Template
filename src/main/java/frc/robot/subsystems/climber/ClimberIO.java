@@ -9,6 +9,7 @@ public interface ClimberIO {
     class ClimberIOInputs {
         public boolean connected = false;
         public boolean restarted = false; // it lost power and came back
+        public boolean noZeroAtBoot = false; // it sent no position at startup
         public double positionRotations = 0.0;
         public double velocityRps = 0.0;
         public double appliedVolts = 0.0;

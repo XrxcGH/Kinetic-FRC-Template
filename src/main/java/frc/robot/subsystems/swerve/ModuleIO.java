@@ -20,6 +20,7 @@ public interface ModuleIO {
     @AutoLog
     class ModuleIOInputs {
         public boolean driveConnected = false;
+        public boolean driveRestarted = false; // it lost power and came back, so it counts from 0 again
         public double drivePositionRad = 0.0;
         public double driveVelocityRadPerSec = 0.0;
         public double driveAppliedVolts = 0.0;

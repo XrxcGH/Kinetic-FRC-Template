@@ -9,6 +9,7 @@ public interface ElevatorIO {
     class ElevatorIOInputs {
         public boolean leaderConnected = false;
         public boolean leaderRestarted = false; // it lost power and came back
+        public boolean noZeroAtBoot = false; // it sent no position at startup
         public boolean followerConnected = false;
         public double positionInches = 0.0;          // leader
         public double followerPositionInches = 0.0;  // for the sides-in-sync check

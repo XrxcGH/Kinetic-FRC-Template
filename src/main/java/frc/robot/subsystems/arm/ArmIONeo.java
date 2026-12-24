@@ -136,6 +136,7 @@ public class ArmIONeo implements ArmIO {
         // supplies it. (REV has no cheap explicit "connected" signal.)
         inputs.connected = sim != null || motor.getBusVoltage() > 4.0;
         inputs.restarted = SparkUtil.restarted(motor);
+        inputs.noZeroAtBoot = BootSeed.gaveNoPosition("Arm");
         inputs.positionDeg = encoder.getPosition();
         inputs.velocityDegPerSec = encoder.getVelocity();
         inputs.appliedVolts = motor.getAppliedOutput() * motor.getBusVoltage();

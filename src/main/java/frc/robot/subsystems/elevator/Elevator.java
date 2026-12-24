@@ -7,6 +7,7 @@ import org.littletonrobotics.junction.AutoLogOutput;
 import org.littletonrobotics.junction.Logger;
 
 import edu.wpi.first.math.filter.Debouncer;
+import edu.wpi.first.wpilibj.DriverStation;
 import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.Subsystem;
 import edu.wpi.first.wpilibj2.command.sysid.SysIdRoutine;
@@ -37,6 +38,7 @@ public class Elevator implements Subsystem {
     private final ElevatorIOInputsAutoLogged inputs = new ElevatorIOInputsAutoLogged();
 
     private ControlMode mode = ControlMode.NEUTRAL;
+    private boolean sidesStopped = false;
     private final Debouncer apartDebouncer = new Debouncer(0.1); // one late reading is not a fault
     private final ZeroWatch zero = new ZeroWatch("elevator");
     private double targetInches = 0.0;
@@ -319,7 +321,7 @@ public class Elevator implements Subsystem {
     public void periodic() {
         io.updateInputs(inputs);
         Logger.processInputs("Elevator", inputs);
-        zero.update(inputs.leaderConnected, inputs.leaderRestarted, inputs.positionInches, maxPosition.get() - minPosition.get());
+        zero.update(inputs.leaderConnected, inputs.leaderRestarted, inputs.noZeroAtBoot, inputs.positionInches, maxPosition.get() - minPosition.get());
 
         // Non-short-circuit OR so every tunable's change edge is consumed each
         // loop; see TUNING-PROTOCOL.md for why "||" would drop edits.
@@ -449,7 +451,11 @@ public class Elevator implements Subsystem {
      * apart, and a fast elevator moves an inch in that moment.
      */
     private boolean mustStop() {
-        return zero.isLost() || apartDebouncer.calculate(sidesApartInches() > 3.0 * syncTolerance.get());
+        boolean apart = apartDebouncer.calculate(sidesApartInches() > 3.0 * syncTolerance.get());
+        // Once stopped it stays stopped until somebody disables the robot, or it would
+        // start again whenever the sides sink back together, and stop again.
+        sidesStopped = apart || sidesStopped && !DriverStation.isDisabled();
+        return zero.isLost() || sidesStopped;
     }
 
     private double sidesApartInches() {

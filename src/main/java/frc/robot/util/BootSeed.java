@@ -1,5 +1,8 @@
 package frc.robot.util;
 
+import java.util.HashSet;
+import java.util.Set;
+
 import com.ctre.phoenix6.StatusSignal;
 import com.revrobotics.RelativeEncoder;
 import com.revrobotics.spark.SparkBase;
@@ -36,6 +39,8 @@ import edu.wpi.first.wpilibj.Timer;
 public final class BootSeed {
     private BootSeed() {}
 
+    private static final Set<String> NO_POSITION = new HashSet<>();
+
     private static final double FIRST_FRAME_TIMEOUT_SEC = 0.5;
 
     /** A TalonFX position that really came from the device (in the signal's rotations), or NaN. */
@@ -63,6 +68,12 @@ public final class BootSeed {
     }
 
     /**
+     * True when this mechanism's controller sent no position at startup. If it gets
+     * power later it counts from 0 wherever it stands, so it must not move.
+     */
+    public static boolean gaveNoPosition(String mechanism) { return NO_POSITION.contains(mechanism); }
+
+    /**
      * True when {@code reading} is close enough to zero that the controller has
      * clearly just powered up, so seeding the encoder is safe.
      *
@@ -85,8 +96,10 @@ public final class BootSeed {
     public static boolean isFreshPowerCycle(String mechanism, double reading,
             double tolerance, String units) {
         if (Double.isNaN(reading)) {
+            NO_POSITION.add(mechanism);
             DriverStation.reportError("[" + mechanism + "] Boot: the motor controller sent no position, so its zero "
-                + "was not set. Check its power and CAN wiring, then restart the robot code before you enable.", false);
+                + "was not set, and it stays switched off. Check its power and CAN wiring, put it in its start position, "
+                + "and turn the robot off and on.", false);
             return false;
         }
         if (Math.abs(reading) <= tolerance) {

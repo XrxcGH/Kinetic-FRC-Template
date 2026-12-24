@@ -346,7 +346,7 @@ public class Intake {
     public void periodic() {
         io.updateInputs(inputs);
         Logger.processInputs("Intake", inputs);
-        zero.update(inputs.pivotConnected, inputs.pivotRestarted, inputs.pivotPositionDeg, pivotMaxAngle.get() - pivotMinAngle.get());
+        zero.update(inputs.pivotConnected, inputs.pivotRestarted, inputs.noZeroAtBoot, inputs.pivotPositionDeg, pivotMaxAngle.get() - pivotMinAngle.get());
 
         // Non-short-circuit OR so every tunable's change edge is consumed each loop.
         if (pivotKP.hasChanged() | pivotKI.hasChanged() | pivotKD.hasChanged() | pivotKG.hasChanged()) {

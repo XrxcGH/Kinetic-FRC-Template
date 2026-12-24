@@ -38,6 +38,7 @@ public class IndexerIONeo implements IndexerIO {
         // A disconnected Spark reads ~0 V bus voltage. (No sim on this roller -
         // parity with IndexerIOTalonFX, which has none either.)
         inputs.connected = motor.getBusVoltage() > 4.0;
+        inputs.restarted = SparkUtil.restarted(motor);
         inputs.velocityRps = encoder.getVelocity() / 60.0; // motor RPM -> rot/sec
         inputs.appliedVolts = motor.getAppliedOutput() * motor.getBusVoltage();
         inputs.supplyCurrentAmps = motor.getOutputCurrent();

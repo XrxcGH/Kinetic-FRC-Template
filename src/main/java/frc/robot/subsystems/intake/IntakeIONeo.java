@@ -124,6 +124,7 @@ public class IntakeIONeo implements IntakeIO {
         }
         inputs.pivotConnected = pivotSim != null || pivot.getBusVoltage() > 4.0;
         inputs.pivotRestarted = SparkUtil.restarted(pivot);
+        inputs.noZeroAtBoot = BootSeed.gaveNoPosition("Intake");
         inputs.pivotPositionDeg = pivotEncoder.getPosition();
         inputs.pivotVelocityDegPerSec = pivotEncoder.getVelocity();
         inputs.pivotAppliedVolts = pivot.getAppliedOutput() * pivot.getBusVoltage();

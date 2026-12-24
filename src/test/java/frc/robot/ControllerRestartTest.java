@@ -6,12 +6,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import edu.wpi.first.hal.HAL;
 import edu.wpi.first.math.geometry.Pose2d;
 import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.math.kinematics.ChassisSpeeds;
+import edu.wpi.first.wpilibj.Timer;
+import edu.wpi.first.wpilibj.simulation.DriverStationSim;
 import edu.wpi.first.wpilibj.simulation.SimHooks;
 import edu.wpi.first.wpilibj2.command.CommandScheduler;
 
@@ -24,12 +27,15 @@ import frc.robot.subsystems.elevator.ElevatorIO;
 import frc.robot.subsystems.intake.Intake;
 import frc.robot.subsystems.intake.IntakeIO;
 import frc.robot.subsystems.swerve.GyroIO;
+import frc.robot.subsystems.swerve.ModuleIO;
 import frc.robot.subsystems.swerve.ModuleIOSim;
 import frc.robot.subsystems.swerve.Swerve;
 import frc.robot.subsystems.turret.Turret;
 import frc.robot.subsystems.turret.TurretIO;
 import frc.robot.subsystems.wrist.Wrist;
 import frc.robot.subsystems.wrist.WristIO;
+import frc.robot.util.RestartFlag;
+import frc.robot.util.ZeroWatch;
 
 /**
  * A motor controller or a gyro that loses power for a moment comes back counting
@@ -40,8 +46,7 @@ class ControllerRestartTest {
     /** What a mechanism's motor was told in the last loop. */
     private static String told = "";
 
-    @BeforeAll
-    static void start() {
+    private static void start() {
         assertTrue(HAL.initialize(500, 0));
         SimHooks.pauseTiming();
     }
@@ -66,9 +71,11 @@ class ControllerRestartTest {
         boolean connected = true;
         boolean followerConnected = true;
         boolean restarted;
+        boolean noZeroAtBoot;
 
         @Override
         public void updateInputs(ElevatorIOInputs in) {
+            in.noZeroAtBoot = noZeroAtBoot;
             in.leaderConnected = connected;
             in.followerConnected = followerConnected;
             in.leaderRestarted = restarted;
@@ -83,6 +90,281 @@ class ControllerRestartTest {
         void both(double inches) {
             leader = inches;
             follower = inches;
+        }
+    }
+
+    private static FakeElevator io;
+    private static Elevator elevator;
+    private static Swerve swerve;
+    private static final FakeGyro gyro = new FakeGyro();
+    private static final FakeModule[] wheels = {new FakeModule(), new FakeModule(), new FakeModule(), new FakeModule()};
+
+    @BeforeAll
+    static void build() {
+        start();
+        io = new FakeElevator();
+        elevator = new Elevator(io);
+        swerve = new Swerve(gyro, wheels[0], wheels[1], wheels[2], wheels[3]);
+        swerve.resetPose(new Pose2d());
+    }
+
+    private static void enable(boolean on) {
+        DriverStationSim.setDsAttached(true);
+        DriverStationSim.setEnabled(on);
+        DriverStationSim.notifyNewData();
+    }
+
+    /** Everything answers again, the elevator is down, and the robot stands still. */
+    @BeforeEach
+    void repair() {
+        enable(false);
+        io.connected = io.followerConnected = true;
+        io.restarted = io.noZeroAtBoot = false;
+        elevator.resetEncoder();
+        loop(elevator::periodic, 30);
+        gyro.connected = true;
+        gyro.restarted = false;
+        for (FakeModule wheel : wheels) {
+            wheel.connected = true;
+            wheel.restarted = false;
+        }
+        drive(0.0, 0.0, 50);
+        swerve.zeroHeading();
+        enable(true);
+        loop(swerve::periodic, 1);
+    }
+
+    private static void raiseTo(double inches) {
+        double from = io.leader;
+        for (int i = 1; i <= 40; i++) {
+            io.both(from + (inches - from) * i / 40.0);
+            elevator.setPosition(inches);
+            loop(elevator::periodic, 1);
+        }
+    }
+
+    /** 15 percent of the travel: too little to be impossible, so the report has to do it. */
+    @Test
+    void aSmallLossIsFoundInWhateverOrderTheNewsArrives() {
+        for (String order : new String[] {"report first", "report during the gap", "position first"}) {
+            repair();
+            raiseTo(6.0);
+            if (order.equals("report during the gap")) {
+                io.connected = false;
+                loop(elevator::periodic, 5);
+            }
+            if (order.equals("position first")) {
+                io.both(0.0);
+                loop(elevator::periodic, 3);
+                assertFalse(elevator.isZeroLost(), order);
+            }
+            io.restarted = true;
+            loop(elevator::periodic, 1);
+            io.restarted = false;
+            if (!order.equals("position first")) {
+                loop(elevator::periodic, 4);
+                assertFalse(elevator.isZeroLost(), order + ": the position is still the old one");
+                io.connected = true;
+                io.both(0.0);
+                loop(elevator::periodic, 2);
+            }
+            assertTrue(elevator.isZeroLost(), order);
+        }
+    }
+
+    /** The report may belong to a controller that kept its position after all. */
+    @Test
+    void aReportWithoutAWrongPositionChangesNothing() {
+        raiseTo(6.0);
+        io.restarted = true;
+        loop(elevator::periodic, 1);
+        io.restarted = false;
+        raiseTo(38.0); // fast: 2 percent of the travel per loop, right after the report
+        assertFalse(elevator.isZeroLost());
+    }
+
+    /** REV keeps the flag up after every start of the robot, and until it is cleared. */
+    @Test
+    void aFlagThatStaysUpIsOneReport() {
+        RestartFlag flag = new RestartFlag();
+        assertFalse(flag.goesUp(true), "from the start of the robot");
+        assertFalse(flag.goesUp(true));
+        assertFalse(flag.goesUp(false));
+        assertTrue(flag.goesUp(true), "a real restart");
+        assertFalse(flag.goesUp(true), "not cleared yet");
+        assertFalse(flag.goesUp(false));
+    }
+
+    @Test
+    void aMechanismWithoutAZeroAtBootStaysOff() {
+        ZeroWatch zero = new ZeroWatch("test mechanism");
+        zero.update(false, false, true, 0.0, 40.0);
+        assertTrue(zero.isLost(), "before it answers");
+        zero.update(true, false, true, 0.0, 40.0);
+        assertTrue(zero.isLost(), "it counts from 0 wherever it stands");
+        zero.zeroed();
+        zero.update(true, false, true, 0.0, 40.0);
+        assertFalse(zero.isLost(), "code that found the hard stop knows better");
+
+        io.noZeroAtBoot = true;
+        loop(elevator::periodic, 1);
+        // resetEncoder in repair() has set the zero on purpose, so this one may move.
+        assertFalse(elevator.isZeroLost());
+    }
+
+    @Test
+    void anElevatorWithSidesApartStaysStoppedUntilDisabled() {
+        raiseTo(20.0);
+        io.follower = 15.0;
+        loop(elevator::periodic, 20);
+        assertEquals("neutral", told);
+        io.follower = 20.0;
+        loop(elevator::periodic, 20);
+        assertEquals("neutral", told, "it must not start again by itself");
+        enable(false);
+        loop(elevator::periodic, 1);
+        enable(true);
+        loop(elevator::periodic, 1);
+        assertEquals("position", told);
+    }
+
+    /** A wheel that does what it is told at once. What it says can be spoiled. */
+    private static final class FakeModule implements ModuleIO {
+        boolean connected = true;
+        boolean restarted;
+        double lost;
+        double position;
+        private double velocity;
+        private double saidPosition;
+        private Rotation2d angle = new Rotation2d();
+        private Rotation2d saidAngle = new Rotation2d();
+
+        @Override
+        public void updateInputs(ModuleIOInputs in) {
+            position += velocity * Constants.LOOP_PERIOD_SECS;
+            if (connected) {
+                saidPosition = position - lost;
+                saidAngle = angle;
+            }
+            in.driveConnected = in.turnConnected = in.turnEncoderConnected = connected;
+            in.driveRestarted = restarted;
+            in.drivePositionRad = saidPosition;
+            in.driveVelocityRadPerSec = velocity;
+            in.turnPosition = saidAngle;
+            in.turnAbsolutePosition = saidAngle;
+            in.odometryTimestamps = new double[] {Timer.getTimestamp()};
+            in.odometryDrivePositionsRad = new double[] {saidPosition};
+            in.odometryTurnPositions = new Rotation2d[] {saidAngle};
+        }
+
+        @Override public void setDriveVelocity(double radPerSec, double volts) { velocity = radPerSec; }
+        @Override public void setDriveOpenLoop(double volts) { velocity = 0.0; }
+        @Override public void setTurnPosition(Rotation2d rotation) { angle = rotation; }
+    }
+
+    private static void wheelsAnswer(boolean connected) {
+        for (FakeModule wheel : wheels) {
+            wheel.connected = connected;
+        }
+    }
+
+    /** Drives like this, and the gyro turns with the robot. */
+    private static void drive(double metersPerSec, double degPerSec, int loops) {
+        for (int i = 0; i < loops; i++) {
+            swerve.runVelocity(new ChassisSpeeds(metersPerSec, 0.0, Math.toRadians(degPerSec)));
+            gyro.yawDeg += degPerSec * Constants.LOOP_PERIOD_SECS;
+            loop(swerve::periodic, 1);
+        }
+    }
+
+    private static double headingError(double expectedDeg) {
+        return Math.abs(swerve.getPose().getRotation().minus(Rotation2d.fromDegrees(expectedDeg)).getDegrees());
+    }
+
+    private static String heading() {
+        return "heading " + swerve.getPose().getRotation().getDegrees();
+    }
+
+    /** A loose CAN wire: the motor kept its power, and its distance is real. */
+    @Test
+    void theDistanceOfAGapIsNotLost() {
+        drive(2.0, 0.0, 50);
+        double before = swerve.getPose().getX();
+        wheelsAnswer(false);
+        drive(2.0, 0.0, 50);
+        wheelsAnswer(true);
+        drive(2.0, 0.0, 10);
+        assertEquals(before + 2.4, swerve.getPose().getX(), 0.1);
+    }
+
+    /** After a long gap every step is possible, so the report has to do it. */
+    @Test
+    void aReportedRestartAfterAGapDoesNotMoveThePose() {
+        drive(2.0, 0.0, 50);
+        wheelsAnswer(false);
+        drive(0.0, 0.0, 100);
+        wheels[0].restarted = true;
+        wheelsAnswer(true);
+        drive(0.0, 0.0, 1);
+        wheels[0].restarted = false;
+        double after = swerve.getPose().getX();
+        wheels[0].lost = wheels[0].position; // the wrong count arrives a little later
+        drive(0.0, 0.0, 20);
+        assertEquals(after, swerve.getPose().getX(), 0.02);
+    }
+
+    /** The wheels missed the turn too, so they are no evidence against the gyro. */
+    @Test
+    void theWholeBusWasGoneWhileTheRobotTurned() {
+        gyro.connected = false;
+        wheelsAnswer(false);
+        drive(0.0, 360.0, 25);
+        gyro.connected = true;
+        wheelsAnswer(true);
+        drive(0.0, 0.0, 5);
+        assertTrue(headingError(180.0) < 1.0, heading());
+        assertTrue(swerve.gyroWarning().contains("old angle"));
+    }
+
+    @Test
+    void theGyroAloneWasGoneWhileTheRobotTurned() {
+        gyro.connected = false;
+        drive(0.0, 360.0, 25);
+        gyro.connected = true;
+        drive(0.0, 0.0, 5);
+        assertTrue(headingError(180.0) < 1.0, heading());
+        assertTrue(swerve.gyroWarning().contains("old angle"));
+    }
+
+    @Test
+    void theGyroAloneRestartedAtNinetyDegrees() {
+        for (boolean reported : new boolean[] {false, true}) {
+            repair();
+            drive(0.0, 90.0, 50);
+            gyro.connected = false;
+            drive(0.0, 0.0, 25);
+            gyro.connected = true;
+            gyro.restarted = reported;
+            gyro.yawDeg = 0.0;
+            drive(0.0, 0.0, 1);
+            gyro.restarted = false;
+            drive(0.0, 0.0, 5);
+            assertTrue(headingError(90.0) < 1.0, "reported " + reported + ", " + heading());
+            assertTrue(swerve.gyroWarning().contains("zero the heading"));
+        }
+    }
+
+    /** People carry and turn the robot during one slow loop. The wheels stand still, and the gyro is right. */
+    @Test
+    void aRobotThatIsCarriedWhileDisabledKeepsItsGyro() {
+        for (double carriedBy : new double[] {90.0, -45.0}) {
+            repair();
+            drive(0.0, 90.0, 25);
+            enable(false);
+            drive(0.0, 0.0, 5);
+            gyro.yawDeg += carriedBy;
+            drive(0.0, 0.0, 3);
+            assertTrue(headingError(45.0 + carriedBy) < 1.0, "carried by " + carriedBy + ", " + heading());
         }
     }
 
@@ -122,17 +404,6 @@ class ControllerRestartTest {
         loop(periodic, 5);
         assertFalse(elevator.isZeroLost());
         assertEquals("position", told);
-
-        // A small loss counts only when the controller says that it restarted.
-        io.both(3.0);
-        loop(periodic, 5);
-        assertFalse(elevator.isZeroLost());
-        io.both(0.0);
-        io.restarted = true;
-        loop(periodic, 1);
-        assertTrue(elevator.isZeroLost());
-        io.restarted = false;
-        elevator.resetEncoder();
 
         // One side stays behind: stop, but not for a single late reading.
         elevator.setPosition(20.0);
