@@ -40,6 +40,12 @@ jobs:
         run: sed -i '/^org\.gradle\.java\.home=/d' gradle.properties
       - name: Build and test
         run: ./gradlew build
+      - name: Keep the test report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tests-${{ matrix.os }}
+          path: build/reports/tests
 
   other-hardware:
     strategy:
@@ -67,3 +73,9 @@ jobs:
           ! git diff --quiet src/main/java/frc/robot/Constants.java
       - name: Test
         run: ./gradlew test
+      - name: Keep the test report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tests-hardware-${{ strategy.job-index }}
+          path: build/reports/tests

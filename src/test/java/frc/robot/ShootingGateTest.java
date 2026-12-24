@@ -198,5 +198,11 @@ class ShootingGateTest {
         feeds(50, new ChassisSpeeds(0.0, 0.0, Math.toRadians(40)));
         int fed = feeds(50, new ChassisSpeeds(0.0, 0.0, Math.toRadians(40)));
         assertTrue(fed >= 48, "turning at 40 degrees per second: fed in " + fed + " of 50 loops; " + held);
+
+        for (double error : new double[] {-3.0, 3.0}) { // following, but beside the target
+            turretErrorDeg = error;
+            feeds(2, new ChassisSpeeds(0.0, 0.0, Math.toRadians(40)));
+            assertEquals(0, feeds(10, new ChassisSpeeds(0.0, 0.0, Math.toRadians(40))), error + " degrees off");
+        }
     }
 }

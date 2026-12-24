@@ -320,11 +320,14 @@ public class Turret {
     /**
      * At target means close AND settled (see Arm) - this gates live firing. While
      * the turret follows a target from a moving robot it has to turn, so its speed
-     * is compared with how fast the aim itself moves, not with zero.
+     * is compared with how fast the aim itself moves, not with zero. The measured
+     * angle is one loop older than the aim, so it is compared with where the aim was
+     * then: at 40 degrees per second that is 0.8 degrees, half of what is allowed.
      */
     @AutoLogOutput(key = "Turret/AtTarget")
     public boolean isAtTarget() {
-        return Math.abs(inputs.positionDeg - targetDegrees) <= allowedError.get()
+        double aimWhenMeasured = targetDegrees - trackingRate * Constants.LOOP_PERIOD_SECS;
+        return Math.abs(inputs.positionDeg - aimWhenMeasured) <= allowedError.get()
             && Math.abs(inputs.velocityDegPerSec - trackingRate) <= atTargetMaxVelocity.get();
     }
 }

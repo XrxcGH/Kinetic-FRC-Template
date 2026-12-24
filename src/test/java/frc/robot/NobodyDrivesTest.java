@@ -115,11 +115,11 @@ class NobodyDrivesTest {
         assertMechanismsOff();
 
         h.reset(RobotHarness.at(2, 4, 0));
-        auto(Commands.runOnce(() -> h.robot.setStateForTest(SuperState.SHOOT)).andThen(path(0.0)));
+        auto(Commands.runOnce(() -> h.robot.setStateForTest(SuperState.SHOOT)).andThen(follow(2, 14, 0, 0)));
         h.run(0.5);
         assertTrue(h.robot.shooterTargetRps() > 0.0);
         h.camera.seen = () -> new Pose2d(h.pose().getX() + 3.0, 6.5, h.pose().getRotation());
-        h.run(1.0);
+        h.run(2.5); // the cameras must disagree for 2 seconds
         assertMechanismsOff();
     }
 
@@ -138,10 +138,10 @@ class NobodyDrivesTest {
 
     @Test
     void anErrorInTheStopQuestionItselfAlsoOnlyEndsTheAuto() {
+        h.setMode(Mode.TELEOP); // first: WPILib does not start a command while the robot is disabled
         CommandScheduler.getInstance().schedule(new AutoGuard(Commands.run(() -> {}), () -> {
             throw new IllegalStateException("part of the test");
         }, () -> h.robot.setStateForTest(SuperState.HOLD)));
-        h.setMode(Mode.TELEOP);
         h.run(0.1);
         assertEquals(SuperState.HOLD, h.robot.superstructureState(), "it stopped, and the robot code runs on");
     }
