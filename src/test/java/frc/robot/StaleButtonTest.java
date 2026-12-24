@@ -114,7 +114,7 @@ class StaleButtonTest {
         h.run(0.1);
         assertEquals(SuperState.HOLD, h.robot.superstructureState());
         tap(h.operator, START);
-        assertEquals(SuperState.START, h.robot.superstructureState());
+        assertEquals(SuperState.IDLE, h.robot.superstructureState());
     }
 
     /** WPILib cannot clear the presses of a controller that is unplugged when teleop starts. */

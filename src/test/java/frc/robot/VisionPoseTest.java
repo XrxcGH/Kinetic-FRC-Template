@@ -13,6 +13,7 @@ import edu.wpi.first.hal.AllianceStationID;
 import edu.wpi.first.math.geometry.Pose2d;
 import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.math.kinematics.ChassisSpeeds;
+import edu.wpi.first.wpilibj2.command.CommandScheduler;
 import edu.wpi.first.wpilibj2.command.Commands;
 
 import com.pathplanner.lib.auto.AutoBuilder;
@@ -227,14 +228,20 @@ class VisionPoseTest {
         h.camera.seen = () -> new Pose2d(h.pose().getX(), 7.0, h.pose().getRotation()); // 3 m off
         double from = h.pose().getX();
         int loops = 0;
+        int decided = 0;
         while (h.speed() > 0.05 && loops < 100) {
             h.run(Constants.LOOP_PERIOD_SECS);
             loops++;
+            if (CommandScheduler.getInstance().requiring(h.robot.swerve) != null) {
+                decided = loops; // the auto still drives
+            }
         }
-        String how = String.format("stopped after %.2f s and %.2f m", loops * Constants.LOOP_PERIOD_SECS,
-            h.pose().getX() - from);
+        String how = String.format("the auto ended after %.2f s, and the robot stood after %.2f s and %.2f m",
+            decided * Constants.LOOP_PERIOD_SECS, loops * Constants.LOOP_PERIOD_SECS, h.pose().getX() - from);
         System.out.println("[VisionPoseTest] pose 3 m wrong: " + how);
-        assertTrue(loops * Constants.LOOP_PERIOD_SECS <= 0.6, how);
+        assertTrue(decided * Constants.LOOP_PERIOD_SECS <= 0.4, how);
+        // Simulated brakes: a Kraken stands after about 0.55 s, and a NEO after 0.9 s.
+        assertTrue(loops * Constants.LOOP_PERIOD_SECS <= 1.0, how);
         assertEquals(4.0, h.pose().getY(), 0.2, "and the pose did not move to the tags");
     }
 

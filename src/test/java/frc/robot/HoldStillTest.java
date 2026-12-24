@@ -3,6 +3,8 @@ package frc.robot;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
+
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -169,6 +171,28 @@ class HoldStillTest {
         assertEquals(ElevatorConstants.Preset.STOWED.inches(), elevator.getTargetInches(), 1e-9);
         assertEquals(ArmConstants.Preset.STOWED.degrees(), arm.getTargetDegrees(), 1e-9);
         assertEquals(6.0, climber.getTargetRotations(), 1e-9, "IDLE leaves the climber where it is");
+    }
+
+    /** Pushed past a soft limit by hand: even the small way back would be a movement. */
+    @Test
+    void aMechanismBeyondItsSoftLimitStaysThereToo() {
+        elevatorAt = ElevatorConstants.MAX_POSITION + 1.5;
+        armAt = ArmConstants.MIN_ANGLE - 4.0;
+        loops(3);
+        enable(true);
+        loops(10);
+        assertEquals(elevatorAt, elevator.getTargetInches(), 1e-9);
+        assertEquals(armAt, arm.getTargetDegrees(), 1e-9);
+    }
+
+    @Test
+    void aMechanismThatIsNotStowedIsNamed() {
+        assertEquals(List.of(), superstructure.notStowed());
+        elevatorAt = 21.0;
+        loops(1);
+        assertEquals(List.of("elevator"), superstructure.notStowed());
+        moveEverythingByHand(); // the wrist is within a tenth of its travel
+        assertEquals(List.of("elevator", "arm", "intake", "climber"), superstructure.notStowed());
     }
 
     /** Test mode straight after a state that left other targets behind. */

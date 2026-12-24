@@ -294,7 +294,11 @@ public class Turret {
     @AutoLogOutput(key = "Turret/TargetClamped")
     public boolean isTargetClamped() { return targetClamped; }
 
-    public void holdCurrentAngle() { setAngle(getAngleDegrees()); }
+    /** Holds exactly here, also when it was pushed past a soft limit by hand: holding must not move it. */
+    public void holdCurrentAngle() {
+        setAngle(getAngleDegrees());
+        targetDegrees = getAngleDegrees();
+    }
 
     public void setManual(double stickInput) {
         if (Math.abs(stickInput) >= TurretConstants.MANUAL_DEADBAND) {

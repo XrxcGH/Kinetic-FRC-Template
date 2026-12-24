@@ -190,6 +190,7 @@ public class Dashboard {
     // work rather than field work, and both are silent disasters if nobody says so.
     private final Alert composedProblemAlert = new Alert("", AlertType.kWarning);
     // The selected auto will refuse to run from where the tags put the robot.
+    private final Alert notStowedAlert = new Alert("", AlertType.kWarning);
     private final Alert autoStartAlert = new Alert("", AlertType.kError);
     private boolean brownoutLatched = false;
     private final Debouncer canDebouncer = new Debouncer(1.0);
@@ -555,6 +556,14 @@ public class Dashboard {
             autoStartAlert.setText(startProblem);
         }
         autoStartAlert.set(!startProblem.isEmpty());
+
+        // Enabling moves nothing, so an auto drives with every mechanism where it is now.
+        List<String> notStowed = DriverStation.isDisabled() ? superstructure.notStowed() : List.of();
+        if (!notStowed.isEmpty()) {
+            notStowedAlert.setText("Not stowed: " + String.join(", ", notStowed) + ". Autonomous will drive like "
+                + "this, and a raised robot can tip. Lower it, or start the auto with a stow action (Hold or Idle).");
+        }
+        notStowedAlert.set(!notStowed.isEmpty());
 
         canErrorAlert.set(canDebouncer.calculate(cachedCanUtilization > 0.90));
         loopOverrunAlert.set(loopDebouncer.calculate(loopMillisSupplier.getAsDouble() > 20.0));

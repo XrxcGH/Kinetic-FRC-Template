@@ -1,5 +1,8 @@
 package frc.robot;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import org.littletonrobotics.junction.AutoLogOutput;
 
 import edu.wpi.first.math.filter.LinearFilter;
@@ -260,6 +263,17 @@ public class Superstructure {
             case TEST:
                 break; // unreachable (early return above); here for switch completeness
         }
+    }
+
+    /** The mechanisms that are not near their stowed position. */
+    public List<String> notStowed() {
+        List<String> names = new ArrayList<>();
+        if (!elevator.isNearStowed()) names.add("elevator");
+        if (!arm.isNearStowed()) names.add("arm");
+        if (!wrist.isNearStowed()) names.add("wrist");
+        if (!intake.isNearStowed()) names.add("intake");
+        if (!climber.isNearStowed()) names.add("climber");
+        return names;
     }
 
     /** Every mechanism stays where it is now, held against gravity, and everything that spins stops. */

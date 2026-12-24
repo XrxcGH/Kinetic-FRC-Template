@@ -1018,6 +1018,11 @@ somewhere nobody expects, so:
 - If a step throws an error, the auto stops, the Driver Station shows the error, and
   teleop works as usual.
 - If the auto's files cannot be read, it does not run, and an alert names the auto.
+- Enabling moves no mechanism, so an auto drives with the elevator and the arm where
+  they were left. A raised robot can tip. If your robot needs it, **begin the routine
+  with a stow action** (`Hold`, or `Idle` without a piece). An alert names every
+  mechanism that is not stowed while the robot is disabled; it is a warning, and the
+  auto still runs.
 - An auto that is stopped early also stops the mechanisms (the `IDLE` state): nothing
   spins, and the elevator and the arm move to their stowed position.
 - Whenever nothing drives the robot any more (a path was interrupted, or ended while

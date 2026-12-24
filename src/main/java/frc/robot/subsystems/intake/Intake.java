@@ -432,7 +432,16 @@ public class Intake {
     public void deploy() { setPivotAngle(deployedAngle.get()); }
     public void retract() { setPivotAngle(retractedAngle.get()); }
 
-    public void holdCurrentPivotAngle() { setPivotAngle(getPivotAngleDegrees()); }
+    /** Holds exactly here, also when it was pushed past a soft limit by hand: holding must not move it. */
+    public void holdCurrentPivotAngle() {
+        pivotTargetDegrees = getPivotAngleDegrees();
+        pivotActive = true;
+    }
+
+    /** True within a tenth of its travel from the stowed position. */
+    public boolean isNearStowed() {
+        return Math.abs(getPivotAngleDegrees() - retractedAngle.get()) <= 0.1 * (pivotMaxAngle.get() - pivotMinAngle.get());
+    }
 
     public void setPivotAngle(double degrees) {
         pivotTargetDegrees = clampToTravel(degrees);

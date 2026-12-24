@@ -248,7 +248,16 @@ public class Climber {
         return Math.max(minPosition.get(), Math.min(maxPosition.get(), rotations));
     }
 
-    public void holdCurrentPosition() { setPosition(getPositionRotations()); }
+    /** Holds exactly here, also when it was pushed past a soft limit by hand: holding must not move it. */
+    public void holdCurrentPosition() {
+        targetRotations = getPositionRotations();
+        mode = ControlMode.POSITION;
+    }
+
+    /** True within a tenth of its travel from the stowed position. */
+    public boolean isNearStowed() {
+        return Math.abs(getPositionRotations() - retractedPosition.get()) <= 0.1 * (maxPosition.get() - minPosition.get());
+    }
 
     public void setManual(double stickInput) {
         if (Math.abs(stickInput) >= ClimberConstants.MANUAL_DEADBAND) {

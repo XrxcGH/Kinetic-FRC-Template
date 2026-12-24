@@ -326,7 +326,16 @@ public class Wrist {
         return Math.max(minAngle.get(), Math.min(maxAngle.get(), degrees));
     }
 
-    public void holdCurrentAngle() { setAngle(getAngleDegrees()); }
+    /** Holds exactly here, also when it was pushed past a soft limit by hand: holding must not move it. */
+    public void holdCurrentAngle() {
+        targetDegrees = getAngleDegrees();
+        mode = ControlMode.POSITION;
+    }
+
+    /** True within a tenth of its travel from the stowed position. */
+    public boolean isNearStowed() {
+        return Math.abs(getAngleDegrees() - stowedAngle.get()) <= 0.1 * (maxAngle.get() - minAngle.get());
+    }
 
     public void setManual(double stickInput) {
         if (Math.abs(stickInput) >= WristConstants.MANUAL_DEADBAND) {

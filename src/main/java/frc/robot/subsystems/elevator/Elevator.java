@@ -393,7 +393,16 @@ public class Elevator implements Subsystem {
         return Math.max(minPosition.get(), Math.min(maxPosition.get(), inches));
     }
 
-    public void holdCurrentPosition() { setPosition(getPositionInches()); }
+    /** Holds exactly here, also when it was pushed past a soft limit by hand: holding must not move it. */
+    public void holdCurrentPosition() {
+        targetInches = getPositionInches();
+        mode = ControlMode.POSITION;
+    }
+
+    /** True within a tenth of its travel from the stowed position. */
+    public boolean isNearStowed() {
+        return Math.abs(getPositionInches() - stowedHeight.get()) <= 0.1 * (maxPosition.get() - minPosition.get());
+    }
 
     public void setManual(double speed) {
         if (Math.abs(speed) >= ElevatorConstants.MANUAL_DEADBAND) {
