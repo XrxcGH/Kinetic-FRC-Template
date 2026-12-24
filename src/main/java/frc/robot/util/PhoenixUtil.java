@@ -27,14 +27,15 @@ public final class PhoenixUtil {
     /** Held so the license alerts stay raised for the whole run. */
     private static final List<Alert> LICENSE_ALERTS = new ArrayList<>();
 
-    /** Runs {@code command} until it returns an OK StatusCode or attempts run out. */
-    public static void tryUntilOk(int maxAttempts, Supplier<StatusCode> command) {
+    /** Runs {@code command} until it returns an OK StatusCode or attempts run out. False means it never worked. */
+    public static boolean tryUntilOk(int maxAttempts, Supplier<StatusCode> command) {
         for (int i = 0; i < maxAttempts; i++) {
             if (command.get().isOK()) {
-                return;
+                return true;
             }
         }
         System.err.println("[PhoenixUtil] config did not apply cleanly after " + maxAttempts + " attempts");
+        return false;
     }
 
     /**

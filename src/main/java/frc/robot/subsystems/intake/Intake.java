@@ -331,6 +331,7 @@ public class Intake {
                 .unit("degrees")
                 .range(IntakeConstants.PIVOT_MIN_ANGLE, IntakeConstants.PIVOT_MAX_ANGLE)
                 .step(0.5)
+                .unsafeWhileEnabled() // the state machine asks for it every loop, so an edit would move it
                 .constant("IntakeConstants." + constantName)
                 .describe(description)
                 .build());

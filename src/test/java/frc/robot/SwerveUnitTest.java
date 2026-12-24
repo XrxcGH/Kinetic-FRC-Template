@@ -46,10 +46,10 @@ class SwerveUnitTest {
 
     @Test
     void driveKvMatchesMaxSpeedInWheelRadianUnits() {
-        double maxWheelRadPerSec = Resolved.Swerve.maxLinearSpeedMps() / Resolved.Swerve.wheelRadiusMeters();
-        double expectedKv = 12.0 / maxWheelRadPerSec;
+        double expectedKv = Resolved.shipped().swerve().driveKv().derived();
         assertEquals(expectedKv, Resolved.Swerve.driveKv(), expectedKv * 0.15,
-            "DRIVE_kV must be in V per WHEEL rad/s (~12V at free speed); a rotor-referenced"
+            "In Constants, type SwerveConstants.DRIVE_kV = " + String.format("%.4f", expectedKv)
+                + " until SysId has measured your robot. DRIVE_kV must be in V per WHEEL rad/s (~12V at free speed); a rotor-referenced"
                 + " value here makes the robot drive at a fraction of commanded speed");
     }
 
@@ -159,8 +159,8 @@ class SwerveUnitTest {
     }
 
     /**
-     * One module with no offset or inversion refuses all four (bc3cf66 on the
-     * 2027 branch): three calibrated modules pushing against a fourth that
+     * One module with no offset or inversion refuses all four: three calibrated
+     * modules pushing against a fourth that
      * coasts would drive the robot in an arc nobody commanded.
      */
     @Test

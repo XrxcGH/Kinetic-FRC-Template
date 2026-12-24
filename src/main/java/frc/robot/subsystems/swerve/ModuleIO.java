@@ -37,6 +37,10 @@ public interface ModuleIO {
         // swerve calibration routine to measure the steer inversion.
         public double turnMotorPositionRad = 0.0;
 
+        // Why this module must not drive (a setting that did not reach a device,
+        // or a steering angle nobody knows), or "". Swerve refuses to drive then.
+        public String problem = "";
+
         // High-frequency odometry samples for this loop (one entry per sample).
         public double[] odometryTimestamps = new double[0];
         public double[] odometryDrivePositionsRad = new double[0];
@@ -95,4 +99,7 @@ public interface ModuleIO {
      * runs with when it finishes or stops. Never called while enabled.
      */
     default void setCalibration(double encoderOffsetRotations, boolean driveInverted, boolean turnInverted) {}
+
+    /** True while the calibration routine compares the steer motor with the encoder, so neither may be re-seeded. */
+    default void setMeasuring(boolean measuring) {}
 }

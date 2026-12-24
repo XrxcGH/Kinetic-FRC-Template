@@ -24,7 +24,4 @@ public interface GyroIO {
     }
 
     default void updateInputs(GyroIOInputs inputs) {}
-
-    /** Re-zero the yaw to the given heading (degrees). */
-    default void setYaw(double degrees) {}
 }

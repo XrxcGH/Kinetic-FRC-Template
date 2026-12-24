@@ -66,7 +66,7 @@ public class ClimberIONeo implements ClimberIO {
         controller = motor.getClosedLoopController();
         // A Spark MAX keeps its encoder position across a code redeploy - see
         // BootSeed. Zeroing a partly extended winch moves both soft limits.
-        if (BootSeed.isFreshPowerCycle("Climber", encoder.getPosition(),
+        if (BootSeed.isFreshPowerCycle("Climber", BootSeed.firstReading(motor, encoder),
                 Constants.REDEPLOY_DETECT_ROTATIONS, "rot")) {
             encoder.setPosition(0);
             System.out.println("[Climber] Boot: encoder zeroed - the climber must be fully retracted.");

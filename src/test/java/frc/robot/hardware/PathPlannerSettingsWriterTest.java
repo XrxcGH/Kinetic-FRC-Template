@@ -53,7 +53,7 @@ class PathPlannerSettingsWriterTest {
         """;
 
     private static HardwareSelection.Builder base() {
-        HardwareSelection.Builder b = HardwareSelection.shipped().toBuilder();
+        HardwareSelection.Builder b = ReferenceRobot.selection().toBuilder();
         b.vendorLibraries = EnumSet.allOf(VendorLibrary.class);
         return b;
     }
@@ -75,7 +75,7 @@ class PathPlannerSettingsWriterTest {
 
     @Test
     void writesTheDerivedKeysAndNothingElse() {
-        Resolved r = Resolved.shipped();
+        Resolved r = ReferenceRobot.resolved();
         Result result = PathPlannerSettingsWriter.rewrite(GUI_FILE, PathPlannerSettingsWriter.fields(r, 1.1), "KRAKEN_X60");
         String out = result.json();
 

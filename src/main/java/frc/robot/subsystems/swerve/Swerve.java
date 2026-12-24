@@ -14,6 +14,7 @@ import com.pathplanner.lib.config.RobotConfig;
 import com.pathplanner.lib.controllers.PPHolonomicDriveController;
 import com.pathplanner.lib.util.DriveFeedforwards;
 
+import org.littletonrobotics.junction.AutoLog;
 import org.littletonrobotics.junction.AutoLogOutput;
 import org.littletonrobotics.junction.Logger;
 import org.littletonrobotics.junction.networktables.LoggedNetworkBoolean;
@@ -126,6 +127,15 @@ public class Swerve implements Subsystem {
     // periodic() has read the devices with them, so no command runs on inputs
     // that still hold the routine's offset-0, uninverted readings.
     private boolean calibrationReleasePending = false;
+    // True while the calibration (missing, or being measured) forbids driving.
+    private boolean calibrationRefuses = false;
+
+    /** Logged as an input, so replaying a log also replays that the robot refused to drive. */
+    @AutoLog
+    static class RefusalInputs {
+        public boolean refused = false;
+    }
+    private final RefusalInputsAutoLogged refusal = new RefusalInputsAutoLogged();
 
     // ------------------------------------------------------------------
     // LIVE TUNABLES. One set for the whole drivetrain, pushed to all four
@@ -511,8 +521,9 @@ public class Swerve implements Subsystem {
                 // Measure with nothing in the way: coast so the wheels turn by
                 // hand, offsets at 0 so the encoder reads raw, and both
                 // inversions off so each motor reports its own direction.
+                setCalibrationRefuses(true);
                 for (Module module : modules) {
-                    module.setRefused(true);
+                    module.setMeasuring(true);
                     module.setCalibration(0.0, false, false);
                 }
                 setBrakeMode(false);
@@ -537,6 +548,13 @@ public class Swerve implements Subsystem {
         }
         Logger.recordOutput("SwerveCalibration/Step", calibrationRoutine.step().name());
         Logger.recordOutput("SwerveCalibration/Prompt", calibrationRoutine.prompt());
+        updateRefusal();
+        Logger.processInputs("Swerve/Refusal", refusal);
+        if (refusal.refused != isDriveRefused()) { // only in replay: do what the robot did
+            for (Module module : modules) {
+                module.setRefused(refusal.refused);
+            }
+        }
         Logger.recordOutput("SwerveCalibration/DriveRefused", isDriveRefused());
     }
 
@@ -571,6 +589,9 @@ public class Swerve implements Subsystem {
             }
         }
         lines.addAll(result.notMeasured());
+        lines.add("Before the robot drives on the floor: put it on blocks, enable teleop, and push the stick forward "
+            + "a little. All four wheels must point forward and roll forward. The routine cannot see a robot that was "
+            + "pushed backward.");
         if (!calibration.warning().isEmpty()) {
             lines.add(calibration.warning());
         }
@@ -588,12 +609,13 @@ public class Swerve implements Subsystem {
      * with these values; then the drive is refused only if a module is incomplete.
      */
     private void applyCalibration() {
+        setCalibrationRefuses(true);
         String[] applied = new String[4];
         for (Corner c : Corner.values()) {
             SwerveCalibration.Applied a = calibration.module(c);
             Module module = modules[c.ordinal()];
+            module.setMeasuring(false);
             module.setCalibration(a.deviceOffset(), a.deviceDriveInverted(), a.deviceTurnInverted());
-            module.setRefused(true);
             applied[c.ordinal()] = c.name() + ": " + a.describe();
         }
         calibrationReleasePending = true;
@@ -608,13 +630,35 @@ public class Swerve implements Subsystem {
      * must not leave the other three driving.
      */
     private void refuseUnlessCalibrated() {
-        boolean refuse = calibration.refusesAny();
+        setCalibrationRefuses(calibration.refusesAny());
+    }
+
+    private void setCalibrationRefuses(boolean refuses) {
+        calibrationRefuses = refuses;
+        updateRefusal();
+    }
+
+    /** All four modules drive, or none: refused by the calibration, or by a device that is not set up. */
+    private void updateRefusal() {
+        refusal.refused = calibrationRefuses || !getDeviceProblem().isEmpty();
         for (Module module : modules) {
-            module.setRefused(refuse);
+            module.setRefused(refusal.refused);
         }
     }
 
-    /** True while the drive is refused (any module uncalibrated, or the routine is running). */
+    /** Which module is not set up and why, or "". */
+    private String getDeviceProblem() {
+        for (Corner c : Corner.values()) {
+            String problem = modules[c.ordinal()].problem();
+            if (!problem.isEmpty()) {
+                return "Swerve will not drive. " + c.name() + ": " + problem + ". Check its power and CAN wiring. "
+                    + "The robot tries again while it is disabled.";
+            }
+        }
+        return "";
+    }
+
+    /** True while the drive is refused (a module is uncalibrated or not set up, or the routine is running). */
     public boolean isDriveRefused() {
         for (Module module : modules) {
             if (module.isRefused()) {
@@ -630,7 +674,10 @@ public class Swerve implements Subsystem {
             return "Swerve will not drive. " + SwerveCalibration.ROUTINE + " stopped while the robot was enabled; "
                 + "disable the robot so the modules get their calibration back.";
         }
-        return calibrationRoutine.step() == Routine.Step.IDLE ? calibration.refusal() : "";
+        if (calibrationRoutine.step() != Routine.Step.IDLE) {
+            return "";
+        }
+        return calibration.refusal().isEmpty() ? getDeviceProblem() : calibration.refusal();
     }
 
     /** The MEDIUM alert's text (a measured value that looks wrong, or a file that was not written), or "". */
@@ -755,15 +802,9 @@ public class Swerve implements Subsystem {
      */
     public void zeroHeading() {
         Rotation2d fieldForward = AllianceFlipUtil.apply(Rotation2d.kZero);
-        gyroIO.setYaw(fieldForward.getDegrees());
-        rawGyroRotation = fieldForward;
+        // The pose estimator remembers the offset to the gyro, so the gyro itself
+        // is left alone and no CAN message has to arrive for this to work.
         resetPose(new Pose2d(getPose().getTranslation(), fieldForward));
-    }
-
-    /** The gyro-plus-offset heading, NEVER corrected by vision while enabled -
-     *  see {@link frc.robot.subsystems.vision.Vision} for why MegaTag2 needs this. */
-    public Rotation2d getRawGyroRotation() {
-        return rawGyroRotation;
     }
 
     /** Wheel-odometry-only pose (no vision). Logged for vision-divergence triage. */

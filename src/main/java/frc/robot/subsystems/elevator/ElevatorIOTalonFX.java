@@ -97,7 +97,7 @@ public class ElevatorIOTalonFX implements ElevatorIO {
         // after a redeploy moves MIN_POSITION and MAX_POSITION up with it, so the
         // soft limits stop protecting the top of the travel.
         if (BootSeed.isFreshPowerCycle("Elevator",
-                rotationsToInches(leader.getPosition().getValueAsDouble()),
+                rotationsToInches(BootSeed.firstReading(leader.getPosition())),
                 Constants.REDEPLOY_DETECT_INCHES, "in")) {
             leader.setPosition(0);
             follower.setPosition(0);

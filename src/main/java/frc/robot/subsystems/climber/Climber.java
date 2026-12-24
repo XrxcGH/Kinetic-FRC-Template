@@ -195,6 +195,7 @@ public class Climber {
                 .unit("mechanism rotations")
                 .range(ClimberConstants.MIN_POSITION, ClimberConstants.MAX_POSITION)
                 .step(0.25)
+                .unsafeWhileEnabled() // the state machine asks for it every loop, so an edit would move it
                 .constant("ClimberConstants." + constantName)
                 .describe(description)
                 .build());

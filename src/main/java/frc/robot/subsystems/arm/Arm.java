@@ -264,6 +264,7 @@ public class Arm {
                 .unit("degrees")
                 .range(ArmConstants.MIN_ANGLE, ArmConstants.MAX_ANGLE)
                 .step(0.5)
+                .unsafeWhileEnabled() // the state machine asks for it every loop, so an edit would move it
                 .constant("ArmConstants.Preset." + preset.name())
                 .describe(description)
                 .build());

@@ -172,10 +172,10 @@ public final class BackendChoice {
                     + "for now.");
             }
         }
-        // B10: the LED IO interface, LedIOAddressable, and the no-op.
-        if (s.leds() != LedBackend.CANDLE) {
+        // B10: the LED IO interface, and LedIOAddressable.
+        if (s.leds() != LedBackend.CANDLE && s.leds() != LedBackend.NONE) {
             notYet(out, "Hardware.LEDS", "LEDS = " + s.leds() + " is not built yet; the LEDs drive a CANdle "
-                + "until the LED IO lands. Use CANDLE for now.");
+                + "until the LED IO lands. Use CANDLE or NONE for now.");
         }
         // B11: PowerIOPowerDistribution.
         if (s.power() != PowerBackend.NONE) {

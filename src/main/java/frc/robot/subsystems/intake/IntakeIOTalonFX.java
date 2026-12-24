@@ -59,7 +59,7 @@ public class IntakeIOTalonFX implements IntakeIO {
         // Seed ONLY on a real power-up - a redeploy with the intake deployed
         // would otherwise call "down" the retracted angle. See BootSeed.
         if (BootSeed.isFreshPowerCycle("Intake",
-                pivot.getPosition().getValueAsDouble() * 360.0,
+                BootSeed.firstReading(pivot.getPosition()) * 360.0,
                 Constants.REDEPLOY_DETECT_DEG, "deg")) {
             pivot.setPosition(IntakeConstants.PIVOT_START_ANGLE / 360.0);
             System.out.println("[Intake] Boot: pivot encoder seeded to PIVOT_START_ANGLE ("

@@ -75,7 +75,7 @@ public class ClimberIOTalonFX implements ClimberIO {
         // Seed ONLY on a real power-up - see BootSeed. Zeroing a partly extended
         // winch after a redeploy moves both soft limits with it.
         if (BootSeed.isFreshPowerCycle("Climber",
-                motor.getPosition().getValueAsDouble(),
+                BootSeed.firstReading(motor.getPosition()),
                 Constants.REDEPLOY_DETECT_ROTATIONS, "rot")) {
             motor.setPosition(0);
             System.out.println("[Climber] Boot: encoder zeroed - the climber must be fully retracted.");

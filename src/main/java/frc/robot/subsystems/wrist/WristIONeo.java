@@ -73,7 +73,7 @@ public class WristIONeo implements WristIO {
         encoder = motor.getEncoder();
         controller = motor.getClosedLoopController();
         // A Spark MAX keeps its encoder position across a code redeploy - see BootSeed.
-        if (BootSeed.isFreshPowerCycle("Wrist", encoder.getPosition(),
+        if (BootSeed.isFreshPowerCycle("Wrist", BootSeed.firstReading(motor, encoder),
                 Constants.REDEPLOY_DETECT_DEG, "deg")) {
             encoder.setPosition(WristConstants.START_ANGLE);
             System.out.println("[Wrist] Boot: encoder seeded to START_ANGLE ("

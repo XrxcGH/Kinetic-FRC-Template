@@ -1,5 +1,14 @@
 package frc.robot.util;
 
+import com.ctre.phoenix6.StatusSignal;
+import com.revrobotics.RelativeEncoder;
+import com.revrobotics.spark.SparkBase;
+
+import edu.wpi.first.units.measure.Angle;
+import edu.wpi.first.wpilibj.DriverStation;
+import edu.wpi.first.wpilibj.RobotBase;
+import edu.wpi.first.wpilibj.Timer;
+
 /**
  * The one guard that stops a code redeploy from silently re-defining where a
  * mechanism is.
@@ -27,6 +36,32 @@ package frc.robot.util;
 public final class BootSeed {
     private BootSeed() {}
 
+    private static final double FIRST_FRAME_TIMEOUT_SEC = 0.5;
+
+    /** A TalonFX position that really came from the device (in the signal's rotations), or NaN. */
+    public static double firstReading(StatusSignal<Angle> position) {
+        position.waitForUpdate(FIRST_FRAME_TIMEOUT_SEC);
+        return position.getStatus().isOK() ? position.getValueAsDouble() : Double.NaN;
+    }
+
+    /** A SPARK position that really came from the device (in the encoder's units), or NaN. */
+    public static double firstReading(SparkBase motor, RelativeEncoder encoder) {
+        if (RobotBase.isSimulation()) {
+            return encoder.getPosition();
+        }
+        // REVLib has no "wait for a frame", but a SPARK that has sent nothing
+        // reads a battery voltage of 0. Its frames all arrive within 50 ms.
+        double giveUp = Timer.getTimestamp() + FIRST_FRAME_TIMEOUT_SEC;
+        while (motor.getBusVoltage() < 4.0) {
+            if (Timer.getTimestamp() > giveUp) {
+                return Double.NaN;
+            }
+            Timer.delay(0.01);
+        }
+        Timer.delay(0.05);
+        return encoder.getPosition();
+    }
+
     /**
      * True when {@code reading} is close enough to zero that the controller has
      * clearly just powered up, so seeding the encoder is safe.
@@ -36,22 +71,24 @@ public final class BootSeed {
      * seed was declined and why, rather than wondering later why the numbers
      * look right.
      *
-     * <p>Known limit: on a real robot the first read of a status signal can
-     * return 0 before the device has sent its first CAN frame, in which case
-     * this says "fresh power-up" and the IO seeds. That is exactly what an
-     * unguarded seed did anyway, so nothing is worse than before - but if you
-     * want certainty, block briefly for the first frame
-     * ({@code signal.waitForUpdate(0.25)}) before calling this.
+     * <p>Pass it a {@code firstReading(...)}: read too early, a position is 0
+     * before the device has sent anything, which looks like a fresh power-up.
      *
      * @param mechanism  name used in the console message, e.g. "Arm"
      * @param reading    the encoder position right now, in the mechanism's own
-     *                   units (degrees, inches, rotations)
+     *                   units (degrees, inches, rotations); NaN when the device
+     *                   gave none, and then nothing is seeded
      * @param tolerance  how far from zero still counts as "has not moved", in
      *                   those same units
      * @param units      unit name for the console message, e.g. "deg"
      */
     public static boolean isFreshPowerCycle(String mechanism, double reading,
             double tolerance, String units) {
+        if (Double.isNaN(reading)) {
+            DriverStation.reportError("[" + mechanism + "] Boot: the motor controller sent no position, so its zero "
+                + "was not set. Check its power and CAN wiring, then restart the robot code before you enable.", false);
+            return false;
+        }
         if (Math.abs(reading) <= tolerance) {
             return true;
         }

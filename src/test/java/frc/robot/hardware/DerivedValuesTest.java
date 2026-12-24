@@ -131,7 +131,7 @@ class DerivedValuesTest {
     /** The design's worked example (0.1): one line moves an MK4i L3+ Kraken drivetrain to NEOs. */
     @Test
     void theOneLineKrakenToNeoSwap() {
-        HardwareSelection kraken = HardwareSelection.shipped().toBuilder().build();
+        HardwareSelection kraken = ReferenceRobot.selection().toBuilder().build();
         HardwareSelection.Builder b = kraken.toBuilder();
         b.swerve = SwerveInputs.allAuto(0.62865, 0.62865, 68.0, 0.85, 0.85);
         b.driveMotor = Motor.KRAKEN_X60;
@@ -158,7 +158,7 @@ class DerivedValuesTest {
 
     @Test
     void mechanismsResolveFromTheirMotor() {
-        HardwareSelection.Builder b = HardwareSelection.shipped().toBuilder();
+        HardwareSelection.Builder b = ReferenceRobot.selection().toBuilder();
         Resolved shipped = Resolved.of(b.build());
         Resolved.MechanismValues typedArm = shipped.mechanism("Arm");
         assertEquals(Source.TYPED, typedArm.kV().source(), "the shipped arm kV is typed");
@@ -191,7 +191,7 @@ class DerivedValuesTest {
     /** The intake jam threshold follows the limit the roller runs, which a jam pins at. */
     @Test
     void theJamThresholdFollowsTheRollerMotor() {
-        HardwareSelection.Builder b = HardwareSelection.shipped().toBuilder();
+        HardwareSelection.Builder b = ReferenceRobot.selection().toBuilder();
         b.mechanism("IntakeRoller", m -> m.withTyped(Quantity.STALL_CURRENT, Double.NaN)
             .withTyped(Quantity.SUPPLY_LIMIT, Double.NaN).withTyped(Quantity.STATOR_LIMIT, Double.NaN));
         Resolved kraken = Resolved.of(b.build());

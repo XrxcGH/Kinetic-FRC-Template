@@ -5,7 +5,6 @@ import java.util.Queue;
 import com.ctre.phoenix6.BaseStatusSignal;
 import com.ctre.phoenix6.StatusSignal;
 import com.ctre.phoenix6.configs.CANcoderConfiguration;
-import com.ctre.phoenix6.configs.CurrentLimitsConfigs;
 import com.ctre.phoenix6.configs.TalonFXConfiguration;
 import com.ctre.phoenix6.controls.PositionVoltage;
 import com.ctre.phoenix6.controls.VelocityVoltage;
@@ -22,7 +21,9 @@ import edu.wpi.first.units.measure.Angle;
 import edu.wpi.first.units.measure.AngularVelocity;
 import edu.wpi.first.units.measure.Current;
 import edu.wpi.first.units.measure.Voltage;
+import edu.wpi.first.wpilibj.DriverStation;
 import edu.wpi.first.wpilibj.RobotBase;
+import edu.wpi.first.wpilibj.Timer;
 
 import frc.robot.Constants.SwerveConstants;
 import frc.robot.Constants.SwerveConstants.ModuleConfig;
@@ -81,6 +82,11 @@ public class ModuleIOTalonFX implements ModuleIO {
     private final TalonFXConfiguration turnConfig = new TalonFXConfiguration();
     private final CANcoderConfiguration cancoderConfig = new CANcoderConfiguration();
 
+    // Why the module must not drive ("" when every setting reached its device),
+    // and when to try again.
+    private String problem;
+    private double nextTry = 0.0;
+
     public ModuleIOTalonFX(ModuleConfig cfg, SwerveCalibration.Applied cal) {
         driveTalon = new TalonFX(cfg.driveId(), SwerveConstants.CAN_BUS_HANDLE);
         turnTalon = new TalonFX(cfg.turnId(), SwerveConstants.CAN_BUS_HANDLE);
@@ -88,7 +94,6 @@ public class ModuleIOTalonFX implements ModuleIO {
 
         cancoderConfig.MagnetSensor.MagnetOffset = cal.deviceOffset();
         cancoderConfig.MagnetSensor.SensorDirection = SensorDirectionValue.CounterClockwise_Positive;
-        cancoder.getConfigurator().apply(cancoderConfig);
 
         driveConfig.MotorOutput.Inverted = inverted(cal.deviceDriveInverted());
         driveConfig.MotorOutput.NeutralMode = NeutralModeValue.Brake;
@@ -101,8 +106,6 @@ public class ModuleIOTalonFX implements ModuleIO {
         driveConfig.Slot0.kV = Resolved.Swerve.driveKv() * 2.0 * Math.PI;
         driveConfig.Slot0.kA = SwerveConstants.DRIVE_kA * 2.0 * Math.PI;
         driveConfig.Slot0.kP = SwerveConstants.DRIVE_kP * 2.0 * Math.PI;
-        driveTalon.getConfigurator().apply(driveConfig);
-        driveTalon.setPosition(0);
         PhoenixUtil.warnIfUnlicensed(Resolved.Swerve.driveFoc(), "Swerve drive", driveTalon);
 
         turnConfig.MotorOutput.Inverted = inverted(cal.deviceTurnInverted());
@@ -115,7 +118,8 @@ public class ModuleIOTalonFX implements ModuleIO {
         turnConfig.CurrentLimits.StatorCurrentLimitEnable = true;
         turnConfig.Slot0.kP = SwerveConstants.TURN_kP * 2.0 * Math.PI; // V/rad -> V/rot
         turnConfig.Slot0.kD = SwerveConstants.TURN_kD * 2.0 * Math.PI;
-        turnTalon.getConfigurator().apply(turnConfig);
+        problem = writeSettings(5);
+        driveTalon.setPosition(0);
         PhoenixUtil.warnIfUnlicensed(Resolved.Swerve.steerFoc(), "Swerve steer", turnTalon);
 
         drivePosition = driveTalon.getPosition();
@@ -145,6 +149,26 @@ public class ModuleIOTalonFX implements ModuleIO {
     }
 
     /**
+     * Writes every setting into the three devices, and says which device did not
+     * take them. A module with a wrong offset, direction, or gear ratio must not
+     * drive, so Swerve refuses until this has worked.
+     */
+    private String writeSettings(int attempts) {
+        if (!PhoenixUtil.tryUntilOk(attempts, () -> cancoder.getConfigurator().apply(cancoderConfig))) {
+            return "CANcoder " + cancoder.getDeviceID() + " did not take its settings (the encoder offset)";
+        }
+        if (!PhoenixUtil.tryUntilOk(attempts, () -> driveTalon.getConfigurator().apply(driveConfig))) {
+            return "drive TalonFX " + driveTalon.getDeviceID() + " did not take its settings (direction, gear ratio, "
+                + "and current limit)";
+        }
+        if (!PhoenixUtil.tryUntilOk(attempts, () -> turnTalon.getConfigurator().apply(turnConfig))) {
+            return "steer TalonFX " + turnTalon.getDeviceID() + " did not take its settings (direction, gear ratio, "
+                + "and current limit)";
+        }
+        return "";
+    }
+
+    /**
      * Fused when the resolved mode says so and the steer TalonFX is licensed;
      * remote otherwise. Phoenix also falls back on its own, but choosing here
      * makes the log and the alert say which one is running.
@@ -164,6 +188,13 @@ public class ModuleIOTalonFX implements ModuleIO {
 
     @Override
     public void updateInputs(ModuleIOInputs inputs) {
+        // One quiet try every 2 s while disabled: a device that was powered late is
+        // set up without a code restart.
+        if (!problem.isEmpty() && DriverStation.isDisabled() && Timer.getTimestamp() >= nextTry) {
+            problem = writeSettings(1);
+            nextTry = Timer.getTimestamp() + 2.0;
+        }
+        inputs.problem = problem;
         inputs.driveConnected = BaseStatusSignal.refreshAll(drivePosition, driveVelocity, driveAppliedVolts, driveCurrent).isOK();
         inputs.drivePositionRad = drivePosition.getValueAsDouble() * 2.0 * Math.PI;
         inputs.driveVelocityRadPerSec = driveVelocity.getValueAsDouble() * 2.0 * Math.PI;
@@ -239,32 +270,25 @@ public class ModuleIOTalonFX implements ModuleIO {
         // Stator only, matching the constructor: on a Kraken that is the limit
         // that binds when a module is pushed into a stall, and it is the number
         // PathPlanner sizes its acceleration limits from.
-        driveTalon.getConfigurator().apply(statorLimit(amps));
+        driveConfig.CurrentLimits.StatorCurrentLimit = amps;
+        driveTalon.getConfigurator().apply(driveConfig.CurrentLimits);
     }
 
     @Override
     public void setTurnCurrentLimit(double amps) {
-        turnTalon.getConfigurator().apply(statorLimit(amps));
+        turnConfig.CurrentLimits.StatorCurrentLimit = amps;
+        turnTalon.getConfigurator().apply(turnConfig.CurrentLimits);
     }
 
     @Override
     public void setCalibration(double encoderOffsetRotations, boolean driveInverted, boolean turnInverted) {
         cancoderConfig.MagnetSensor.MagnetOffset = encoderOffsetRotations;
-        cancoder.getConfigurator().apply(cancoderConfig.MagnetSensor);
         driveConfig.MotorOutput.Inverted = inverted(driveInverted);
-        driveTalon.getConfigurator().apply(driveConfig.MotorOutput);
         turnConfig.MotorOutput.Inverted = inverted(turnInverted);
-        turnTalon.getConfigurator().apply(turnConfig.MotorOutput);
+        problem = writeSettings(5);
     }
 
-    private static InvertedValue inverted(boolean inverted) {
+    static InvertedValue inverted(boolean inverted) {
         return inverted ? InvertedValue.Clockwise_Positive : InvertedValue.CounterClockwise_Positive;
-    }
-
-    private static CurrentLimitsConfigs statorLimit(double amps) {
-        CurrentLimitsConfigs limits = new CurrentLimitsConfigs();
-        limits.StatorCurrentLimit = amps;
-        limits.StatorCurrentLimitEnable = true;
-        return limits;
     }
 }

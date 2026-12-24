@@ -95,7 +95,7 @@ public class ArmIOTalonFX implements ArmIO {
         // position, and overwriting it with START_ANGLE would move the whole
         // coordinate system - see BootSeed.
         if (BootSeed.isFreshPowerCycle("Arm",
-                motor.getPosition().getValueAsDouble() * 360.0,
+                BootSeed.firstReading(motor.getPosition()) * 360.0,
                 Constants.REDEPLOY_DETECT_DEG, "deg")) {
             motor.setPosition(ArmConstants.START_ANGLE / 360.0);
             System.out.println("[Arm] Boot: encoder seeded to START_ANGLE ("

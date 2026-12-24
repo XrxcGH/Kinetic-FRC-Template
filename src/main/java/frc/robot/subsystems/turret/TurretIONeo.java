@@ -72,7 +72,7 @@ public class TurretIONeo implements TurretIO {
         // A Spark MAX keeps its encoder position across a code redeploy, so
         // redeploying while aimed sideways would call that direction "straight
         // ahead" for the rest of the power cycle. See BootSeed.
-        if (BootSeed.isFreshPowerCycle("Turret", encoder.getPosition(),
+        if (BootSeed.isFreshPowerCycle("Turret", BootSeed.firstReading(motor, encoder),
                 Constants.REDEPLOY_DETECT_DEG, "deg")) {
             encoder.setPosition(0);
             System.out.println("[Turret] Boot: encoder seeded to 0 deg - the turret must be pointing straight ahead.");

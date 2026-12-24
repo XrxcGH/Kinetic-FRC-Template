@@ -85,7 +85,7 @@ public class ArmIONeo implements ArmIO {
         controller = motor.getClosedLoopController();
         // A Spark MAX keeps its encoder position across a code redeploy just
         // like a TalonFX does, so the same guard applies. See BootSeed.
-        if (BootSeed.isFreshPowerCycle("Arm", encoder.getPosition(),
+        if (BootSeed.isFreshPowerCycle("Arm", BootSeed.firstReading(motor, encoder),
                 Constants.REDEPLOY_DETECT_DEG, "deg")) {
             encoder.setPosition(ArmConstants.START_ANGLE);
             System.out.println("[Arm] Boot: encoder seeded to START_ANGLE ("

@@ -96,7 +96,7 @@ public class ElevatorIONeo implements ElevatorIO {
         controller = leader.getClosedLoopController();
         // A Spark MAX keeps its encoder position across a code redeploy - see
         // BootSeed. Zeroing a raised carriage moves both soft limits up with it.
-        if (BootSeed.isFreshPowerCycle("Elevator", leaderEncoder.getPosition(),
+        if (BootSeed.isFreshPowerCycle("Elevator", BootSeed.firstReading(leader, leaderEncoder),
                 Constants.REDEPLOY_DETECT_INCHES, "in")) {
             leaderEncoder.setPosition(0);
             followerEncoder.setPosition(0);

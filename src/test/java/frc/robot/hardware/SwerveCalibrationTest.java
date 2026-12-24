@@ -66,12 +66,7 @@ class SwerveCalibrationTest {
     // ------------------------------------------------------------------
 
     @Test
-    void theShippedModulesAreMeasuredNotTyped() {
-        for (ModuleConfig cfg : SwerveConstants.MODULE_CONFIGS) {
-            assertTrue(Double.isNaN(cfg.encoderOffsetRotations()), cfg + ": the offset ships AUTO");
-            assertNull(cfg.driveInverted(), cfg + ": the drive inversion ships AUTO");
-            assertNull(cfg.turnInverted(), cfg + ": the steer inversion ships AUTO");
-        }
+    void everyCornerFindsItsModule() {
         for (Corner c : Corner.values()) {
             assertEquals(c, Corner.of(c.config()));
         }
@@ -81,7 +76,7 @@ class SwerveCalibrationTest {
     void aMissingFileMeansUncalibratedAndARealRobotRefusesToDrive() {
         Loaded loaded = SwerveCalibration.load(Path.of("build", "no-such-dir", SwerveCalibration.FILE_NAME));
         assertNull(loaded.stored());
-        Status s = status(true, SwerveConstants.MODULE_CONFIGS, loaded, "TALONFX");
+        Status s = status(true, AUTO, loaded, "TALONFX");
         for (Corner c : Corner.values()) {
             assertTrue(s.refuses(c), c + " must refuse");
             assertFalse(s.module(c).complete());
@@ -94,7 +89,7 @@ class SwerveCalibrationTest {
         assertTrue(refusal.contains("No swerve calibration file at"), refusal);
 
         // Simulation and replay ignore it: nothing is refused.
-        Status sim = status(false, SwerveConstants.MODULE_CONFIGS, loaded, "TALONFX");
+        Status sim = status(false, AUTO, loaded, "TALONFX");
         assertFalse(sim.refusesAny());
         assertEquals("", sim.refusal());
     }
@@ -121,7 +116,7 @@ class SwerveCalibrationTest {
         Loaded loaded = SwerveCalibration.load(f);
         assertNull(loaded.stored());
         assertTrue(loaded.problem().contains("could not be read"), loaded.problem());
-        Status s = status(true, SwerveConstants.MODULE_CONFIGS, loaded, "TALONFX");
+        Status s = status(true, AUTO, loaded, "TALONFX");
         assertTrue(s.refusesAny());
         assertTrue(s.refusal().contains("could not be read"), s.refusal());
 
@@ -296,6 +291,78 @@ class SwerveCalibrationTest {
             new Reading(abs, steer, drive), new Reading(abs, steer, drive)};
     }
 
+    /** The TURN step: one wheel at a time goes from its {@code before} to its {@code after} reading. */
+    private static void turnOneByOne(Routine r, Reading[] before, Reading[] after) {
+        Reading[] now = before.clone();
+        for (int i = 0; i < 4; i++) {
+            assertEquals(Routine.Step.TURN, r.step());
+            now[i] = after[i];
+            assertEquals(Action.NONE, r.update(null, true, false, now.clone()));
+        }
+    }
+
+    /** A whole run from "forward" readings of (0.2, 0, 0); returns why each module was not measured. */
+    private static List<String> run(Reading[] turned, Reading[] straight, Reading[] pushed) {
+        Routine r = new Routine();
+        r.update(null, true, false, same(0.2, 0.0, 0.0));
+        r.update(null, true, false, same(0.2, 0.0, 0.0));
+        turnOneByOne(r, same(0.2, 0.0, 0.0), turned);
+        r.update(null, true, false, straight);
+        assertEquals(Action.FINISH, r.update(null, true, false, pushed));
+        assertEquals(4, r.result().measured().size() + r.result().notMeasured().size());
+        return r.result().notMeasured();
+    }
+
+    @Test
+    void aWheelThatIsNotStraightDuringThePushStoresNothing() {
+        // Both left wheels were turned on by another quarter turn instead of back,
+        // so they roll backward when the robot is pushed forward.
+        Reading[] straight = {new Reading(0.7, 0.5, 0.0), new Reading(0.2, 0.0, 0.0),
+            new Reading(0.7, 0.5, 0.0), new Reading(0.2, 0.0, 0.0)};
+        Reading[] pushed = {new Reading(0.7, 0.5, -0.9), new Reading(0.2, 0.0, 0.9),
+            new Reading(0.7, 0.5, -0.9), new Reading(0.2, 0.0, 0.9)};
+        List<String> why = run(same(0.45, 0.25, 0.0), straight, pushed);
+        assertEquals(2, why.size(), why.toString());
+        assertTrue(why.get(0).startsWith("FRONT_LEFT was not measured (the wheel was 180 degrees away"), why.get(0));
+        assertTrue(why.get(1).startsWith("BACK_LEFT was not measured (the wheel was 180 degrees away"), why.get(1));
+
+        // A wheel that swung round during the push, and one that is only 5 degrees off.
+        Reading[] swung = {new Reading(0.3, 0.1, 0.9), new Reading(0.214, 0.014, 0.9),
+            new Reading(0.2, 0.0, 0.9), new Reading(0.2, 0.0, 0.9)};
+        why = run(same(0.45, 0.25, 0.0), same(0.2, 0.0, 0.0), swung);
+        assertEquals(1, why.size(), why.toString());
+        assertTrue(why.get(0).startsWith("FRONT_LEFT was not measured (the wheel was 36 degrees away"), why.get(0));
+    }
+
+    @Test
+    void swappedEncoderOrSteerMotorIdsAreFound() {
+        // The encoders of the two front wheels are swapped, so turning one moves the other's reading.
+        Routine r = new Routine();
+        r.update(null, true, false, same(0.2, 0.0, 0.0));
+        r.update(null, true, false, same(0.2, 0.0, 0.0));
+        Reading still = new Reading(0.2, 0.0, 0.0);
+        Reading done = new Reading(0.45, 0.25, 0.0);
+        r.update(null, true, false, new Reading[] {new Reading(0.2, 0.25, 0.0), new Reading(0.45, 0.0, 0.0), still, still});
+        r.update(null, true, false, new Reading[] {done, done, still, still});
+        r.update(null, true, false, new Reading[] {done, done, done, still});
+        r.update(null, true, false, same(0.45, 0.25, 0.0));
+        r.update(null, true, false, same(0.2, 0.0, 0.0));
+        r.update(null, true, false, same(0.2, 0.0, 0.9));
+        List<String> why = r.result().notMeasured();
+        assertEquals(2, why.size(), why.toString());
+        assertTrue(why.get(0).contains("the encoder of FRONT_RIGHT moved instead"), why.get(0));
+        assertTrue(why.get(1).contains("the encoder of FRONT_LEFT moved instead"), why.get(1));
+    }
+
+    @Test
+    void aSteerMotorThatTurnsMuchMoreThanItsEncoderStoresNothing() {
+        List<String> why = run(same(0.45, 0.45, 0.0), same(0.2, 0.0, 0.0), same(0.2, 0.0, 0.9));
+        assertEquals(4, why.size(), "the motor reads 1.8 times the encoder");
+        assertTrue(why.get(0).contains("check TURN_GEAR_RATIO"), why.get(0));
+        assertTrue(run(same(0.45, 0.28, 0.0), same(0.2, 0.0, 0.0), same(0.2, 0.0, 0.9)).isEmpty(),
+            "12% apart is only a wheel turned by hand");
+    }
+
     @Test
     void theRoutineMeasuresAllFourModules() {
         Routine r = new Routine();
@@ -313,7 +380,8 @@ class SwerveCalibrationTest {
         // and BR count the other way, so they must be inverted.
         Reading[] turned = {new Reading(0.45, 0.25, 0.0), new Reading(0.45, 0.24, 0.0),
             new Reading(0.45, -0.25, 0.0), new Reading(0.45, -0.26, 0.0)};
-        assertEquals(Action.NONE, r.update(null, true, false, turned));
+        assertEquals(Routine.turnPrompt(Corner.FRONT_LEFT), r.prompt());
+        turnOneByOne(r, rest, turned);
         assertEquals(Routine.Step.STRAIGHTEN, r.step());
 
         // Straighten (the drive motors moved with the steering; that does not count).
@@ -344,7 +412,7 @@ class SwerveCalibrationTest {
         start[Corner.FRONT_RIGHT.ordinal()] = new Reading(Double.NaN, 0.0, 0.0);
         r.update(null, true, false, start);
         r.update(null, true, false, start);
-        r.update(null, true, false, same(0.373456, 0.25, 0.0));
+        turnOneByOne(r, start, same(0.373456, 0.25, 0.0));
         r.update(null, true, false, same(0.123456, 0.0, 0.0));
         r.update(null, true, false, same(0.123456, 0.0, 0.9));
         Routine.Result res = r.result();
@@ -365,7 +433,7 @@ class SwerveCalibrationTest {
         r.update(null, true, false, same(0.1, 0.0, 0.0));
         Reading[] turned = {new Reading(0.35, 0.25, 0.0), new Reading(0.35, 0.25, 0.0),
             new Reading(0.12, 0.02, 0.0), new Reading(0.35, 0.25, 0.0)}; // BACK_LEFT was not turned
-        r.update(null, true, false, turned);
+        turnOneByOne(r, same(0.1, 0.0, 0.0), turned);
         r.update(null, true, false, same(0.1, 0.0, 0.0));
         r.update(null, true, false, same(0.1, 0.0, 0.9));
         Routine.Result res = r.result();
@@ -398,7 +466,7 @@ class SwerveCalibrationTest {
         // stored "not inverted" and mirrored the module.
         Reading[] turned = {new Reading(0.45, 0.25, 0.0), new Reading(-0.05, -0.25, 0.0),
             new Reading(0.45, 0.25, 0.0), new Reading(0.45, 0.25, 0.0)};
-        r.update(null, true, false, turned);
+        turnOneByOne(r, same(0.2, 0.0, 0.0), turned);
         r.update(null, true, false, same(0.2, 0.0, 0.0));
         r.update(null, true, false, same(0.2, 0.0, 0.9));
         Routine.Result res = r.result();

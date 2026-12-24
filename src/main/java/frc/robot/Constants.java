@@ -44,9 +44,8 @@ import frc.robot.hardware.VisionBackend;
  * command framework is used only where an external tool requires it: PathPlanner
  * autos and SysId characterization.)
  *
- * MOTORS: every powered mechanism in this template uses a Kraken X60 on a CTRE
- * TalonFX (Phoenix 6). REVLib is kept as a vendordep so you can add Spark
- * MAX/FLEX motors, but nothing in the template runs on it.
+ * MOTORS: name yours in the Hardware block below. Every mechanism runs on a CTRE
+ * TalonFX (Kraken, Falcon) or on a REV SPARK MAX (NEO, NEO 2.0).
  *
  * Intended workflow:
  *   1. Copy this template.
@@ -167,10 +166,10 @@ public final class Constants {
         public static final SwerveModule SWERVE_MODULE = SwerveModule.SDS_MK4I; // ADD
         public static final ModuleRatio MODULE_RATIO = ModuleRatio.L3_PLUS;     // ADD: CUSTOM means type SwerveConstants.DRIVE_GEAR_RATIO
         public static final AbsEncoder ABS_ENCODER = AbsEncoder.AUTO;          // AUTO = the module's usual absolute encoder
-        public static final Gyro GYRO = Gyro.PIGEON2;                          // ADD: PIGEON2, ADIS16470, ADIS16448, NAVX, or NONE
+        public static final Gyro GYRO = Gyro.PIGEON2;                          // ADD: PIGEON2 or NONE (the others in the list are not supported yet)
         public static final Motor MECHANISM_MOTOR = Motor.KRAKEN_X60;          // every mechanism's MOTOR line starts from this
         public static final VisionBackend VISION = VisionBackend.LIMELIGHT;    // ADD: NONE turns vision off
-        public static final LedBackend LEDS = LedBackend.CANDLE;               // ADD
+        public static final LedBackend LEDS = LedBackend.CANDLE;               // ADD: CANDLE or NONE
         public static final PowerBackend POWER = PowerBackend.NONE;            // per-channel current from the PDH or PDP
         public static final GamePieceSensor GAME_PIECE_SENSOR = GamePieceSensor.NONE; // the LEDs' "has game piece" input
         public static final String CANIVORE_NAME = "";                         // "" = every device on the roboRIO's CAN bus; else the CANivore's name

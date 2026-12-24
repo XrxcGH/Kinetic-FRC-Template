@@ -27,7 +27,7 @@ class HardwareValidationTest {
 
     /** The shipped selection with every vendor present, so a test is about one thing. */
     private static HardwareSelection.Builder base() {
-        HardwareSelection.Builder b = HardwareSelection.shipped().toBuilder();
+        HardwareSelection.Builder b = ReferenceRobot.selection().toBuilder();
         b.vendorLibraries = EnumSet.allOf(VendorLibrary.class);
         return b;
     }
@@ -67,16 +67,42 @@ class HardwareValidationTest {
     }
 
     @Test
-    void theShippedConstantsPass() {
-        Result r = HardwareValidation.check(HardwareSelection.shipped());
-        assertTrue(r.errors().isEmpty(), "the shipped Constants must validate:\n" + dump(r));
+    void theHardwareInConstantsPasses() {
+        // The same check the robot makes at boot, with the live ranges it uses.
+        Result real = HardwareValidation.check(HardwareSelection.shipped(),
+            LiveRanges.of(Resolved.shipped()), true);
+        assertTrue(real.errors().isEmpty(), "Constants must describe a robot that boots:\n" + dump(real));
+    }
+
+    @Test
+    void theReferenceRobotPassesWithoutAWarning() {
+        Result r = HardwareValidation.check(ReferenceRobot.selection());
+        assertTrue(r.errors().isEmpty(), dump(r));
         // The shipped elevator cruise of 20 in/s is under its 24.4 in/s free speed, so a new team sees no warning.
         assertTrue(r.warnings().stream().noneMatch(p -> p.field().equals("ElevatorConstants.MAX_VELOCITY")),
             "the shipped elevator cruise must be reachable:\n" + dump(r));
-        // The same check on a real robot, with the live ranges the boot check uses.
-        Result real = HardwareValidation.check(HardwareSelection.shipped(),
-            LiveRanges.of(Resolved.shipped()), true);
-        assertTrue(real.errors().isEmpty(), "the shipped Constants must validate on a robot:\n" + dump(real));
+        assertTrue(r.warnings().stream().noneMatch(p -> p.field().equals("SwerveConstants.DRIVE_kV")), dump(r));
+    }
+
+    /** The number typed for one robot does not follow a new ratio or motor by itself. */
+    @Test
+    void aDriveKvFromAnotherRobotWarnsAndNamesTheNumberToType() {
+        HardwareSelection.Builder b = base();
+        b.moduleRatio = ModuleRatio.L1;
+        assertWarning(HardwareValidation.check(b.build()), "SwerveConstants.DRIVE_kV", "type 0.1555");
+        HardwareSelection.Builder neo = base();
+        neo.driveMotor = Motor.NEO;
+        neo.moduleRatio = ModuleRatio.L2;
+        assertWarning(HardwareValidation.check(neo.build()), "SwerveConstants.DRIVE_kV", "type 0.136");
+    }
+
+    @Test
+    void aRobotWithoutLightsIsAllowed() {
+        HardwareSelection.Builder b = base();
+        b.leds = LedBackend.NONE;
+        Result r = HardwareValidation.check(b.build());
+        assertFalse(r.hasErrors(), dump(r));
+        assertTrue(BackendChoice.notBuiltYet(b.build()).isEmpty());
     }
 
     @Test

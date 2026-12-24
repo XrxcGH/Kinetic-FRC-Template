@@ -293,6 +293,7 @@ public class Elevator implements Subsystem {
                 .unit("inches")
                 .range(ElevatorConstants.MIN_POSITION, ElevatorConstants.MAX_POSITION)
                 .step(0.25)
+                .unsafeWhileEnabled() // the state machine asks for it every loop, so an edit would move it
                 .constant("ElevatorConstants.Preset." + preset.name())
                 .describe(description)
                 .build());

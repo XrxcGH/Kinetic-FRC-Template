@@ -11,9 +11,11 @@ import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.math.util.Units;
 import edu.wpi.first.units.measure.Angle;
 import edu.wpi.first.units.measure.AngularVelocity;
+import edu.wpi.first.wpilibj.DriverStation;
 
 import frc.robot.Constants.SwerveConstants;
 import frc.robot.hardware.Resolved;
+import frc.robot.util.PhoenixUtil;
 
 /** Real Pigeon 2 IMU implementation of {@link GyroIO} (Phoenix 6). Feeds the
  *  high-frequency {@link PhoenixOdometryThread} with its yaw signal. */
@@ -27,8 +29,12 @@ public class GyroIOPigeon2 implements GyroIO {
     private final Queue<Double> yawPositionQueue;
 
     public GyroIOPigeon2() {
-        pigeon.getConfigurator().apply(new Pigeon2Configuration());
-        pigeon.getConfigurator().setYaw(0.0);
+        // The yaw itself is never written: Swerve keeps the offset between the
+        // Pigeon's yaw and the field, so no lost CAN message can turn "forward".
+        if (!PhoenixUtil.tryUntilOk(5, () -> pigeon.getConfigurator().apply(new Pigeon2Configuration()))) {
+            DriverStation.reportError("[Swerve] Pigeon 2 (CAN " + SwerveConstants.PIGEON_ID
+                + ") did not take its settings. Check its power and CAN wiring, then restart the robot code.", false);
+        }
         yaw.setUpdateFrequency(Resolved.Swerve.odometryFrequencyHz());
         yawVelocity.setUpdateFrequency(50.0);
         pigeon.optimizeBusUtilization();
@@ -47,10 +53,5 @@ public class GyroIOPigeon2 implements GyroIO {
         inputs.odometryYawPositions = yawPositionQueue.stream().map(Rotation2d::fromDegrees).toArray(Rotation2d[]::new);
         yawTimestampQueue.clear();
         yawPositionQueue.clear();
-    }
-
-    @Override
-    public void setYaw(double degrees) {
-        pigeon.setYaw(degrees);
     }
 }

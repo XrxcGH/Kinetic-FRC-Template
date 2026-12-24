@@ -261,6 +261,7 @@ public class Wrist {
                 .unit("degrees")
                 .range(WristConstants.MIN_ANGLE, WristConstants.MAX_ANGLE)
                 .step(0.5)
+                .unsafeWhileEnabled() // the state machine asks for it every loop, so an edit would move it
                 .constant("WristConstants.Preset." + preset.name())
                 .describe(description)
                 .build());

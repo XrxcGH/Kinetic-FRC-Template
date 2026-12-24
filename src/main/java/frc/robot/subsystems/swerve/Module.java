@@ -49,10 +49,17 @@ public class Module {
         io.setCalibration(encoderOffsetRotations, driveInverted, turnInverted);
     }
 
+    /** See {@link ModuleIO#setMeasuring}. */
+    public void setMeasuring(boolean measuring) { io.setMeasuring(measuring); }
+
+    /** Why this module must not drive, or "" (see {@link ModuleIO.ModuleIOInputs#problem}). */
+    public String problem() { return inputs.problem; }
+
     /** This loop's readings for the calibration routine, in rotations. */
     public SwerveCalibration.Routine.Reading calibrationReading() {
         return new SwerveCalibration.Routine.Reading(
-            inputs.turnAbsolutePosition.getRotations(),
+            // An encoder that did not take the measuring settings gives no usable reading.
+            inputs.problem.isEmpty() ? inputs.turnAbsolutePosition.getRotations() : Double.NaN,
             inputs.turnMotorPositionRad / (2.0 * Math.PI),
             inputs.drivePositionRad / (2.0 * Math.PI));
     }

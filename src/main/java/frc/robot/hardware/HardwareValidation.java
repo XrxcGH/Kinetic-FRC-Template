@@ -255,6 +255,9 @@ public final class HardwareValidation {
         }
     }
 
+    /** A drive kV this far from the motor's datasheet number was probably typed for another robot. */
+    private static final double KV_SEED_FRACTION = 0.15;
+
     private static void need(HardwareSelection s, List<Problem> out, Set<String> seen, String field, String what,
             VendorLibrary lib) {
         if (lib != null && !s.vendorLibraries().contains(lib) && seen.add(what)) {
@@ -306,6 +309,16 @@ public final class HardwareValidation {
                     + Math.round(Resolved.DISAGREE_FRACTION * 100) + "% from the " + v.basis() + " ratio "
                     + fmt(v.derived()) + ". The typed value is used; check the module and its ratio.");
             }
+        }
+
+        // A kV is typed, so it does not follow a new motor or ratio by itself.
+        Value kV = sw.driveKv();
+        if (kV.source() == Source.TYPED && kV.hasSeed()
+                && Math.abs(kV.value() - kV.derived()) > KV_SEED_FRACTION * kV.derived()) {
+            warn(out, kV.field(), kV.field() + " " + fmt(kV.value()) + " is more than "
+                + Math.round(KV_SEED_FRACTION * 100) + "% from " + fmt(kV.derived()) + ", the datasheet number for "
+                + kV.basis() + ". If you changed the motor or the ratio, type " + fmt(kV.derived())
+                + " until you have measured your own with SysId.");
         }
 
         // A typed max speed may sit below free speed (a measured value), never above it.

@@ -3,6 +3,9 @@ package frc.robot.subsystems.turret;
 import org.littletonrobotics.junction.AutoLogOutput;
 import org.littletonrobotics.junction.Logger;
 
+import edu.wpi.first.math.filter.LinearFilter;
+
+import frc.robot.Constants;
 import frc.robot.Constants.TurretConstants;
 import frc.robot.hardware.LiveRanges;
 import frc.robot.hardware.Resolved;
@@ -125,8 +128,8 @@ public class Turret {
             .range(1.0, 120.0)
             .step(1.0)
             .constant("TurretConstants.AT_TARGET_MAX_VELOCITY")
-            .describe("The turret must also be turning slower than this to count as on "
-                    + "target. Lower it if the robot fires while the turret is still sweeping "
+            .describe("The turret must also be turning slower than this, compared with the aim "
+                    + "it follows, to count as on target. Lower it if the robot fires while the turret is still sweeping "
                     + "through the aim.")
             .build());
     private final LoggedTunableNumber manualSpeedLimit = new LoggedTunableNumber(
@@ -198,6 +201,13 @@ public class Turret {
                     + "Takes effect the next time the robot is disabled.")
             .build());
 
+    // How fast the aim moves (degrees per second) while it follows a target.
+    private final LinearFilter targetRate = LinearFilter.movingAverage(5);
+    private double trackingRate = 0.0;
+    private boolean tracking = false;     // the aim follows a target in this loop
+    private boolean wasTracking = false;  // and in the loop before
+    private double previousTarget = 0.0;
+
     public Turret(TurretIO io) {
         this.io = io;
     }
@@ -226,6 +236,8 @@ public class Turret {
             targetDegrees = clamp(targetDegrees);
         }
 
+        updateTrackingRate();
+
         switch (mode) {
             case POSITION: io.setAngle(targetDegrees, targetVelocityRps); break;
             case DUTY_CYCLE: io.setDutyCycle(manualOutput); break;
@@ -233,16 +245,34 @@ public class Turret {
         }
     }
 
+    /**
+     * Measured here, once per loop, and not where the angle is set: the state machine
+     * first sets every mechanism to its safe default and then aims, in the same loop.
+     */
+    private void updateTrackingRate() {
+        if (tracking && wasTracking) {
+            // Averaged over a few loops, because the aim jitters with the pose.
+            trackingRate = targetRate.calculate((targetDegrees - previousTarget) / Constants.LOOP_PERIOD_SECS);
+        } else {
+            targetRate.reset();
+            trackingRate = 0.0;
+        }
+        wasTracking = tracking;
+        previousTarget = targetDegrees;
+    }
+
     /** Aim to an angle (degrees). */
     public void setAngle(double degrees) {
         targetDegrees = clamp(degrees);
         targetVelocityRps = 0.0;
+        tracking = false;
         mode = ControlMode.POSITION;
     }
 
     /** Aim to a field-locked angle with an omega feedforward to counter chassis rotation. */
     public void setAngleWithChassisFF(double degrees, double chassisOmegaRadPerSec) {
         targetDegrees = clamp(degrees);
+        tracking = true;
         targetVelocityRps = -chassisOmegaRadPerSec / (2.0 * Math.PI); // rad/s -> turret rot/s, counter-rotating
         mode = ControlMode.POSITION;
     }
@@ -287,10 +317,14 @@ public class Turret {
     @AutoLogOutput(key = "Turret/TargetDeg")
     public double getTargetDegrees() { return targetDegrees; }
 
-    /** At target means close AND slow (see Arm) - this gates live firing. */
+    /**
+     * At target means close AND settled (see Arm) - this gates live firing. While
+     * the turret follows a target from a moving robot it has to turn, so its speed
+     * is compared with how fast the aim itself moves, not with zero.
+     */
     @AutoLogOutput(key = "Turret/AtTarget")
     public boolean isAtTarget() {
         return Math.abs(inputs.positionDeg - targetDegrees) <= allowedError.get()
-            && Math.abs(inputs.velocityDegPerSec) <= atTargetMaxVelocity.get();
+            && Math.abs(inputs.velocityDegPerSec - trackingRate) <= atTargetMaxVelocity.get();
     }
 }

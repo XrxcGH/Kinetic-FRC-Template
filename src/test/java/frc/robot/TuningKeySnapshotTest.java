@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
 /**
  * Pins every live tunable key (frc-tuning/1.1) to the list the template had
  * before the hardware backends work started (main at f09fba3, the WPILib 2026
- * template, whose key set equals wpilib-2027 at 91f3e10). Swapping
+ * template). Swapping
  * a motor or a backend may move an entry's default and its range, because both
  * follow the hardware; it must never add, remove, or rename a key, because a
  * client stores its edits and its snapshot paste targets by key.

@@ -79,7 +79,7 @@ public class TurretIOTalonFX implements TurretIO {
         // every shot for the rest of the power cycle misses the same way. See
         // BootSeed.
         if (BootSeed.isFreshPowerCycle("Turret",
-                motor.getPosition().getValueAsDouble() * 360.0,
+                BootSeed.firstReading(motor.getPosition()) * 360.0,
                 Constants.REDEPLOY_DETECT_DEG, "deg")) {
             motor.setPosition(0);
             System.out.println("[Turret] Boot: encoder seeded to 0 deg - the turret must be pointing straight ahead.");

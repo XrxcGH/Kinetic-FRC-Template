@@ -66,6 +66,12 @@ public final class SwerveCalibration {
 
     /** Below this much wheel travel (rotations) a step counts as not measured. */
     public static final double MIN_TRAVEL_ROTATIONS = 0.05;
+    /** A wheel further than this from its first "forward" was not straightened, so its push proves nothing. */
+    public static final double MAX_OFF_FORWARD_DEG = 10.0;
+    /** The encoder and the steer motor turn the same wheel; a bigger difference is a wrong gear ratio. */
+    public static final double MAX_TRAVEL_MISMATCH = 0.2;
+    /** A wheel nobody was asked to turn moved this far (rotations): the IDs are probably swapped. */
+    private static final double OTHER_WHEEL = 0.1;
 
     /** What the alerts and prompts call the routine. */
     public static final String ROUTINE = "Calibrate swerve in Test mode";
@@ -541,8 +547,11 @@ public final class SwerveCalibration {
             + "and press Next to start.";
         public static final String POINT_FORWARD_PROMPT = "Point all four wheels straight forward (bevel gears to "
             + "the robot's left), then press Next.";
-        public static final String TURN_PROMPT = "Turn each wheel by hand about a quarter turn counterclockwise, "
-            + "seen from above, then press Next.";
+        /** One wheel at a time, so an encoder wired to the wrong corner shows up. */
+        public static String turnPrompt(Corner c) {
+            return "Turn only the " + c.name() + " wheel by hand, about a quarter turn counterclockwise, seen from "
+                + "above, then press Next.";
+        }
         public static final String STRAIGHTEN_PROMPT = "Point all four wheels straight forward again, then press Next.";
         public static final String PUSH_PROMPT = "Push the robot forward (toward its front, the +X direction) about "
             + "0.3 m in a straight line, then press Next.";
@@ -554,6 +563,8 @@ public final class SwerveCalibration {
         private final String[] turnProblem = new String[4];
         private Reading[] steerStart = new Reading[4];
         private Reading[] driveStart = new Reading[4];
+        private Reading[] lastTurn = new Reading[4];
+        private int turning = 0; // which corner the TURN step is at
         private Result result;
 
         public Step step() { return step; }
@@ -604,19 +615,23 @@ public final class SwerveCalibration {
                         offsets[i] = Double.isFinite(offset) ? wrap(Math.round(offset * 1e4) / 1e4) : Double.NaN;
                     }
                     steerStart = now.clone();
+                    lastTurn = now.clone();
+                    turning = 0;
                     step = Step.TURN;
-                    prompt = TURN_PROMPT;
+                    prompt = turnPrompt(Corner.values()[turning]);
                     return Action.NONE;
                 case TURN:
-                    for (int i = 0; i < 4; i++) {
-                        double encoderDelta = now[i].absoluteRotations() - steerStart[i].absoluteRotations();
-                        turnProblem[i] = encoderCountedClockwise(encoderDelta) ? ENCODER_CLOCKWISE : null;
-                        // The encoder's direction is fixed in code (counterclockwise
-                        // positive), never measured; one that read a counterclockwise
-                        // turn as clockwise would mirror every module angle, so
-                        // nothing is stored for it.
-                        turnInverted[i] = turnProblem[i] != null ? null : steerInverted(encoderDelta,
-                            now[i].steerMotorWheelRotations() - steerStart[i].steerMotorWheelRotations());
+                    double encoderDelta = now[turning].absoluteRotations() - lastTurn[turning].absoluteRotations();
+                    double motorDelta = now[turning].steerMotorWheelRotations()
+                        - lastTurn[turning].steerMotorWheelRotations();
+                    turnProblem[turning] = turnProblem(turning, lastTurn, now, encoderDelta, motorDelta);
+                    turnInverted[turning] = turnProblem[turning] != null ? null
+                        : steerInverted(encoderDelta, motorDelta);
+                    lastTurn = now.clone();
+                    turning++;
+                    if (turning < 4) {
+                        prompt = turnPrompt(Corner.values()[turning]);
+                        return Action.NONE;
                     }
                     step = Step.STRAIGHTEN;
                     prompt = STRAIGHTEN_PROMPT;
@@ -636,6 +651,43 @@ public final class SwerveCalibration {
             }
         }
 
+        /** Why the turn of one wheel cannot be used, or null. */
+        private static String turnProblem(int turned, Reading[] before, Reading[] now, double encoderDelta,
+                double motorDelta) {
+            for (Corner c : Corner.values()) {
+                int i = c.ordinal();
+                if (i == turned) {
+                    continue;
+                }
+                if (!moved(wrap(encoderDelta))
+                        && Math.abs(wrap(now[i].absoluteRotations() - before[i].absoluteRotations())) > OTHER_WHEEL) {
+                    return "the encoder of " + c.name() + " moved instead; check the CANcoder IDs in SwerveConstants";
+                }
+                if (!moved(motorDelta) && Math.abs(now[i].steerMotorWheelRotations()
+                        - before[i].steerMotorWheelRotations()) > OTHER_WHEEL) {
+                    return "the steer motor of " + c.name() + " moved instead; check the steer motor IDs in "
+                        + "SwerveConstants";
+                }
+            }
+            // The encoder's direction is fixed in code (counterclockwise positive),
+            // never measured; one that read a counterclockwise turn as clockwise
+            // would mirror every module angle, so nothing is stored for it.
+            if (encoderCountedClockwise(encoderDelta)) {
+                return ENCODER_CLOCKWISE;
+            }
+            double enc = Math.abs(wrap(encoderDelta));
+            if (moved(enc) && moved(motorDelta) && Math.abs(Math.abs(motorDelta) - enc) > MAX_TRAVEL_MISMATCH * enc) {
+                return "the encoder turned " + fmt(enc) + " of a turn and the steer motor " + fmt(Math.abs(motorDelta))
+                    + "; check TURN_GEAR_RATIO and SWERVE_MODULE";
+            }
+            return null;
+        }
+
+        /** Degrees between a wheel and the forward direction recorded in the first step. */
+        private double degreesOffForward(int i, Reading reading) {
+            return Math.abs(wrap(reading.absoluteRotations() - steerStart[i].absoluteRotations())) * 360.0;
+        }
+
         private Result finish(Reading[] now) {
             Map<Corner, Measured> measured = new EnumMap<>(Corner.class);
             List<String> notMeasured = new ArrayList<>();
@@ -650,6 +702,11 @@ public final class SwerveCalibration {
                     why.add(turnProblem[i]);
                 } else if (turnInverted[i] == null) {
                     why.add("the steer step saw less than " + fmt(MIN_TRAVEL_ROTATIONS) + " of a turn");
+                }
+                double off = Math.max(degreesOffForward(i, driveStart[i]), degreesOffForward(i, now[i]));
+                if (off > MAX_OFF_FORWARD_DEG) {
+                    why.add("the wheel was " + Math.round(off) + " degrees away from the forward direction of the first "
+                        + "step while the robot was pushed");
                 }
                 if (drive == null) {
                     why.add("the drive step saw less than " + fmt(MIN_TRAVEL_ROTATIONS) + " of a wheel turn");

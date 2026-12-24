@@ -17,13 +17,14 @@ import com.revrobotics.REVLibError;
 public final class SparkUtil {
     private SparkUtil() {}
 
-    /** Runs {@code command} until it returns kOk or attempts run out. */
-    public static void tryUntilOk(int maxAttempts, Supplier<REVLibError> command) {
+    /** Runs {@code command} until it returns kOk or attempts run out. False means it never worked. */
+    public static boolean tryUntilOk(int maxAttempts, Supplier<REVLibError> command) {
         for (int i = 0; i < maxAttempts; i++) {
             if (command.get() == REVLibError.kOk) {
-                return;
+                return true;
             }
         }
         System.err.println("[SparkUtil] config did not apply cleanly after " + maxAttempts + " attempts");
+        return false;
     }
 }
