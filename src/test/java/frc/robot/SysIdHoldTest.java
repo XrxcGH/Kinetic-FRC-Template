@@ -58,6 +58,24 @@ class SysIdHoldTest {
         }
     }
 
+    /** From +4 V straight to -4 V would be hard on the gearboxes and on whoever stands there. */
+    @Test
+    void anotherDirectionNeedsARelease() {
+        enterTest();
+        hold(h.driver, BACK, Y, true);
+        h.run(0.5);
+        h.driver.setRawButton(Y, false);
+        h.driver.setRawButton(X, true); // in the same loop
+        h.driver.notifyNewData();
+        h.run(1.0);
+        assertEquals(0.0, h.speed(), 0.05, "stopped, and not in reverse");
+        hold(h.driver, BACK, X, false);
+        h.run(0.1);
+        hold(h.driver, BACK, X, true);
+        h.run(0.5);
+        assertTrue(h.speed() > 0.05, "after letting go it runs");
+    }
+
     @Test
     void lettingGoOfOneOfTheTwoButtonsIsEnough() {
         enterTest();

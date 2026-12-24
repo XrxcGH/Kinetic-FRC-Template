@@ -112,7 +112,7 @@ public class RobotContainer {
     // It is an ADDITION to the chooser above, never a replacement: it contributes
     // exactly one more option, and only once somebody has actually composed
     // something, so a team that ignores it sees the chooser they saw before.
-    private final AutoComposer autoComposer = new AutoComposer();
+    final AutoComposer autoComposer = new AutoComposer();
     private boolean composedOptionOffered = false;
 
     private boolean momentaryWasHeld = false;
@@ -429,12 +429,15 @@ public class RobotContainer {
                 // distance limit does not start again until the buttons are let go.
                 return;
             }
-            stop();
-            held = now;
-            if (now != SysIdTest.NONE) {
-                running = build.apply(now);
-                CommandScheduler.getInstance().schedule(running);
+            if (held != SysIdTest.NONE) {
+                // Let go, or straight to another test. That one must be let go and
+                // pressed again, so the motors never jump from +4 V to -4 V.
+                requireRelease();
+                return;
             }
+            held = now;
+            running = build.apply(now);
+            CommandScheduler.getInstance().schedule(running);
         }
 
         void stop() {
@@ -568,9 +571,18 @@ public class RobotContainer {
     /** Ends the routine, and not the robot program, on an error or when the cameras dispute the pose. */
     Command guardAuto(Command routine) {
         boolean drives = routine.hasRequirement(swerve);
+        // The actions only SET a state (SHOOT, INTAKE), so a routine that is cut short
+        // would leave the rollers and the flywheel running. IDLE is what disabling does
+        // too: nothing spins, and the elevator and the arm move down under control to
+        // their stowed height; they do not drop. HOLD would keep the flywheel turning.
         return new AutoGuard(routine, () -> drives && vision.isPoseWrong()
-            ? "The cameras keep seeing the robot somewhere else than the pose it drives by." : "");
+            ? "The cameras keep seeing the robot somewhere else than the pose it drives by. "
+                + CHECK_CAMERA_MOUNTING : "",
+            () -> superstructure.setState(SuperState.IDLE));
     }
+
+    private static final String CHECK_CAMERA_MOUNTING =
+        "If the robot is where it should be, a camera's mounting numbers in VisionConstants are wrong.";
 
     /**
      * Why the selected auto will not run from here, or "" when it will. The tags
@@ -578,9 +590,15 @@ public class RobotContainer {
      * the start of the first path. Without a tag fix there is nothing to compare,
      * and the robot starts from the path's own start pose. The Dashboard shows
      * this while the robot is still disabled, so there is time to fix it.
+     *
+     * <p>PathPlanner autos, Choreo trajectories, and the composed routine all count,
+     * on both alliances. An auto whose files cannot be read is a problem too.
      */
     String getAutoStartProblem() {
         List<Pose2d> path = getAutoPreviewPoses();
+        if (!previewProblem.isEmpty()) {
+            return previewProblem;
+        }
         if (path.isEmpty() || !vision.hasRecentFix()) {
             return "";
         }
@@ -589,8 +607,8 @@ public class RobotContainer {
             return "";
         }
         return String.format(java.util.Locale.ROOT, "Autonomous will not drive: the tags put the robot %.1f m "
-            + "from the start of '%s'. Move the robot, or select the auto and the alliance that start here.",
-            meters, previewedAutoName);
+            + "from the start of '%s'. Move the robot, or select the auto and the alliance that start here. %s",
+            meters, previewedAutoName, CHECK_CAMERA_MOUNTING);
     }
 
     /**
@@ -678,6 +696,7 @@ public class RobotContainer {
     private boolean previewFlipped = false;
     private int previewRoutineRevision = -1;
     private List<Pose2d> previewPoses = List.of();
+    private String previewProblem = ""; // why the selected auto's files cannot be read, or ""
 
     /**
      * Poses of the currently-selected auto, for the Elastic field preview
@@ -697,6 +716,8 @@ public class RobotContainer {
             previewedAutoName = selected;
             previewFlipped = flip;
             previewRoutineRevision = revision;
+            // The composed routine reports its own problems (see Dashboard).
+            previewProblem = AutoComposer.OPTION_NAME.equals(selected) ? "" : autoFileProblem(selected);
             previewPoses = new ArrayList<>();
             for (PathPlannerPath path : pathsForSelection(selected)) {
                 previewPoses.addAll((flip ? path.flipPath() : path).getPathPoses());
@@ -725,17 +746,38 @@ public class RobotContainer {
             return List.of();
         }
         try {
-            if (optionName.startsWith(CHOREO_PREFIX)) {
-                return List.of(PathPlannerPath.fromChoreoTrajectory(optionName.substring(CHOREO_PREFIX.length())));
-            }
-            return PathPlannerAuto.getPathGroupFromAutoFile(optionName);
+            return readAutoPaths(optionName);
         } catch (Exception ex) {
             return List.of(); // "None" / unparseable -> nothing to preview or seed
         }
     }
 
+    private static List<PathPlannerPath> readAutoPaths(String optionName) throws Exception {
+        if (optionName.startsWith(CHOREO_PREFIX)) {
+            return List.of(PathPlannerPath.fromChoreoTrajectory(optionName.substring(CHOREO_PREFIX.length())));
+        }
+        return PathPlannerAuto.getPathGroupFromAutoFile(optionName);
+    }
+
+    /** Why this auto's files cannot be used, or "". Such an auto does not run, and must not look fine. */
+    static String autoFileProblem(String optionName) {
+        if (optionName == null || optionName.equals("None")) {
+            return "";
+        }
+        try {
+            readAutoPaths(optionName);
+            return "";
+        } catch (Exception ex) {
+            return "Autonomous will not drive: the files of '" + optionName + "' cannot be read (" + ex
+                + "). Open it in PathPlanner or Choreo, save it, and deploy again.";
+        }
+    }
+
     // What the tests look at.
     SuperState superstructureState() { return superstructure.getState(); }
+    void setStateForTest(SuperState state) { superstructure.setState(state); }
+    double shooterTargetRps() { return shooter.getTargetTopRps(); }
+    double indexerSpeed() { return indexer.getCommandedSpeed(); }
     boolean elevatorTestRuns() {
         return CommandScheduler.getInstance().requiring(elevator) != null;
     }

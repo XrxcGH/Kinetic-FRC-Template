@@ -13,6 +13,7 @@ import edu.wpi.first.hal.AllianceStationID;
 import edu.wpi.first.math.geometry.Pose2d;
 
 import frc.robot.RobotHarness.Mode;
+import frc.robot.auto.AutoComposer;
 import frc.robot.subsystems.vision.Vision.RejectReason;
 
 /**
@@ -156,6 +157,37 @@ class VisionPoseTest {
         h.setMode(Mode.AUTO);
         h.run(3.0);
         assertEquals(0.0, error(elsewhere), 0.05, "it stands still");
+    }
+
+    /** The same check for every kind of auto, on both alliances. */
+    @Test
+    void theStartIsCheckedForChoreoAndComposedAutosToo() {
+        h.compose("path: Example Path");
+        for (AllianceStationID station : new AllianceStationID[] {AllianceStationID.Blue1, AllianceStationID.Red1}) {
+            for (String auto : new String[] {"Choreo: Demo", AutoComposer.OPTION_NAME, AUTO}) {
+                h.reset(new Pose2d());
+                h.alliance(station);
+                h.select(auto);
+                Pose2d start = h.robot.getAutoPreviewPoses().get(0);
+                h.camera.seen = () -> start;
+                h.run(1.0);
+                assertEquals("", h.robot.getAutoStartProblem(), auto + " on " + station);
+                Pose2d wrong = new Pose2d(start.getX(), start.getY() > 4 ? start.getY() - 3 : start.getY() + 3,
+                    start.getRotation());
+                h.camera.seen = () -> wrong;
+                h.run(3.0);
+                assertTrue(h.robot.getAutoStartProblem().contains("will not drive"), auto + " on " + station);
+            }
+        }
+    }
+
+    @Test
+    void anAutoThatCannotBeReadSaysSo() {
+        assertTrue(RobotContainer.autoFileProblem("No Such Auto").contains("cannot be read"));
+        assertTrue(RobotContainer.autoFileProblem("Choreo: No Such File").contains("cannot be read"));
+        assertEquals("", RobotContainer.autoFileProblem("None"));
+        assertEquals("", RobotContainer.autoFileProblem(AUTO));
+        assertEquals("", RobotContainer.autoFileProblem("Choreo: Demo"));
     }
 
     /** The tags moved the robot less than the bypass time ago: autonomous must not assume the path's start. */

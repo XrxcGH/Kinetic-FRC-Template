@@ -22,6 +22,8 @@ import edu.wpi.first.wpilibj2.command.CommandScheduler;
 import edu.wpi.first.wpilibj2.command.Commands;
 
 import frc.robot.RobotHarness.Mode;
+import frc.robot.Superstructure.SuperState;
+import frc.robot.auto.AutoGuard;
 import frc.robot.util.DriveToPose;
 
 /**
@@ -96,6 +98,52 @@ class NobodyDrivesTest {
         h.driver.notifyNewData();
         h.run(1.0);
         assertTrue(h.speed() > 1.0, "teleop still works");
+    }
+
+    /** The actions only set a state, so without a safe state the shooter would run on. */
+    @Test
+    void anAutoThatIsCutShortAlsoStopsTheMechanisms() {
+        auto(Commands.sequence(
+            Commands.runOnce(() -> h.robot.setStateForTest(SuperState.SHOOT)),
+            Commands.waitSeconds(0.5),
+            Commands.runOnce(() -> {
+                throw new IllegalStateException("a broken step (this error is part of the test)");
+            })));
+        h.run(0.3);
+        assertTrue(h.robot.shooterTargetRps() > 0.0, "the shooter runs first");
+        h.run(0.5);
+        assertMechanismsOff();
+
+        h.reset(RobotHarness.at(2, 4, 0));
+        auto(Commands.runOnce(() -> h.robot.setStateForTest(SuperState.SHOOT)).andThen(path(0.0)));
+        h.run(0.5);
+        assertTrue(h.robot.shooterTargetRps() > 0.0);
+        h.camera.seen = () -> new Pose2d(h.pose().getX() + 3.0, 6.5, h.pose().getRotation());
+        h.run(1.0);
+        assertMechanismsOff();
+    }
+
+    private static void assertMechanismsOff() {
+        assertEquals(SuperState.IDLE, h.robot.superstructureState());
+        assertEquals(0.0, h.robot.shooterTargetRps());
+        assertEquals(0.0, h.robot.indexerSpeed());
+    }
+
+    @Test
+    void anAutoThatEndsByItselfKeepsItsState() {
+        auto(Commands.runOnce(() -> h.robot.setStateForTest(SuperState.AIM)));
+        h.run(0.5);
+        assertEquals(SuperState.AIM, h.robot.superstructureState());
+    }
+
+    @Test
+    void anErrorInTheStopQuestionItselfAlsoOnlyEndsTheAuto() {
+        CommandScheduler.getInstance().schedule(new AutoGuard(Commands.run(() -> {}), () -> {
+            throw new IllegalStateException("part of the test");
+        }, () -> h.robot.setStateForTest(SuperState.HOLD)));
+        h.setMode(Mode.TELEOP);
+        h.run(0.1);
+        assertEquals(SuperState.HOLD, h.robot.superstructureState(), "it stopped, and the robot code runs on");
     }
 
     @Test

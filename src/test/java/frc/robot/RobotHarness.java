@@ -18,6 +18,9 @@ import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.CommandScheduler;
 
+import org.littletonrobotics.junction.networktables.LoggedNetworkString;
+
+import frc.robot.auto.AutoComposer;
 import frc.robot.subsystems.vision.VisionIO;
 
 /**
@@ -119,6 +122,20 @@ final class RobotHarness {
         SmartDashboard.updateValues();
         robot.autoChooser.periodic(); // AdvantageKit's logger calls this on a robot
         assertEquals(name, robot.autoChooser.get(), "the auto must be in the chooser");
+    }
+
+    /** Composes a routine, as somebody at a dashboard would. */
+    void compose(String steps) {
+        NetworkTableInstance.getDefault().getEntry(AutoComposer.STEPS_KEY).setString(steps);
+        try { // AdvantageKit's logger reads the topic on a robot
+            var input = AutoComposer.class.getDeclaredField("stepsInput");
+            input.setAccessible(true);
+            ((LoggedNetworkString) input.get(robot.autoComposer)).periodic();
+        } catch (ReflectiveOperationException ex) {
+            throw new IllegalStateException(ex);
+        }
+        run(0.1);
+        assertTrue(robot.autoComposer.isValid(), robot.autoComposer.report());
     }
 
     void setMode(Mode next) {

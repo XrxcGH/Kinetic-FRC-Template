@@ -413,8 +413,10 @@ public class Vision {
         agreeingJumps = 0;
         lastFixTimestamp = Timer.getTimestamp();
         snapCount++;
-        System.out.println("[Vision] The tags agree that the robot is somewhere else. Pose moved from "
-            + from + " to " + to);
+        DriverStation.reportWarning(String.format(java.util.Locale.ROOT, "[Vision] The tags agree that the robot is "
+            + "somewhere else. The pose moved %.1f m, to (%.1f, %.1f). If the robot is not there, a camera's mounting "
+            + "numbers in VisionConstants are wrong.",
+            from.getTranslation().getDistance(to.getTranslation()), to.getX(), to.getY()), false);
     }
 
     /** How often the pose was snapped to the tags since boot. */
