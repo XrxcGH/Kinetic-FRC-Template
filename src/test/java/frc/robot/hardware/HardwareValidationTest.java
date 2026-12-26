@@ -25,6 +25,18 @@ import frc.robot.hardware.HardwareValidation.Result;
  */
 class HardwareValidationTest {
 
+    private static final String CAMERAS = "VisionConstants.LIMELIGHT_NAMES";
+
+    @Test
+    void aProblemNamesAFieldThatExists() throws Exception {
+        for (String name : new String[] {"LIMELIGHT_NAMES", "PHOTON_CAMERA_NAMES"}) {
+            frc.robot.Constants.VisionConstants.class.getField(name);
+        }
+        var problem = new HardwareValidation.Problem(HardwareValidation.Level.ERROR, CAMERAS, "Two are called front.");
+        assertTrue(problem.toString().contains(CAMERAS), problem.toString());
+    }
+
+
     /** The shipped selection with every vendor present, so a test is about one thing. */
     private static HardwareSelection.Builder base() {
         HardwareSelection.Builder b = ReferenceRobot.selection().toBuilder();
@@ -407,12 +419,12 @@ class HardwareValidationTest {
     void camerasAndMassAndMoi() {
         HardwareSelection.Builder b = base();
         b.cameraNames = new ArrayList<>(List.of("front", "front"));
-        assertError(HardwareValidation.check(b.build()), "VisionConstants.CAMERAS", "duplicated: front");
+        assertError(HardwareValidation.check(b.build()), CAMERAS, "duplicated: front");
         b.cameraNames = new ArrayList<>();
-        assertWarning(HardwareValidation.check(b.build()), "VisionConstants.CAMERAS", "no camera is listed");
+        assertWarning(HardwareValidation.check(b.build()), CAMERAS, "no camera is listed");
         b.vision = VisionBackend.NONE;
         assertTrue(HardwareValidation.check(b.build()).warnings().stream()
-            .noneMatch(p -> p.field().equals("VisionConstants.CAMERAS")));
+            .noneMatch(p -> p.field().equals(CAMERAS)));
 
         HardwareSelection.Builder m = base();
         m.swerve = autoSwerve();

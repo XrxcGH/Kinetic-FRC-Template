@@ -89,7 +89,7 @@ public class ShooterIOTalonFX implements ShooterIO {
         config.Slot0.kD = ShooterConstants.kD;
         config.Slot0.kS = ShooterConstants.kS;
         config.Slot0.kV = Resolved.Shooter.kV();
-        PhoenixUtil.tryUntilOk(5, () -> motor.getConfigurator().apply(config));
+        PhoenixUtil.tryUntilOk(5, "Shooter motor " + motor.getDeviceID(), () -> motor.getConfigurator().apply(config));
         PhoenixUtil.warnIfUnlicensed(Resolved.Shooter.foc(), "Shooter", motor);
     }
 
@@ -139,8 +139,8 @@ public class ShooterIOTalonFX implements ShooterIO {
         slot0.kD = kD;
         slot0.kS = kS;
         slot0.kV = kV;
-        PhoenixUtil.tryUntilOk(3, () -> top.getConfigurator().apply(slot0));
-        PhoenixUtil.tryUntilOk(3, () -> bottom.getConfigurator().apply(slot0));
+        PhoenixUtil.tryUntilOk(3, "Shooter top " + top.getDeviceID(), () -> top.getConfigurator().apply(slot0));
+        PhoenixUtil.tryUntilOk(3, "Shooter bottom " + bottom.getDeviceID(), () -> bottom.getConfigurator().apply(slot0));
     }
 
     @Override
@@ -150,7 +150,7 @@ public class ShooterIOTalonFX implements ShooterIO {
         limits.SupplyCurrentLimitEnable = true;
         limits.StatorCurrentLimit = statorAmps;
         limits.StatorCurrentLimitEnable = true;
-        PhoenixUtil.tryUntilOk(3, () -> top.getConfigurator().apply(limits));
-        PhoenixUtil.tryUntilOk(3, () -> bottom.getConfigurator().apply(limits));
+        PhoenixUtil.tryUntilOk(3, "Shooter top " + top.getDeviceID(), () -> top.getConfigurator().apply(limits));
+        PhoenixUtil.tryUntilOk(3, "Shooter bottom " + bottom.getDeviceID(), () -> bottom.getConfigurator().apply(limits));
     }
 }

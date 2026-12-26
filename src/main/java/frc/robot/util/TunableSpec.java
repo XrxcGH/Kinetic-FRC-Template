@@ -172,8 +172,8 @@ public final class TunableSpec {
 
     /**
      * The spec given to {@code new LoggedTunableNumber(key, default)}, the
-     * constructor that predates this class and that every subsystem in the
-     * template still uses.
+     * constructor that predates this class and that no subsystem in the
+     * template uses any more.
      *
      * <p>It is a real spec, so the robot still clamps and the entry still appears
      * in the manifest, but it is marked {@link #declared()} false and a client is

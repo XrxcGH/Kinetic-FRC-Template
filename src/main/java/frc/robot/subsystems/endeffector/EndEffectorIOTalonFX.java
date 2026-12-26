@@ -41,7 +41,7 @@ public class EndEffectorIOTalonFX implements EndEffectorIO {
         // supply limit does not bind at a stall. See ElevatorConstants.
         config.CurrentLimits.StatorCurrentLimit = Resolved.EndEffector.statorCurrentLimit();
         config.CurrentLimits.StatorCurrentLimitEnable = true;
-        PhoenixUtil.tryUntilOk(5, () -> motor.getConfigurator().apply(config));
+        PhoenixUtil.tryUntilOk(5, "End effector motor " + motor.getDeviceID(), () -> motor.getConfigurator().apply(config));
         PhoenixUtil.warnIfUnlicensed(Resolved.EndEffector.foc(), "EndEffector", motor);
 
         velocity = motor.getVelocity();
@@ -71,6 +71,6 @@ public class EndEffectorIOTalonFX implements EndEffectorIO {
         limits.SupplyCurrentLimitEnable = true;
         limits.StatorCurrentLimit = statorAmps;
         limits.StatorCurrentLimitEnable = true;
-        PhoenixUtil.tryUntilOk(3, () -> motor.getConfigurator().apply(limits));
+        PhoenixUtil.tryUntilOk(3, "End effector motor " + motor.getDeviceID(), () -> motor.getConfigurator().apply(limits));
     }
 }

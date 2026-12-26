@@ -123,8 +123,9 @@ public class Robot extends LoggedRobot {
 
     @Override
     public void robotPeriodic() {
-        // Real elapsed time over the WHOLE user loop (scheduler + subsystems +
-        // dashboard) for the loop-overrun alert. Deliberately the raw FPGA clock,
+        // Real elapsed time of this method (scheduler + subsystems + dashboard) for the
+        // loop-overrun alert. driveTeleop() and the log writing are NOT in it: for the
+        // time of everything, look at LoggedRobot/FullCycleMS in the log. Deliberately the raw FPGA clock,
         // not the AKit frozen timestamp (which would always measure zero).
         double start = edu.wpi.first.wpilibj.Timer.getFPGATimestamp();
         // Scheduler runs ONLY PathPlanner autos / pathfinding / SysId / warmup.

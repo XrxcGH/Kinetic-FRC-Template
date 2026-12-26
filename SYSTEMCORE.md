@@ -2,7 +2,8 @@
 
 In 2027 SystemCore replaces the roboRIO. It is a Raspberry Pi CM5 running
 real-time Linux with an RP2350 for reconfigurable I/O, multiple CAN buses, Smart
-IO, an onboard IMU, and an Expansion Hub. It also drops a set of roboRIO
+IO, and an onboard IMU. (An Expansion Hub is a separate device that can be connected
+to it.) It also drops a set of roboRIO
 features, and that is the part that costs money: **no migration tool fixes a part
 that will not plug in.** Work through this before you order sensors for 2027.
 
@@ -20,7 +21,8 @@ purchase order does.
 - [ ] For anything in the removed column, pick the replacement now, while it is
       still a line on a bill of materials and not a robot that does not work.
 - [ ] Confirm anything you are unsure about against the current WPILib 2027 docs.
-      This file was written during the 2027 alpha and the API is still moving.
+      This file was last checked in December 2026 against the 2027 (pre-release)
+      docs, and the API is still moving.
 - [ ] Re-run this list every time the design adds a sensor. That is the moment
       the answer can change.
 
@@ -34,7 +36,7 @@ purchase order does.
 | `Servo` (PWM) | A CAN motor controller, or a pneumatic actuator |
 | Analog gyro | Same as the IMU row |
 | Analog output, analog trigger, counter, interrupts, DMA, digital glitch filter, built-in accelerometer | Usually a CAN sensor that does the job on-device |
-| Nidec Brushless, Jaguar | Any current CAN motor controller |
+| Nidec Brushless, Jaguar, Talon (PWM), VictorSP | Any current CAN motor controller |
 
 ## Safe, as far as we can tell
 
@@ -57,7 +59,9 @@ worse than a template saying it does not know:
 - SystemCore's analog input model. Analog *input* is not on the published removal
   list (analog output, analog gyro and analog trigger are), but there is no
   roboRIO analog breakout, so channels and wiring change at a minimum.
-- The 2027 path for the REV Color Sensor V3, which used the onboard I2C or MXP
-  port. SystemCore has neither in the same form.
+- The 2027 path for the REV Color Sensor V3. SystemCore has built-in I2C ports, but
+  their pin order differs from the roboRIO: SCL and SDA are swapped, so an old cable
+  needs those two wires exchanged
+  ([SystemcoreTesting](https://github.com/wpilibsuite/SystemcoreTesting)).
 - Which navX variants, if any, survive.
 - SystemCore's exact DIO channel numbering and pin assignments.

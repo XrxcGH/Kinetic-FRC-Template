@@ -73,7 +73,7 @@ public class EndEffector {
                     + "minus one throws harder.")
             .build());
 
-    // ---- Frozen while the robot is enabled (safety contract rule 3) ----
+    // ---- Frozen while the robot is enabled ----
     private final LoggedTunableNumber supplyCurrentLimit = new LoggedTunableNumber(
         TunableSpec.number("EndEffector/SupplyCurrentLimit", Resolved.EndEffector.supplyCurrentLimit())
             .label("Claw: battery current limit")
@@ -111,7 +111,7 @@ public class EndEffector {
         Logger.processInputs("EndEffector", inputs);
         // Declared unsafeWhileEnabled, so these only ever report a change while
         // the robot is DISABLED; the edit is held until then. Re-applying a config
-        // does not command motion (safety contract rule 4).
+        // does not command motion.
         if (supplyCurrentLimit.hasChanged() | statorCurrentLimit.hasChanged() | inputs.restarted) {
             io.setCurrentLimits(supplyCurrentLimit.get(), statorCurrentLimit.get());
         }

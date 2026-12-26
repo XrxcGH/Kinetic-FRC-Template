@@ -43,7 +43,8 @@ public final class HardwareValidation {
     public record Problem(Level level, String field, String message) {
         @Override
         public String toString() {
-            return level + ": " + message;
+            String name = field.substring(field.lastIndexOf('.') + 1);
+            return level + ": " + message + (message.contains(name) ? "" : " Change " + field + ".");
         }
     }
 
@@ -460,6 +461,10 @@ public final class HardwareValidation {
         }
     }
 
+    private static String cameraField(HardwareSelection s) {
+        return "VisionConstants." + (s.vision() == VisionBackend.PHOTONVISION ? "PHOTON_CAMERA_NAMES" : "LIMELIGHT_NAMES");
+    }
+
     private static void checkElectronics(HardwareSelection s, List<Problem> out) {
         List<String> cams = s.cameraNames();
         Set<String> seen = new HashSet<>();
@@ -471,10 +476,10 @@ public final class HardwareValidation {
         }
         if (!dupes.isEmpty()) {
             Collections.sort(dupes);
-            error(out, "VisionConstants.CAMERAS", "Camera names are duplicated: " + String.join(", ", dupes) + ".");
+            error(out, cameraField(s), "Camera names are duplicated: " + String.join(", ", dupes) + ".");
         }
         if (s.vision() != VisionBackend.NONE && cams.isEmpty()) {
-            warn(out, "VisionConstants.CAMERAS", "VISION = " + s.vision() + " but no camera is listed; "
+            warn(out, cameraField(s), "VISION = " + s.vision() + " but no camera is listed; "
                 + "vision will publish nothing. Add a camera or set VISION = NONE.");
         }
         if (s.leds() != LedBackend.NONE && s.ledStripLength() < 0) {

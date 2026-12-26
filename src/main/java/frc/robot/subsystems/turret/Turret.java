@@ -10,6 +10,7 @@ import frc.robot.Constants.TurretConstants;
 import frc.robot.hardware.LiveRanges;
 import frc.robot.hardware.Resolved;
 import frc.robot.util.LoggedTunableNumber;
+import frc.robot.util.TravelLimits;
 import frc.robot.util.TunableSpec;
 import frc.robot.util.ZeroWatch;
 
@@ -142,12 +143,13 @@ public class Turret {
             .range(0.02, 0.5)
             .step(0.01)
             .constant("TurretConstants.MANUAL_SPEED_LIMIT")
-            .describe("The most power the operator's stick can send when aiming the turret by "
+            .describe("Nothing in this template uses it yet: no stick drives the turret. "
+                    + "The most power a stick may send when aiming the turret by "
                     + "hand. Keep it low: hand control drives straight at the travel limits "
                     + "with nothing slowing it down first.")
             .build());
 
-    // ---- Frozen while the robot is enabled (safety contract rule 3) ----
+    // ---- Frozen while the robot is enabled ----
     private final LoggedTunableNumber supplyCurrentLimit = new LoggedTunableNumber(
         TunableSpec.number("Turret/SupplyCurrentLimit", Resolved.Turret.supplyCurrentLimit())
             .label("Turret: battery current limit")
@@ -202,6 +204,7 @@ public class Turret {
             .describe("The software stop on the other side. Same warning as the one above. "
                     + "Takes effect the next time the robot is disabled.")
             .build());
+    private final TravelLimits travel = new TravelLimits("Turret", minAngle, maxAngle);
 
     // How fast the aim moves (degrees per second) while it follows a target.
     private final LinearFilter targetRate = LinearFilter.movingAverage(5);
@@ -217,7 +220,7 @@ public class Turret {
     public void periodic() {
         io.updateInputs(inputs);
         Logger.processInputs("Turret", inputs);
-        zero.update(inputs.connected, inputs.restarted, inputs.noZeroAtBoot, inputs.positionDeg, maxAngle.get() - minAngle.get());
+        zero.update(inputs.connected, inputs.restarted, inputs.noZeroAtBoot, inputs.positionDeg, travel.length());
 
         // Non-short-circuit OR so every tunable's change edge is consumed each loop.
         if (kP.hasChanged() | kI.hasChanged() | kD.hasChanged()
@@ -226,12 +229,12 @@ public class Turret {
         }
         // Declared unsafeWhileEnabled, so these only ever report a change while
         // the robot is DISABLED; the edit is held until then. Re-applying a config
-        // does not command motion (safety contract rule 4).
+        // does not command motion.
         if (supplyCurrentLimit.hasChanged() | statorCurrentLimit.hasChanged()) {
             io.setCurrentLimits(supplyCurrentLimit.get(), statorCurrentLimit.get());
         }
-        if (minAngle.hasChanged() | maxAngle.hasChanged()) {
-            io.setSoftLimits(minAngle.get(), maxAngle.get());
+        if (travel.hasChanged()) {
+            io.setSoftLimits(travel.min(), travel.max());
             // Pull the standing aim back into the new travel. Without this the
             // turret would keep asking for an angle the controller now refuses and
             // would never report being on target again. Re-running the clamp also
@@ -323,7 +326,7 @@ public class Turret {
 
     /** The travel bounds, which are themselves live (and frozen while enabled). */
     private double clamp(double deg) {
-        double limited = Math.max(minAngle.get(), Math.min(maxAngle.get(), deg));
+        double limited = travel.clamp(deg);
         targetClamped = limited != deg;
         return limited;
     }

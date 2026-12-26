@@ -16,12 +16,13 @@ class GyroAlertTest {
 
     @Test
     void noGyroFittedIsNotAFault() {
-        assertFalse(Dashboard.gyroMissing(Gyro.NONE, false));
+        assertFalse(Dashboard.gyroMissing(Gyro.NONE, false, false));
     }
 
     @Test
     void aFittedGyroThatDoesNotAnswerIsAFault() {
-        assertTrue(Dashboard.gyroMissing(Gyro.PIGEON2, false));
-        assertFalse(Dashboard.gyroMissing(Gyro.PIGEON2, true));
+        assertTrue(Dashboard.gyroMissing(Gyro.PIGEON2, false, false));
+        assertFalse(Dashboard.gyroMissing(Gyro.PIGEON2, true, false), "the simulation has no gyro");
+        assertFalse(Dashboard.gyroMissing(Gyro.PIGEON2, false, true));
     }
 }

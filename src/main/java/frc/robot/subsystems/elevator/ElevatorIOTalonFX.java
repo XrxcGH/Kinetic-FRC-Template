@@ -89,8 +89,8 @@ public class ElevatorIOTalonFX implements ElevatorIO {
         config.SoftwareLimitSwitch.ReverseSoftLimitThreshold = inchesToRotations(ElevatorConstants.MIN_POSITION);
         config.SoftwareLimitSwitch.ReverseSoftLimitEnable = true;
 
-        PhoenixUtil.tryUntilOk(5, () -> leader.getConfigurator().apply(config));
-        PhoenixUtil.tryUntilOk(5, () -> follower.getConfigurator().apply(config));
+        PhoenixUtil.tryUntilOk(5, "Elevator leader " + leader.getDeviceID(), () -> leader.getConfigurator().apply(config));
+        PhoenixUtil.tryUntilOk(5, "Elevator follower " + follower.getDeviceID(), () -> follower.getConfigurator().apply(config));
         PhoenixUtil.warnIfUnlicensed(Resolved.Elevator.foc(), "Elevator", leader, follower);
         appliedSlot0 = config.Slot0;
         // Seed ONLY on a real power-up - see BootSeed. Zeroing a raised carriage
@@ -184,8 +184,8 @@ public class ElevatorIOTalonFX implements ElevatorIO {
         appliedSlot0.kS = kS;
         appliedSlot0.kV = kV;
         appliedSlot0.kG = kG;
-        PhoenixUtil.tryUntilOk(3, () -> leader.getConfigurator().apply(appliedSlot0));
-        PhoenixUtil.tryUntilOk(3, () -> follower.getConfigurator().apply(appliedSlot0));
+        PhoenixUtil.tryUntilOk(3, "Elevator leader " + leader.getDeviceID(), () -> leader.getConfigurator().apply(appliedSlot0));
+        PhoenixUtil.tryUntilOk(3, "Elevator follower " + follower.getDeviceID(), () -> follower.getConfigurator().apply(appliedSlot0));
     }
 
     @Override
@@ -193,7 +193,7 @@ public class ElevatorIOTalonFX implements ElevatorIO {
         MotionMagicConfigs profile = new MotionMagicConfigs();
         profile.MotionMagicCruiseVelocity = inchesToRotations(maxVelocityInchesPerSec);
         profile.MotionMagicAcceleration = inchesToRotations(maxAccelInchesPerSec2);
-        PhoenixUtil.tryUntilOk(3, () -> leader.getConfigurator().apply(profile));
+        PhoenixUtil.tryUntilOk(3, "Elevator leader " + leader.getDeviceID(), () -> leader.getConfigurator().apply(profile));
     }
 
     @Override
@@ -205,8 +205,8 @@ public class ElevatorIOTalonFX implements ElevatorIO {
         limits.StatorCurrentLimitEnable = true;
         // BOTH motors: the follower carries its own share of the load, so a limit
         // applied only to the leader protects half the elevator.
-        PhoenixUtil.tryUntilOk(3, () -> leader.getConfigurator().apply(limits));
-        PhoenixUtil.tryUntilOk(3, () -> follower.getConfigurator().apply(limits));
+        PhoenixUtil.tryUntilOk(3, "Elevator leader " + leader.getDeviceID(), () -> leader.getConfigurator().apply(limits));
+        PhoenixUtil.tryUntilOk(3, "Elevator follower " + follower.getDeviceID(), () -> follower.getConfigurator().apply(limits));
     }
 
     @Override
@@ -216,7 +216,7 @@ public class ElevatorIOTalonFX implements ElevatorIO {
         limits.ForwardSoftLimitEnable = true;
         limits.ReverseSoftLimitThreshold = inchesToRotations(minInches);
         limits.ReverseSoftLimitEnable = true;
-        PhoenixUtil.tryUntilOk(3, () -> leader.getConfigurator().apply(limits));
-        PhoenixUtil.tryUntilOk(3, () -> follower.getConfigurator().apply(limits));
+        PhoenixUtil.tryUntilOk(3, "Elevator leader " + leader.getDeviceID(), () -> leader.getConfigurator().apply(limits));
+        PhoenixUtil.tryUntilOk(3, "Elevator follower " + follower.getDeviceID(), () -> follower.getConfigurator().apply(limits));
     }
 }

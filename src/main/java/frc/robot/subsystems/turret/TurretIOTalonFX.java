@@ -71,7 +71,7 @@ public class TurretIOTalonFX implements TurretIO {
         config.SoftwareLimitSwitch.ForwardSoftLimitEnable = true;
         config.SoftwareLimitSwitch.ReverseSoftLimitThreshold = TurretConstants.MIN_ANGLE / 360.0;
         config.SoftwareLimitSwitch.ReverseSoftLimitEnable = true;
-        PhoenixUtil.tryUntilOk(5, () -> motor.getConfigurator().apply(config));
+        PhoenixUtil.tryUntilOk(5, "Turret motor " + motor.getDeviceID(), () -> motor.getConfigurator().apply(config));
         PhoenixUtil.warnIfUnlicensed(Resolved.Turret.foc(), "Turret", motor);
         appliedSlot0 = config.Slot0;
         // Seed ONLY on a real power-up. Redeploying after a session spent aimed
@@ -138,7 +138,7 @@ public class TurretIOTalonFX implements TurretIO {
         appliedSlot0.kD = kD;
         appliedSlot0.kS = kS;
         appliedSlot0.kV = kV;
-        PhoenixUtil.tryUntilOk(3, () -> motor.getConfigurator().apply(appliedSlot0));
+        PhoenixUtil.tryUntilOk(3, "Turret motor " + motor.getDeviceID(), () -> motor.getConfigurator().apply(appliedSlot0));
     }
 
     @Override
@@ -148,7 +148,7 @@ public class TurretIOTalonFX implements TurretIO {
         limits.SupplyCurrentLimitEnable = true;
         limits.StatorCurrentLimit = statorAmps;
         limits.StatorCurrentLimitEnable = true;
-        PhoenixUtil.tryUntilOk(3, () -> motor.getConfigurator().apply(limits));
+        PhoenixUtil.tryUntilOk(3, "Turret motor " + motor.getDeviceID(), () -> motor.getConfigurator().apply(limits));
     }
 
     @Override
@@ -158,6 +158,6 @@ public class TurretIOTalonFX implements TurretIO {
         limits.ForwardSoftLimitEnable = true;
         limits.ReverseSoftLimitThreshold = minDegrees / 360.0;
         limits.ReverseSoftLimitEnable = true;
-        PhoenixUtil.tryUntilOk(3, () -> motor.getConfigurator().apply(limits));
+        PhoenixUtil.tryUntilOk(3, "Turret motor " + motor.getDeviceID(), () -> motor.getConfigurator().apply(limits));
     }
 }

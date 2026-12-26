@@ -40,7 +40,7 @@ public class IndexerIOTalonFX implements IndexerIO {
         // never binds there. See ElevatorConstants.
         config.CurrentLimits.StatorCurrentLimit = Resolved.Indexer.statorCurrentLimit();
         config.CurrentLimits.StatorCurrentLimitEnable = true;
-        PhoenixUtil.tryUntilOk(5, () -> motor.getConfigurator().apply(config));
+        PhoenixUtil.tryUntilOk(5, "Indexer motor " + motor.getDeviceID(), () -> motor.getConfigurator().apply(config));
         PhoenixUtil.warnIfUnlicensed(Resolved.Indexer.foc(), "Indexer", motor);
 
         velocity = motor.getVelocity();
@@ -70,6 +70,6 @@ public class IndexerIOTalonFX implements IndexerIO {
         limits.SupplyCurrentLimitEnable = true;
         limits.StatorCurrentLimit = statorAmps;
         limits.StatorCurrentLimitEnable = true;
-        PhoenixUtil.tryUntilOk(3, () -> motor.getConfigurator().apply(limits));
+        PhoenixUtil.tryUntilOk(3, "Indexer motor " + motor.getDeviceID(), () -> motor.getConfigurator().apply(limits));
     }
 }

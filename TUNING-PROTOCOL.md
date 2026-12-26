@@ -487,8 +487,8 @@ reliable restart signal.
 
 ### The FMS attaches mid-session
 
-`_Status/FmsAttached` goes true and both `_Status/Writable` and
-`_Status/TuningMode` go false in the same loop, because attaching an FMS turns the
+`_Status/FmsAttached` goes true and `_Status/Writable` goes false in the same loop.
+`_Status/TuningMode` follows one loop later, because attaching an FMS turns the
 switch itself off rather than merely overriding it. The robot also writes `false`
 into `_Control/Enable`. From that moment:
 

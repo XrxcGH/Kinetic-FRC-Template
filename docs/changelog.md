@@ -12,6 +12,14 @@ Safety fixes. **Update before you drive.** Tested with unit tests and a simulate
 - **SysId**: it runs only while you hold its two buttons. Before, one tap drove the robot across the room. It also stops by itself after 4 seconds, 3 m of driving, or 15 inches of elevator travel.
 - **Stopping**: the swerve stops within 60 ms when nothing drives it any more. Before, an interrupted path, a path that ended while moving, or an auto that ended early could leave the robot driving.
 - **Autonomous**: an error in one step ends the auto and shows a message, and the robot code keeps running. An auto that is stopped early also stops the shooter, the rollers, and the feeder.
+- **Motor settings**: a motor that refuses its settings raises an alert with its name, and Ready stays off. Before, only the console said so, and the motor could run without its current limit.
+- **Intake**: when you let go of the intake button while a jam is being cleared, the roller obeys at once. Before, it ran backward for up to 0.34 s more.
+- **Live tuning**: a lower travel limit above the upper one is refused with an alert, and the last good limits stay. The descriptions of five controls now say that nothing uses them yet.
+- **AutoAlign**: a target outside the field, or one without a path, is reported, and the command ends. Before, it waited forever. Targets are not flipped for red; the comments now say so.
+- **Wait step**: up to 20 seconds, the length of autonomous in 2026. It was 15.
+- **Simulation**: no gyro alert any more, so Ready can turn on.
+- **Calibration**: the printed line can be pasted over the whole line in `SwerveConstants`.
+- **Log**: during the X-lock the logged swerve setpoints show the X.
 - **Vision**: each rejected frame is counted once, per camera, and by name. New names: `AMBIGUOUS`, `BAD_HEIGHT`, `NOT_A_NUMBER`, and `FUTURE_TIMESTAMP`. A frame that was refused while the robot was spinning is no longer accepted afterwards, and one broken number can no longer spoil the pose for the whole match.
 - **First enable**: the README has safety steps for it. Enter disables the robot, and Space is the emergency stop.
 - **Vision**: when 10 camera frames in a row put the robot in the same other place, the pose really moves there after 2 seconds. Before, it could stay meters wrong for the whole match. One wrong frame never moves it.

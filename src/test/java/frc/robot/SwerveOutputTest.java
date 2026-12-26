@@ -13,6 +13,7 @@ import edu.wpi.first.hal.HAL;
 import edu.wpi.first.math.geometry.Pose2d;
 import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.math.kinematics.ChassisSpeeds;
+import edu.wpi.first.math.kinematics.SwerveModuleState;
 import edu.wpi.first.wpilibj.Timer;
 import edu.wpi.first.wpilibj2.command.CommandScheduler;
 
@@ -112,6 +113,21 @@ class SwerveOutputTest {
         }
         assertEquals(max, fastest, 0.01, "the fastest wheel runs at the top speed");
         assertTrue(slowest < 0.9 * max, "and the wheels on the inside of the turn stay slower: " + slowest);
+    }
+
+    /** The log must show what the wheels were really told. */
+    @Test
+    void theXLockIsLogged() throws Exception {
+        swerve.runVelocity(new ChassisSpeeds(2.0, 0.0, 0.0));
+        swerve.stopWithX();
+        for (String name : new String[] {"moduleSetpoints", "moduleSetpointsOptimized"}) {
+            var field = Swerve.class.getDeclaredField(name);
+            field.setAccessible(true);
+            for (SwerveModuleState state : (SwerveModuleState[]) field.get(swerve)) {
+                assertEquals(0.0, state.speedMetersPerSecond, 1e-9, name);
+                assertEquals(1.0, Math.abs(state.angle.getSin() / state.angle.getCos()), 0.2, name + " is an X");
+            }
+        }
     }
 
     /** A gyro counts up counterclockwise, like the field's angles. */

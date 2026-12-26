@@ -16,7 +16,7 @@ import edu.wpi.first.wpilibj.RobotBase;
  *
  * Usage in an IO constructor:
  * <pre>
- *   SparkUtil.tryUntilOk(5, () -> motor.configure(config, resetMode, persistMode));
+ *   SparkUtil.tryUntilOk(5, "Arm motor", () -> motor.configure(config, resetMode, persistMode));
  * </pre>
  */
 public final class SparkUtil {
@@ -34,6 +34,15 @@ public final class SparkUtil {
             motor.clearFaults(); // it stays up until somebody clears it, and that takes a few loops
         }
         return FLAGS.computeIfAbsent(motor, m -> new RestartFlag()).goesUp(up);
+    }
+
+    /** The same, and raises a lasting alert that names {@code device} when it never worked. */
+    public static boolean tryUntilOk(int maxAttempts, String device, Supplier<REVLibError> command) {
+        boolean ok = tryUntilOk(maxAttempts, command);
+        if (!ok) {
+            ConfigProblems.report(device);
+        }
+        return ok;
     }
 
     /** Runs {@code command} until it returns kOk or attempts run out. False means it never worked. */

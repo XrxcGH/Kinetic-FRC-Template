@@ -59,7 +59,7 @@ public class ClimberIONeo implements ClimberIO {
         config.softLimit
             .forwardSoftLimit(ClimberConstants.MAX_POSITION).forwardSoftLimitEnabled(true)
             .reverseSoftLimit(ClimberConstants.MIN_POSITION).reverseSoftLimitEnabled(true);
-        SparkUtil.tryUntilOk(5, () ->
+        SparkUtil.tryUntilOk(5, "Climber motor " + motor.getDeviceId(), () ->
             motor.configure(config, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters));
 
         encoder = motor.getEncoder();
@@ -114,7 +114,7 @@ public class ClimberIONeo implements ClimberIO {
     public void setGains(double kP, double kI, double kD) {
         SparkMaxConfig config = new SparkMaxConfig();
         applyGains(config, kP, kI, kD);
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Climber motor " + motor.getDeviceId(), () ->
             motor.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }
 
@@ -126,7 +126,7 @@ public class ClimberIONeo implements ClimberIO {
         // 30 A). The stator value is for the TalonFX IOs and is not applied here.
         SparkMaxConfig config = new SparkMaxConfig();
         config.smartCurrentLimit((int) Math.round(supplyAmps));
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Climber motor " + motor.getDeviceId(), () ->
             motor.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }
 
@@ -136,7 +136,7 @@ public class ClimberIONeo implements ClimberIO {
         config.softLimit
             .forwardSoftLimit(maxRotations).forwardSoftLimitEnabled(true)
             .reverseSoftLimit(minRotations).reverseSoftLimitEnabled(true);
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Climber motor " + motor.getDeviceId(), () ->
             motor.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }
 }

@@ -113,7 +113,7 @@ public enum SwerveModule {
 
     /**
      * Drive-motor turns per steer turn that leak into the wheel (coupling), or
-     * NaN when unknown. Not used in this pass; only MK4i's first stage (50/14)
+     * NaN when unknown. Nothing uses it yet; only MK4i's first stage (50/14)
      * is known.
      */
     public double couplingRatio() { return couplingRatio; }

@@ -194,13 +194,15 @@ connection at all.
 ./gradlew simulateJava   # WPILib Sim GUI, with physics
 ```
 
-Two windows open: the Sim GUI and its driver station panel. To drive:
+One window opens, the Sim GUI, with the driver station controls inside it. To drive:
 
 1. In the Sim GUI open **DS > Joysticks** and drag a controller, or one of the
    **Keyboard** entries if you do not have one, onto **Joystick[0]**.
 2. Set **Robot State** to **Teleoperated**.
 3. Push the left stick. On **Keyboard 0** that is W, A, S, and D, and Q and E turn
    the robot.
+4. For the mechanisms, drag a second controller onto **Joystick[1]**. That is the
+   operator's. (Or drag the only one you have from Joystick[0] to Joystick[1].)
 
 **How to know it worked:** `AdvantageKit/RealOutputs/Swerve/Pose` in the Sim
 GUI's NetworkTables view changes while you drive, and the mechanisms move when
@@ -460,10 +462,10 @@ The file lives on the roboRIO, so a reimaged or swapped roboRIO loses it. The
 routine also prints one **paste-ready line per module**, for example:
 
 ```java
-new ModuleConfig(2, 3, 4, 0.1234, false, true, "TALONFX")
+public static final ModuleConfig FRONT_LEFT = new ModuleConfig(2, 3, 4, 0.1234, false, true, "TALONFX");
 ```
 
-Paste each over the matching `FRONT_LEFT` through `BACK_RIGHT` in
+Paste each line over the whole matching line, `FRONT_LEFT` through `BACK_RIGHT`, in
 `SwerveConstants` before an event. A typed value always wins over the file. The
 last field names the motor family the directions were measured with, so they
 apply only while that family is fitted.
@@ -569,7 +571,7 @@ one line, and each has a comment in its own file explaining it:
 | **Not breaking things** | Current limits on every motor from the fitted motor, automatic intake jam clearing, and a boot seed that survives a code redeploy (it waits for the motor controller's first message, and says so if none comes) |
 | **Sensors** | A documented reference catalog of every popular FRC sensor (none wired in by default) |
 | **Simulation** | Physics sim for the drivetrain and every mechanism (runs inside each IO) |
-| **Tests** | 39 test classes: what the robot does with a button, a stick, a tag, or an error, the hardware catalogs and every combination of them, the boot check, swerve calibration, units, PathPlanner sync, the tuning contract, and more |
+| **Tests** | 42 test classes: what the robot does with a button, a stick, a tag, or an error, the hardware catalogs and every combination of them, the boot check, swerve calibration, units, PathPlanner sync, the tuning contract, and more |
 | **Mechanisms** | Elevator, arm, wrist, turret, shooter, intake, indexer, end effector, climber, and LEDs |
 
 ---
@@ -1110,7 +1112,7 @@ AdvantageScope. The drivetrain runs on `ModuleIOSim` (a WPILib `DCMotorSim` per
 module, built from the resolved motors), so the robot drives and its odometry
 tracks in simulation.
 
-`./gradlew test` (also run by `build`) runs 39 test classes. They keep passing when you
+`./gradlew test` (also run by `build`) runs 42 test classes. They keep passing when you
 type in your own hardware: the ones that need exact numbers use a fixed robot
 (`ReferenceRobot`). A failure that names one of your constants is about your robot.
 Among them:

@@ -86,9 +86,9 @@ public class ElevatorIONeo implements ElevatorIO {
             .forwardSoftLimitEnabled(false)
             .reverseSoftLimitEnabled(false);
 
-        SparkUtil.tryUntilOk(5, () ->
+        SparkUtil.tryUntilOk(5, "Elevator leader " + leader.getDeviceId(), () ->
             leader.configure(leaderConfig, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters));
-        SparkUtil.tryUntilOk(5, () ->
+        SparkUtil.tryUntilOk(5, "Elevator follower " + follower.getDeviceId(), () ->
             follower.configure(followerConfig, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters));
 
         leaderEncoder = leader.getEncoder();
@@ -182,7 +182,7 @@ public class ElevatorIONeo implements ElevatorIO {
     public void setGains(double kP, double kI, double kD, double kS, double kV, double kG) {
         SparkMaxConfig config = new SparkMaxConfig();
         applyGains(config, kP, kI, kD, kS, kV, kG);
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Elevator leader " + leader.getDeviceId(), () ->
             leader.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }
 
@@ -192,7 +192,7 @@ public class ElevatorIONeo implements ElevatorIO {
         config.closedLoop.maxMotion
             .cruiseVelocity(maxVelocityInchesPerSec)
             .maxAcceleration(maxAccelInchesPerSec2);
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Elevator leader " + leader.getDeviceId(), () ->
             leader.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }
 
@@ -201,7 +201,7 @@ public class ElevatorIONeo implements ElevatorIO {
     public void setProfileTolerance(double toleranceInches) {
         SparkMaxConfig config = new SparkMaxConfig();
         config.closedLoop.maxMotion.allowedProfileError(toleranceInches);
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Elevator leader " + leader.getDeviceId(), () ->
             leader.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }
 
@@ -213,9 +213,9 @@ public class ElevatorIONeo implements ElevatorIO {
         // 30 A). The stator value is for the TalonFX IOs and is not applied here.
         SparkMaxConfig config = new SparkMaxConfig();
         config.smartCurrentLimit((int) Math.round(supplyAmps));
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Elevator leader " + leader.getDeviceId(), () ->
             leader.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Elevator follower " + follower.getDeviceId(), () ->
             follower.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }
 
@@ -228,7 +228,7 @@ public class ElevatorIONeo implements ElevatorIO {
         config.softLimit
             .forwardSoftLimit(maxInches).forwardSoftLimitEnabled(true)
             .reverseSoftLimit(minInches).reverseSoftLimitEnabled(true);
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Elevator leader " + leader.getDeviceId(), () ->
             leader.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }
 }

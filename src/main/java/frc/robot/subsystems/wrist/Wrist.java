@@ -7,6 +7,7 @@ import frc.robot.Constants.WristConstants;
 import frc.robot.hardware.LiveRanges;
 import frc.robot.hardware.Resolved;
 import frc.robot.util.LoggedTunableNumber;
+import frc.robot.util.TravelLimits;
 import frc.robot.util.TunableSpec;
 import frc.robot.util.ZeroWatch;
 
@@ -182,7 +183,8 @@ public class Wrist {
             .range(0.02, 0.5)
             .step(0.01)
             .constant("WristConstants.MANUAL_SPEED_LIMIT")
-            .describe("The most power the operator's stick can send when driving the wrist by "
+            .describe("Nothing in this template uses it yet: no stick drives the wrist. "
+                    + "The most power a stick may send when driving the wrist by "
                     + "hand. Keep it low: hand control has no profile and no gravity help.")
             .build());
 
@@ -193,13 +195,14 @@ public class Wrist {
         "Where the wrist sits while the robot is just driving around.");
     private final LoggedTunableNumber intakeAngle = presetAngle(
         "Wrist/IntakeAngle", WristConstants.Preset.INTAKE, "pick-up",
-        "The angle the wrist holds while collecting a game piece.");
+        "Nothing in this template uses it yet: the wrist stays stowed while "
+            + "the intake runs. For a robot whose wrist collects the game piece.");
     private final LoggedTunableNumber scoreAngle = presetAngle(
         "Wrist/ScoreAngle", WristConstants.Preset.SCORE, "scoring",
         "The angle the wrist holds while placing a game piece. This and the arm's scoring "
             + "angle are usually adjusted together.");
 
-    // ---- Frozen while the robot is enabled (safety contract rule 3) ----
+    // ---- Frozen while the robot is enabled ----
     private final LoggedTunableNumber supplyCurrentLimit = new LoggedTunableNumber(
         TunableSpec.number("Wrist/SupplyCurrentLimit", Resolved.Wrist.supplyCurrentLimit())
             .label("Wrist: battery current limit")
@@ -252,6 +255,7 @@ public class Wrist {
             .describe("The software hard stop at the other end. Same warning as the one "
                     + "above. Takes effect the next time the robot is disabled.")
             .build());
+    private final TravelLimits travel = new TravelLimits("Wrist", minAngle, maxAngle);
 
     /** One preset angle, bounded by the shipped travel. */
     private static LoggedTunableNumber presetAngle(
@@ -276,7 +280,7 @@ public class Wrist {
     public void periodic() {
         io.updateInputs(inputs);
         Logger.processInputs("Wrist", inputs);
-        zero.update(inputs.connected, inputs.restarted, inputs.noZeroAtBoot, inputs.positionDeg, maxAngle.get() - minAngle.get());
+        zero.update(inputs.connected, inputs.restarted, inputs.noZeroAtBoot, inputs.positionDeg, travel.length());
 
         // Non-short-circuit OR so every tunable's change edge is consumed each loop.
         if (kP.hasChanged() | kI.hasChanged() | kD.hasChanged()
@@ -291,12 +295,12 @@ public class Wrist {
         }
         // Declared unsafeWhileEnabled, so these only ever report a change while
         // the robot is DISABLED; the edit is held until then. Re-applying a config
-        // does not command motion (safety contract rule 4).
+        // does not command motion.
         if (supplyCurrentLimit.hasChanged() | statorCurrentLimit.hasChanged()) {
             io.setCurrentLimits(supplyCurrentLimit.get(), statorCurrentLimit.get());
         }
-        if (minAngle.hasChanged() | maxAngle.hasChanged()) {
-            io.setSoftLimits(minAngle.get(), maxAngle.get());
+        if (travel.hasChanged()) {
+            io.setSoftLimits(travel.min(), travel.max());
             // Pull the standing target back into the new travel, or the wrist
             // would keep asking for an angle the controller now refuses and never
             // report "at target" again.
@@ -326,7 +330,7 @@ public class Wrist {
 
     /** The travel bounds, which are themselves live (and frozen while enabled). */
     private double clampToTravel(double degrees) {
-        return Math.max(minAngle.get(), Math.min(maxAngle.get(), degrees));
+        return travel.clamp(degrees);
     }
 
     /** Holds exactly here, also when it was pushed past a soft limit by hand: holding must not move it. */
@@ -337,7 +341,7 @@ public class Wrist {
 
     /** True within a tenth of its travel from the stowed position. */
     public boolean isNearStowed() {
-        return Math.abs(getAngleDegrees() - stowedAngle.get()) <= 0.1 * (maxAngle.get() - minAngle.get());
+        return Math.abs(getAngleDegrees() - stowedAngle.get()) <= 0.1 * travel.length();
     }
 
     public void setManual(double stickInput) {

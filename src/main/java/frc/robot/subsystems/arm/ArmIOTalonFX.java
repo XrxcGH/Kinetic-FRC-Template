@@ -88,7 +88,7 @@ public class ArmIOTalonFX implements ArmIO {
         config.SoftwareLimitSwitch.ForwardSoftLimitEnable = true;
         config.SoftwareLimitSwitch.ReverseSoftLimitThreshold = ArmConstants.MIN_ANGLE / 360.0;
         config.SoftwareLimitSwitch.ReverseSoftLimitEnable = true;
-        PhoenixUtil.tryUntilOk(5, () -> motor.getConfigurator().apply(config));
+        PhoenixUtil.tryUntilOk(5, "Arm motor " + motor.getDeviceID(), () -> motor.getConfigurator().apply(config));
         PhoenixUtil.warnIfUnlicensed(Resolved.Arm.foc(), "Arm", motor);
         appliedSlot0 = config.Slot0;
         // Seed the encoder ONLY on a real power-up. A redeploy keeps the old
@@ -176,7 +176,7 @@ public class ArmIOTalonFX implements ArmIO {
         appliedSlot0.kS = kS;
         appliedSlot0.kV = kV;
         appliedSlot0.kG = kG;
-        PhoenixUtil.tryUntilOk(3, () -> motor.getConfigurator().apply(appliedSlot0));
+        PhoenixUtil.tryUntilOk(3, "Arm motor " + motor.getDeviceID(), () -> motor.getConfigurator().apply(appliedSlot0));
     }
 
     @Override
@@ -184,7 +184,7 @@ public class ArmIOTalonFX implements ArmIO {
         MotionMagicConfigs profile = new MotionMagicConfigs();
         profile.MotionMagicCruiseVelocity = maxVelocityDegPerSec / 360.0;
         profile.MotionMagicAcceleration = maxAccelDegPerSec2 / 360.0;
-        PhoenixUtil.tryUntilOk(3, () -> motor.getConfigurator().apply(profile));
+        PhoenixUtil.tryUntilOk(3, "Arm motor " + motor.getDeviceID(), () -> motor.getConfigurator().apply(profile));
     }
 
     @Override
@@ -194,7 +194,7 @@ public class ArmIOTalonFX implements ArmIO {
         limits.SupplyCurrentLimitEnable = true;
         limits.StatorCurrentLimit = statorAmps;
         limits.StatorCurrentLimitEnable = true;
-        PhoenixUtil.tryUntilOk(3, () -> motor.getConfigurator().apply(limits));
+        PhoenixUtil.tryUntilOk(3, "Arm motor " + motor.getDeviceID(), () -> motor.getConfigurator().apply(limits));
     }
 
     @Override
@@ -204,6 +204,6 @@ public class ArmIOTalonFX implements ArmIO {
         limits.ForwardSoftLimitEnable = true;
         limits.ReverseSoftLimitThreshold = minDegrees / 360.0;
         limits.ReverseSoftLimitEnable = true;
-        PhoenixUtil.tryUntilOk(3, () -> motor.getConfigurator().apply(limits));
+        PhoenixUtil.tryUntilOk(3, "Arm motor " + motor.getDeviceID(), () -> motor.getConfigurator().apply(limits));
     }
 }

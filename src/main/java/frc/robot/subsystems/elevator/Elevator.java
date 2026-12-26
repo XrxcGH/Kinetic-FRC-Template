@@ -16,6 +16,7 @@ import frc.robot.Constants.ElevatorConstants;
 import frc.robot.hardware.LiveRanges;
 import frc.robot.hardware.Resolved;
 import frc.robot.util.LoggedTunableNumber;
+import frc.robot.util.TravelLimits;
 import frc.robot.util.TunableSpec;
 import frc.robot.util.ZeroWatch;
 
@@ -235,7 +236,7 @@ public class Elevator implements Subsystem {
         "Elevator/HighHeight", ElevatorConstants.Preset.HIGH, "high",
         "The height the elevator goes to for the HIGH scoring position.");
 
-    // ---- Frozen while the robot is enabled (safety contract rule 3) ----
+    // ---- Frozen while the robot is enabled ----
     private final LoggedTunableNumber supplyCurrentLimit = new LoggedTunableNumber(
         TunableSpec.number("Elevator/SupplyCurrentLimit", Resolved.Elevator.supplyCurrentLimit())
             .label("Elevator: battery current limit")
@@ -288,6 +289,7 @@ public class Elevator implements Subsystem {
                     + "of its travel. Measure before you raise it. Takes effect the next time "
                     + "the robot is disabled.")
             .build());
+    private final TravelLimits travel = new TravelLimits("Elevator", minPosition, maxPosition);
 
     /** One scoring height, bounded by the shipped travel. See the block comment above. */
     private static LoggedTunableNumber presetHeight(
@@ -321,7 +323,7 @@ public class Elevator implements Subsystem {
     public void periodic() {
         io.updateInputs(inputs);
         Logger.processInputs("Elevator", inputs);
-        zero.update(inputs.leaderConnected, inputs.leaderRestarted, inputs.noZeroAtBoot, inputs.positionInches, maxPosition.get() - minPosition.get());
+        zero.update(inputs.leaderConnected, inputs.leaderRestarted, inputs.noZeroAtBoot, inputs.positionInches, travel.length());
 
         // Non-short-circuit OR so every tunable's change edge is consumed each
         // loop; see TUNING-PROTOCOL.md for why "||" would drop edits.
@@ -338,12 +340,12 @@ public class Elevator implements Subsystem {
         // The two below are declared unsafeWhileEnabled, so hasChanged() only ever
         // reports true while the robot is DISABLED - the edit is held until then.
         // Nothing here commands motion: re-applying a config does not move a
-        // motor, which is safety contract rule 4.
+        // motor.
         if (supplyCurrentLimit.hasChanged() | statorCurrentLimit.hasChanged()) {
             io.setCurrentLimits(supplyCurrentLimit.get(), statorCurrentLimit.get());
         }
-        if (minPosition.hasChanged() | maxPosition.hasChanged()) {
-            io.setSoftLimits(minPosition.get(), maxPosition.get());
+        if (travel.hasChanged()) {
+            io.setSoftLimits(travel.min(), travel.max());
             // Re-clamp the standing target into the new travel. Without this the
             // subsystem would keep asking for a height the motor controller now
             // refuses, and "at target" would never come true again.
@@ -401,7 +403,7 @@ public class Elevator implements Subsystem {
 
     /** The travel bounds, which are themselves live (and frozen while enabled). */
     private double clampToTravel(double inches) {
-        return Math.max(minPosition.get(), Math.min(maxPosition.get(), inches));
+        return travel.clamp(inches);
     }
 
     /** Holds exactly here, also when it was pushed past a soft limit by hand: holding must not move it. */
@@ -412,7 +414,7 @@ public class Elevator implements Subsystem {
 
     /** True within a tenth of its travel from the stowed position. */
     public boolean isNearStowed() {
-        return Math.abs(getPositionInches() - stowedHeight.get()) <= 0.1 * (maxPosition.get() - minPosition.get());
+        return Math.abs(getPositionInches() - stowedHeight.get()) <= 0.1 * travel.length();
     }
 
     public void setManual(double speed) {

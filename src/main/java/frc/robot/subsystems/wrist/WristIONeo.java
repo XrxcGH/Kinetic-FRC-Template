@@ -67,7 +67,7 @@ public class WristIONeo implements WristIO {
         config.softLimit
             .forwardSoftLimit(WristConstants.MAX_ANGLE).forwardSoftLimitEnabled(true)
             .reverseSoftLimit(WristConstants.MIN_ANGLE).reverseSoftLimitEnabled(true);
-        SparkUtil.tryUntilOk(5, () ->
+        SparkUtil.tryUntilOk(5, "Wrist motor " + motor.getDeviceId(), () ->
             motor.configure(config, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters));
 
         encoder = motor.getEncoder();
@@ -136,7 +136,7 @@ public class WristIONeo implements WristIO {
         kGVolts = kG;
         SparkMaxConfig config = new SparkMaxConfig();
         applyGains(config, kP, kI, kD, kS, kV);
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Wrist motor " + motor.getDeviceId(), () ->
             motor.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }
 
@@ -146,7 +146,7 @@ public class WristIONeo implements WristIO {
         config.closedLoop.maxMotion
             .cruiseVelocity(maxVelocityDegPerSec)
             .maxAcceleration(maxAccelDegPerSec2);
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Wrist motor " + motor.getDeviceId(), () ->
             motor.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }
 
@@ -154,7 +154,7 @@ public class WristIONeo implements WristIO {
     public void setProfileTolerance(double toleranceDegrees) {
         SparkMaxConfig config = new SparkMaxConfig();
         config.closedLoop.maxMotion.allowedProfileError(toleranceDegrees);
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Wrist motor " + motor.getDeviceId(), () ->
             motor.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }
 
@@ -166,7 +166,7 @@ public class WristIONeo implements WristIO {
         // 30 A). The stator value is for the TalonFX IOs and is not applied here.
         SparkMaxConfig config = new SparkMaxConfig();
         config.smartCurrentLimit((int) Math.round(supplyAmps));
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Wrist motor " + motor.getDeviceId(), () ->
             motor.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }
 
@@ -176,7 +176,7 @@ public class WristIONeo implements WristIO {
         config.softLimit
             .forwardSoftLimit(maxDegrees).forwardSoftLimitEnabled(true)
             .reverseSoftLimit(minDegrees).reverseSoftLimitEnabled(true);
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Wrist motor " + motor.getDeviceId(), () ->
             motor.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }
 

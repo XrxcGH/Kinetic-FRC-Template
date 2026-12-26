@@ -115,7 +115,7 @@ public class IntakeIOTalonFX implements IntakeIO {
         config.SoftwareLimitSwitch.ForwardSoftLimitEnable = true;
         config.SoftwareLimitSwitch.ReverseSoftLimitThreshold = IntakeConstants.PIVOT_MIN_ANGLE / 360.0;
         config.SoftwareLimitSwitch.ReverseSoftLimitEnable = true;
-        PhoenixUtil.tryUntilOk(5, () -> pivot.getConfigurator().apply(config));
+        PhoenixUtil.tryUntilOk(5, "Intake pivot " + pivot.getDeviceID(), () -> pivot.getConfigurator().apply(config));
         PhoenixUtil.warnIfUnlicensed(Resolved.IntakePivot.foc(), "Intake pivot", pivot);
         appliedPivotSlot0 = config.Slot0;
     }
@@ -132,7 +132,7 @@ public class IntakeIOTalonFX implements IntakeIO {
         // it with headroom so the detector fires reliably.
         config.CurrentLimits.StatorCurrentLimit = Resolved.IntakeRoller.statorCurrentLimit();
         config.CurrentLimits.StatorCurrentLimitEnable = true;
-        PhoenixUtil.tryUntilOk(5, () -> roller.getConfigurator().apply(config));
+        PhoenixUtil.tryUntilOk(5, "Intake roller " + roller.getDeviceID(), () -> roller.getConfigurator().apply(config));
         PhoenixUtil.warnIfUnlicensed(Resolved.IntakeRoller.foc(), "Intake roller", roller);
     }
 
@@ -175,7 +175,7 @@ public class IntakeIOTalonFX implements IntakeIO {
         appliedPivotSlot0.kI = kI;
         appliedPivotSlot0.kD = kD;
         appliedPivotSlot0.kG = kG;
-        PhoenixUtil.tryUntilOk(3, () -> pivot.getConfigurator().apply(appliedPivotSlot0));
+        PhoenixUtil.tryUntilOk(3, "Intake pivot " + pivot.getDeviceID(), () -> pivot.getConfigurator().apply(appliedPivotSlot0));
     }
 
     @Override
@@ -183,7 +183,7 @@ public class IntakeIOTalonFX implements IntakeIO {
         MotionMagicConfigs profile = new MotionMagicConfigs();
         profile.MotionMagicCruiseVelocity = maxVelocityDegPerSec / 360.0;
         profile.MotionMagicAcceleration = maxAccelDegPerSec2 / 360.0;
-        PhoenixUtil.tryUntilOk(3, () -> pivot.getConfigurator().apply(profile));
+        PhoenixUtil.tryUntilOk(3, "Intake pivot " + pivot.getDeviceID(), () -> pivot.getConfigurator().apply(profile));
     }
 
     @Override
@@ -193,15 +193,15 @@ public class IntakeIOTalonFX implements IntakeIO {
         limits.ForwardSoftLimitEnable = true;
         limits.ReverseSoftLimitThreshold = minDegrees / 360.0;
         limits.ReverseSoftLimitEnable = true;
-        PhoenixUtil.tryUntilOk(3, () -> pivot.getConfigurator().apply(limits));
+        PhoenixUtil.tryUntilOk(3, "Intake pivot " + pivot.getDeviceID(), () -> pivot.getConfigurator().apply(limits));
     }
 
     @Override
     public void setCurrentLimits(double pivotSupplyAmps, double pivotStatorAmps,
             double rollerSupplyAmps, double rollerStatorAmps) {
-        PhoenixUtil.tryUntilOk(3, () ->
+        PhoenixUtil.tryUntilOk(3, "Intake pivot " + pivot.getDeviceID(), () ->
             pivot.getConfigurator().apply(limits(pivotSupplyAmps, pivotStatorAmps)));
-        PhoenixUtil.tryUntilOk(3, () ->
+        PhoenixUtil.tryUntilOk(3, "Intake roller " + roller.getDeviceID(), () ->
             roller.getConfigurator().apply(limits(rollerSupplyAmps, rollerStatorAmps)));
     }
 

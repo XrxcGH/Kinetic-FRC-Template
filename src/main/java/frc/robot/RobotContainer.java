@@ -219,7 +219,7 @@ public class RobotContainer {
 
     private double lastLoopMillis = 0.0;
 
-    /** Called by Robot with the FULL loop duration (scheduler + periodic), ms. */
+    /** Called by Robot with the time of the scheduler and periodic(), ms (without driveTeleop). */
     public void recordLoopTime(double millis) {
         lastLoopMillis = millis;
     }
@@ -511,8 +511,8 @@ public class RobotContainer {
         // routine asking to wait 900 seconds waits the maximum instead.
         autoComposer.register(AutoAction
             .named("Wait", "Sit still and do nothing before the next step.")
-            .param("seconds", "seconds", 0.0, 15.0, 1.0,
-                "How long to wait. Autonomous is only 15 seconds long, so this is the whole "
+            .param("seconds", "seconds", 0.0, AutoConstants.AUTO_SECONDS, 1.0,
+                "How long to wait. The longest wait is the whole autonomous "
                     + "budget; half a second between two steps is usually plenty.")
             .build(params -> Commands.waitSeconds(params[0])));
         autoComposer.register(AutoAction

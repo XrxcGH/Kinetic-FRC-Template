@@ -197,7 +197,7 @@ public class Shooter {
                     + "piece goes through and shutting its own gate.")
             .build());
 
-    // ---- Frozen while the robot is enabled (safety contract rule 3) ----
+    // ---- Frozen while the robot is enabled ----
     private final LoggedTunableNumber supplyCurrentLimit = new LoggedTunableNumber(
         TunableSpec.number("Shooter/SupplyCurrentLimit", Resolved.Shooter.supplyCurrentLimit())
             .label("Shooter: battery current limit")
@@ -262,7 +262,7 @@ public class Shooter {
         }
         // Declared unsafeWhileEnabled, so these two only ever report a change
         // while the robot is DISABLED; the edit is held until then. Re-applying a
-        // config does not command motion (safety contract rule 4).
+        // config does not command motion.
         if (supplyCurrentLimit.hasChanged() | statorCurrentLimit.hasChanged() | inputs.restarted) {
             io.setCurrentLimits(supplyCurrentLimit.get(), statorCurrentLimit.get());
         }

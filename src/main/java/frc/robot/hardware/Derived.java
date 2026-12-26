@@ -63,7 +63,7 @@ public final class Derived {
     /**
      * True when the speed math uses the FOC curve: Phoenix Pro is licensed and
      * the motor is a TalonFX motor with an FOC curve. The TalonFX IOs request
-     * FOC under the same condition (design steps B5 and B6), so the math and
+     * FOC under the same condition, so the math and
      * the motors always agree.
      */
     public static boolean usesFoc(boolean phoenixPro, Motor motor) {

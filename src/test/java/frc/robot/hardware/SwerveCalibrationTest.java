@@ -277,8 +277,7 @@ class SwerveCalibrationTest {
 
     @Test
     void thePasteLineIsTheJavaToPaste() {
-        assertEquals("FRONT_LEFT offset = 0.1234, driveInverted = false, turnInverted = true  -> "
-            + "SwerveConstants.FRONT_LEFT = new ModuleConfig(2, 3, 4, 0.1234, false, true, \"TALONFX\");",
+        assertEquals("public static final ModuleConfig FRONT_LEFT = new ModuleConfig(2, 3, 4, 0.1234, false, true, \"TALONFX\");",
             SwerveCalibration.pasteLine(Corner.FRONT_LEFT, AUTO[0], new Measured(0.1234, false, true), "TALONFX"));
     }
 
@@ -483,7 +482,7 @@ class SwerveCalibrationTest {
         assertEquals(Action.ABORT, r.update(null, false, true, same(0.1, 0.0, 0.0)));
         assertEquals(Routine.Step.IDLE, r.step());
         assertNull(r.result());
-        assertTrue(r.prompt().contains("cancelled"), r.prompt());
+        assertTrue(r.prompt().contains("canceled"), r.prompt());
 
         r.update(null, true, false, same(0.1, 0.0, 0.0));
         r.update(null, true, false, same(0.1, 0.0, 0.0));

@@ -38,7 +38,7 @@ import frc.robot.hardware.VisionBackend;
  *
  * ARCHITECTURE: this project is STATE-BASED, not command-based. The subsystems
  * are plain actuator classes with setpoint setters + getters; the
- * {@link frc.robot.Superstructure} state machine reads sensors and drives every
+ * {@link frc.robot.Superstructure} state machine drives every
  * mechanism to the right setpoint for the current robot state. There are no
  * Command factories or button-to-command bindings for mechanisms. (The WPILib
  * command framework is used only where an external tool requires it: PathPlanner
@@ -442,6 +442,10 @@ public final class Constants {
      * between the estimated pose and the path.
      */
     public static final class AutoConstants {
+        // How long autonomous is. It changes with the game: 20 s in 2026 (game manual, section 6.4,
+        // https://firstfrc.blob.core.windows.net/frc2026/Manual/HTML/2026GameManual.htm).
+        public static final double AUTO_SECONDS = 20.0; // FIXED (the game decides it)
+
         // NOT LIVE, and this one is a genuine gap rather than a decision about
         // safety. PathPlanner's PPHolonomicDriveController takes its PIDConstants
         // once, in AutoBuilder.configure at construction, and exposes no way to
@@ -904,7 +908,7 @@ public final class Constants {
         // Solve->release latency for shoot-on-move: robot acceleration projects
         // the release velocity this far ahead (indexer feed + one control cycle).
         // NOT LIVE: it is read inside the Superstructure's aiming solve, which is
-        // outside the mechanism subsystems this pass covers. See the report note.
+        // not one of the mechanism subsystems.
         public static final double RELEASE_LATENCY_SEC = 0.05; // TUNE
 
         // Smoothing time constant for the field-acceleration estimate that feeds
@@ -962,9 +966,9 @@ public final class Constants {
     // =========================================================================
     /**
      * A deploy-and-roll intake: a Motion Magic pivot (deploy/retract) plus a
-     * duty-cycle roller. Game-piece detection is NOT owned here - it comes from
-     * the {@link frc.robot.Sensors} subsystem (the intake beam-break), read by
-     * the {@link frc.robot.Superstructure}.
+     * duty-cycle roller. Game-piece detection is NOT owned here, and no
+     * sensor is wired in: {@link frc.robot.Sensors} shows how to add one to the
+     * {@link frc.robot.Superstructure}.
      */
     public static final class IntakeConstants {
         public static final Motor PIVOT_MOTOR = Hardware.MECHANISM_MOTOR;  // FIXED: type a motor here if this one differs
@@ -1021,7 +1025,7 @@ public final class Constants {
         // control that moved nothing, which is worse than no control at all.
         // Publishing them means the Superstructure calling a named method
         // (intake.runRollerIntake()) the way it already calls indexer.intake(),
-        // and that is a two-line change in a file outside this pass. Every other
+        // and that is a two-line change. Every other
         // roller in the template (indexer, end effector) IS live, because those
         // are already driven by named methods.
         public static final double ROLLER_INTAKE_SPEED = 0.8;  // TUNE duty cycle
@@ -1081,8 +1085,8 @@ public final class Constants {
     // =========================================================================
     /**
      * A conveyor/indexer roller that moves game pieces toward the shooter.
-     * Staging detection comes from the {@link frc.robot.Sensors} subsystem (the
-     * indexer beam-break), not from this class.
+     * No sensor is wired in: {@link frc.robot.Sensors} shows how to add one that
+     * tells when a piece is staged.
      */
     public static final class IndexerConstants {
         public static final Motor MOTOR = Hardware.MECHANISM_MOTOR; // FIXED: type a motor here if this one differs

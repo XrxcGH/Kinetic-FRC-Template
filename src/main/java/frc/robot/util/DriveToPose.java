@@ -16,8 +16,8 @@ import frc.robot.subsystems.swerve.Swerve;
  * pathfinder gets the robot close; this finishes the job (pathfinding alone ends
  * wherever its coarse grid ends, which is not "scored").
  *
- * The target is a blue-origin field pose - callers flip it for alliance BEFORE
- * constructing this (AutoAlign does).
+ * The target is a place on the field, for both alliances (the origin is always the blue
+ * corner). Nothing flips it: see {@link AutoAlign} for what that means on red.
  */
 public class DriveToPose extends Command {
 

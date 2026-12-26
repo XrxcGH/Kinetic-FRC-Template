@@ -87,7 +87,7 @@ public class ShooterIONeo implements ShooterIO {
             .positionConversionFactor(1.0 / ShooterConstants.GEAR_RATIO)
             .velocityConversionFactor(WHEEL_RPS_PER_MOTOR_RPM);
         applyGains(config, ShooterConstants.kP, ShooterConstants.kI, ShooterConstants.kD);
-        SparkUtil.tryUntilOk(5, () ->
+        SparkUtil.tryUntilOk(5, "Shooter motor " + motor.getDeviceId(), () ->
             motor.configure(config, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters));
     }
 
@@ -138,9 +138,9 @@ public class ShooterIONeo implements ShooterIO {
         kVVoltsPerRps = kV;
         SparkMaxConfig config = new SparkMaxConfig();
         applyGains(config, kP, kI, kD);
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Shooter top " + top.getDeviceId(), () ->
             top.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Shooter bottom " + bottom.getDeviceId(), () ->
             bottom.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }
 
@@ -152,9 +152,9 @@ public class ShooterIONeo implements ShooterIO {
         // 30 A). The stator value is for the TalonFX IOs and is not applied here.
         SparkMaxConfig config = new SparkMaxConfig();
         config.smartCurrentLimit((int) Math.round(supplyAmps));
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Shooter top " + top.getDeviceId(), () ->
             top.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Shooter bottom " + bottom.getDeviceId(), () ->
             bottom.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }
 

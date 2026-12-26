@@ -17,7 +17,7 @@ import frc.robot.Constants.SwerveConstants;
 /**
  * Writes the derived fields of {@code deploy/pathplanner/settings.json} from the
  * resolved hardware, so a motor or module swap in {@code Constants} is a
- * one-file edit (design 2.4.1). The Gradle task {@code syncPathPlannerSettings}
+ * one-file edit. The Gradle task {@code syncPathPlannerSettings}
  * runs it before {@code test} and before every deploy.
  *
  * <p>Only the derived keys change: {@code maxDriveSpeed}, {@code driveWheelRadius},

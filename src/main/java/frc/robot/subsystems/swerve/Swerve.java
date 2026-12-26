@@ -239,7 +239,7 @@ public class Swerve implements Subsystem {
                     + "differs from a Kraken, so re-check it after switching motors.")
             .build());
 
-    // ---- Frozen while the robot is enabled (safety contract rule 3) ----
+    // ---- Frozen while the robot is enabled ----
     // A current limit is what stands between a module stalled against a wall and
     // a cooked motor. Changing it mid-push - in either direction - changes how
     // hard the drivetrain is allowed to shove, under a driver who did not ask for
@@ -259,8 +259,8 @@ public class Swerve implements Subsystem {
             .constant("SwerveConstants.DRIVE_CURRENT_LIMIT")
             .describe("How much current each drive motor may pull. Lower it if the robot "
                     + "browns out, trips breakers or cooks a motor while shoving; raise it if "
-                    + "the robot cannot get out of its own way. Keep pathplanner/settings.json "
-                    + "in step with whatever you settle on. Takes effect the next time the "
+                    + "the robot cannot get out of its own way. Type the final number "
+                    + "into the constant; the build updates PathPlanner. Takes effect the next time the "
                     + "robot is disabled.")
             .build());
     private final LoggedTunableNumber turnCurrentLimit = new LoggedTunableNumber(
@@ -405,7 +405,7 @@ public class Swerve implements Subsystem {
         // Live tuning, pushed to all four modules at once. Non-short-circuit OR so
         // every tunable's change edge is consumed each loop; see
         // TUNING-PROTOCOL.md for why "||" would drop edits. Re-applying a config
-        // does not command motion, which is safety contract rule 4.
+        // does not command motion.
         if (driveKs.hasChanged() | driveKv.hasChanged() | driveKa.hasChanged() | driveKp.hasChanged()) {
             for (Module module : modules) {
                 module.setDriveGains(driveKs.get(), driveKv.get(), driveKa.get(), driveKp.get());
@@ -774,9 +774,14 @@ public class Swerve implements Subsystem {
     /** X-lock: point the wheels toward the center so the robot resists pushing. */
     public void stopWithX() {
         noteCommand(false);
+        SwerveModuleState[] setpoints = new SwerveModuleState[4];
+        SwerveModuleState[] optimized = new SwerveModuleState[4];
         for (int i = 0; i < 4; i++) {
-            modules[i].runSetpoint(new SwerveModuleState(0.0, SwerveConstants.MODULE_TRANSLATIONS[i].getAngle()));
+            setpoints[i] = new SwerveModuleState(0.0, SwerveConstants.MODULE_TRANSLATIONS[i].getAngle());
+            optimized[i] = modules[i].runSetpoint(setpoints[i]);
         }
+        moduleSetpoints = setpoints;
+        moduleSetpointsOptimized = optimized;
     }
 
     // ------------------------------------------------------------------

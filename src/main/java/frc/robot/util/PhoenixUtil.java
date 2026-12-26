@@ -19,7 +19,7 @@ import edu.wpi.first.wpilibj.RobotBase;
  *
  * Usage in an IO constructor:
  * <pre>
- *   PhoenixUtil.tryUntilOk(5, () -> motor.getConfigurator().apply(config));
+ *   PhoenixUtil.tryUntilOk(5, "Arm motor", () -> motor.getConfigurator().apply(config));
  * </pre>
  */
 public final class PhoenixUtil {
@@ -27,6 +27,15 @@ public final class PhoenixUtil {
 
     /** Held so the license alerts stay raised for the whole run. */
     private static final List<Alert> LICENSE_ALERTS = new ArrayList<>();
+
+    /** The same, and raises a lasting alert that names {@code device} when it never worked. */
+    public static boolean tryUntilOk(int maxAttempts, String device, Supplier<StatusCode> command) {
+        boolean ok = tryUntilOk(maxAttempts, command);
+        if (!ok) {
+            ConfigProblems.report(device);
+        }
+        return ok;
+    }
 
     /** Runs {@code command} until it returns an OK StatusCode or attempts run out. False means it never worked. */
     public static boolean tryUntilOk(int maxAttempts, Supplier<StatusCode> command) {

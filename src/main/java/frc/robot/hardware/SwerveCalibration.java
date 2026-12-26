@@ -21,7 +21,7 @@ import frc.robot.Constants.SwerveConstants.ModuleConfig;
 /**
  * The swerve encoder offsets and module inversions: where they come from, the
  * file the robot keeps them in, and the arithmetic of the Test-mode routine
- * that measures them (backends design 2.5).
+ * that measures them.
  *
  * <h2>Where each value comes from</h2>
  * A typed value in {@code SwerveConstants.FRONT_LEFT} and the others wins (a
@@ -328,7 +328,7 @@ public final class SwerveCalibration {
     }
 
     /**
-     * The cross-checks of design 2.5 step 6. A measured steer inversion that
+     * The cross-checks. A measured steer inversion that
      * disagrees with the preset's usual one is named. Four measured drive
      * inversions that are neither all the same nor left-and-right opposite mean
      * a wheel was probably pointed the wrong way. Neither overrides the
@@ -501,14 +501,12 @@ public final class SwerveCalibration {
     }
 
     /**
-     * The paste-ready line for one module, in the style of the tuning
-     * snapshot: the measured values, and the Java line to paste over the
-     * module's configuration to pin them in source control. The line names the
-     * motor family the inversions were measured with.
+     * The Java line for one module, to paste over the same line in {@code SwerveConstants},
+     * which pins the measured values in source control. It names the motor family the
+     * inversions were measured with.
      */
     public static String pasteLine(Corner corner, ModuleConfig ids, Measured m, String motorFamily) {
-        return corner.name() + " offset = " + fmt(m.offsetRotations()) + ", driveInverted = " + m.driveInverted()
-            + ", turnInverted = " + m.turnInverted() + "  -> " + corner.field() + " = new ModuleConfig("
+        return "public static final ModuleConfig " + corner.name() + " = new ModuleConfig("
             + ids.driveId() + ", " + ids.turnId() + ", " + ids.cancoderId() + ", " + fmt(m.offsetRotations()) + ", "
             + m.driveInverted() + ", " + m.turnInverted() + ", " + quote(motorFamily) + ");";
     }
@@ -598,7 +596,7 @@ public final class SwerveCalibration {
             }
             if (gate != null || cancel) {
                 step = Step.IDLE;
-                prompt = "Swerve calibration stopped: " + (gate != null ? gate : "cancelled.")
+                prompt = "Swerve calibration stopped: " + (gate != null ? gate : "canceled.")
                     + " Nothing was stored, and the modules are back as they were.";
                 return Action.ABORT;
             }

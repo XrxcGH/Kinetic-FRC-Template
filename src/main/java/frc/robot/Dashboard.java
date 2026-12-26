@@ -34,6 +34,7 @@ import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 import edu.wpi.first.wpilibj.util.Color;
 import edu.wpi.first.wpilibj.util.Color8Bit;
 
+import frc.robot.Constants.LoggingConstants.Mode;
 import frc.robot.Constants.Hardware;
 import frc.robot.Constants.LoggingConstants;
 import frc.robot.Constants.ShooterConstants;
@@ -42,6 +43,7 @@ import frc.robot.auto.AutoComposer;
 import frc.robot.hardware.Gyro;
 import frc.robot.hardware.VisionBackend;
 import frc.robot.util.AllianceFlipUtil;
+import frc.robot.util.ConfigProblems;
 import frc.robot.util.TuningManifest;
 import frc.robot.util.TuningSwitch;
 import frc.robot.subsystems.arm.Arm;
@@ -502,7 +504,7 @@ public class Dashboard {
         }
         mechanismDisconnectedAlert.set(!disconnected.isEmpty());
 
-        gyroDisconnectedAlert.set(gyroMissing(Hardware.GYRO, swerve.isGyroConnected()));
+        gyroDisconnectedAlert.set(gyroMissing(Hardware.GYRO, SIMULATED, swerve.isGyroConnected()));
         modulesDisconnectedAlert.set(!swerve.areModulesConnected());
         String refusal = swerve.getCalibrationRefusal();
         if (!refusal.isEmpty()) {
@@ -579,7 +581,8 @@ public class Dashboard {
             || turret.isZeroLost() || intake.isZeroLost() || climber.isZeroLost();
         boolean ready = disconnected.isEmpty()
             && !zeroLost
-            && !gyroMissing(Hardware.GYRO, swerve.isGyroConnected())
+            && !ConfigProblems.any()
+            && !gyroMissing(Hardware.GYRO, SIMULATED, swerve.isGyroConnected())
             && swerve.areModulesConnected()
             && !swerve.isDriveRefused()
             && dsAttached
@@ -595,9 +598,11 @@ public class Dashboard {
      * True when a gyro is fitted and not answering. {@code GYRO = NONE} is a
      * choice (the heading comes from the wheels, and the boot check warns about
      * it), not a fault, so it raises no gyro alert and does not hold
-     * Driver/Ready false for the whole match.
+     * Driver/Ready false for the whole match. The simulation has no gyro either.
      */
-    static boolean gyroMissing(Gyro fitted, boolean connected) {
-        return fitted != Gyro.NONE && !connected;
+    static boolean gyroMissing(Gyro fitted, boolean simulated, boolean connected) {
+        return fitted != Gyro.NONE && !simulated && !connected;
     }
+
+    private static final boolean SIMULATED = LoggingConstants.getMode() == Mode.SIM;
 }

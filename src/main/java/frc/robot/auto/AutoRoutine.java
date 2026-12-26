@@ -39,7 +39,7 @@ import edu.wpi.first.wpilibj2.command.Commands;
  * directory, a path that will not parse, an action given the wrong number of
  * numbers, or an empty routine are all reported on the dashboard while the robot
  * is still sitting still. An auto that fails silently at second three of a match
- * is the worst possible outcome, and it is the thing this pass exists to prevent.
+ * is the worst possible outcome, and it is the thing this check exists to prevent.
  *
  * <p>Compiling touches nothing but files and strings. It builds no command, and
  * it schedules nothing. See {@link #toCommand()} for the one place a command is
@@ -58,7 +58,7 @@ public final class AutoRoutine {
     /**
      * The most steps one routine may have.
      *
-     * <p>Autonomous is fifteen seconds long. Thirty-two steps is already more than
+     * <p>Autonomous is twenty seconds long. Thirty-two steps is already more than
      * anybody can drive in that time, so this is not a limit a real routine meets;
      * it is a limit that keeps a pasted novel, a client bug, or a stuck key from
      * turning into a validation pass that loads a thousand path files every time
