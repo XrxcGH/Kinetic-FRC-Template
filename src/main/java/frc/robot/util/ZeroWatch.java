@@ -13,6 +13,10 @@ import edu.wpi.first.wpilibj.Timer;
  * reads 0, and the next command drives it far too high, past soft limits that moved
  * with the same wrong zero.
  *
+ * <p>A CAN wire that is loose for a moment can look the same: when the mechanism really
+ * moved more than a quarter of its travel meanwhile (it sank, or somebody pushed it), it
+ * is switched off too. That is on purpose, because nobody can tell the two apart.
+ *
  * <p>Once that happens the mechanism stays switched off, with an alert that names it.
  * Only a person can say where it really is, so nothing here turns it on again.
  */

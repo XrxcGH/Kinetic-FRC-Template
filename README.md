@@ -1179,6 +1179,23 @@ before you trust them:
 - **Snapping to the tags.** Tested with made-up camera frames, not with a camera.
 - **Devices that answer late or refuse a setting.** The simulator cannot make a real
   motor controller do that. The refusal is tested with a fake one.
+- **Motor controllers and gyros that restart.** The simulator cannot cut their power, so
+  three things were never tried: the restart reports of real devices, a SPARK that gets
+  its live tuning values again, and a SPARK steer motor that gets its angle again from the
+  CANcoder. Check a SPARK swerve like this, before your first event:
+  1. Robot on blocks, wheels off the floor, hands and sleeves away from the wheels, one
+     person with a finger on Enter. Enable teleop, and push the stick forward a little.
+  2. A second person, who stays at the power distribution board, pulls the breaker of
+     **one steer motor**. That wheel must stop steering.
+  3. They push the breaker in again. The wheel must stand still for a moment, then point
+     the same way as the other three, and roll again. The console names the SPARK.
+  4. If it points another way, disable, and do not drive until you know why.
+- **A mechanism that is switched off after a loose CAN wire.** When a motor controller
+  was gone for a moment and the mechanism is more than a quarter of its travel away
+  afterward, the robot cannot tell a real movement from a lost zero, so it switches the
+  mechanism off. Put it in its start position, and turn the robot off and on.
+- **How far the robot rolls after an auto was stopped.** The simulated numbers are next to
+  `MAX_AUTO_CORRECTION_METERS`. Real wheels on real carpet brake differently.
 - **Test mode while disabled.** The calibration routine runs when the Driver
   Station is in Test and the robot is disabled. It relies on the Driver Station
   reporting Test while disabled; if the prompt says to select Test mode when you
