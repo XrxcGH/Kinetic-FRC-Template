@@ -628,6 +628,49 @@ class ControllerRestartTest {
         }
     }
 
+    /**
+     * The robot was hit, the driver set the heading, and drove on for long. The gyro knows the whole turn, but
+     * nobody knows that the hit came before the set, so its angle must not be used, however far the robot drove.
+     */
+    @Test
+    void aHeadingThatIsSetAfterAHitStaysHoweverLongTheRobotDrivesOn() {
+        gyro.yawDeg = 0.0;
+        drive(0.0, 0.0, 5);
+        swerve.zeroHeading();
+        gyro.connected = false;
+        drive(1.0, 0.0, 25);
+        gyro.yawDeg += 90.0;
+        swerve.zeroHeading();
+        drive(1.0, 90.0, 1000);
+        gyro.connected = true;
+        drive(0.0, 0.0, 5);
+        assertTrue(headingError(1800.0) < 1.0, heading());
+        // The wheels alone drift, so the driver has to check, and has to know the button.
+        assertTrue(swerve.gyroWarning().contains("check that forward is still forward"), swerve.gyroWarning());
+        assertTrue(swerve.gyroWarning().contains("press the left bumper"), swerve.gyroWarning());
+    }
+
+    /** A swerve motor was silent in the gap too, but the tags agreed after it was back. */
+    @Test
+    void tagsAfterASilentMotorAreNews() {
+        gyro.yawDeg = 0.0;
+        drive(0.0, 0.0, 5);
+        swerve.zeroHeading();
+        gyro.connected = wheels[0].connected = false;
+        drive(0.0, 0.0, 5);
+        wheels[0].connected = true;
+        gyro.yawDeg += 90.0; // carried
+        for (int i = 0; i < 400; i++) {
+            swerve.addVisionMeasurement(new Pose2d(swerve.getPose().getTranslation(), Rotation2d.fromDegrees(90.0)),
+                Timer.getTimestamp(), VecBuilder.fill(0.1, 0.1, 0.1));
+            loop(swerve::periodic, 1);
+        }
+        assertTrue(headingError(90.0) < 1.0, "before the gyro is back: " + heading());
+        gyro.connected = true;
+        drive(0.0, 0.0, 5);
+        assertTrue(headingError(90.0) < 1.0, heading());
+    }
+
     /** The gyro restarts in the gap and says so. In the gap after that it is right again. */
     @Test
     void aRestartEndsWhatWasSetWithoutTheGyro() {

@@ -485,6 +485,9 @@ public class Swerve implements Subsystem {
             && (!usingGyro || apartFromGyroDeg() > SwerveConstants.GYRO_STEP_DEG);
         boolean useGyro = gyroAnswers && loopsWithoutGyro == 0 && !gyroReturns;
         wheelsKnow = areModulesConnected() && (wheelsKnow || useGyro);
+        if (gyroSeen && !usingGyro && !areModulesConnected()) {
+            tagsApartDeg.clear(); // nobody counts now, so only what the tags say after this is news
+        }
         if (useGyro) {
             sampleCount = Math.min(sampleCount, gyroInputs.odometryYawPositions.length);
         }
@@ -1005,8 +1008,7 @@ public class Swerve implements Subsystem {
      */
     private void takeBackGyro() {
         Rotation2d yaw = newestGyroYaw();
-        // The tags count only when the wheels missed nothing after them.
-        boolean setMeanwhile = headingSetWithoutGyro || !usingGyro && wheelsKnow && tagsAgree();
+        boolean setMeanwhile = headingSetWithoutGyro || !usingGyro && tagsAgree();
         headingSetWithoutGyro = false;
         if (!gyroSeen) {
             // The first answer since the code started. A heading that is already set stays.
@@ -1031,9 +1033,12 @@ public class Swerve implements Subsystem {
         }
         if (setMeanwhile) {
             // What the driver, an auto, or the tags said while it was gone is newer than its old angle.
+            // The gyro knows the turn of the whole gap, but not how much of it came before that moment.
             gyroOffset = rawGyroRotation.minus(yaw);
             odometryReplay.gyroFollowsHeading(yaw);
-            warnAboutGyro("The gyro was gone for a moment. The heading that was set meanwhile stays. Check its wires.");
+            warnAboutGyro("The gyro was gone for a moment. The heading that was set meanwhile stays, and only the "
+                + "wheels counted since then. Check the gyro's wires, and check that forward is still forward. If it is "
+                + "not, point the robot away from the driver and press the left bumper.");
             return;
         }
         rawGyroRotation = yaw.plus(gyroOffset);
