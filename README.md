@@ -1148,7 +1148,7 @@ AdvantageScope. The drivetrain runs on `ModuleIOSim` (a WPILib `DCMotorSim` per
 module, built from the resolved motors), so the robot drives and its odometry
 tracks in simulation.
 
-`./gradlew test` (also run by `build`) runs 52 test classes. They keep passing when you
+`./gradlew test` (also run by `build`) runs 54 test classes. They keep passing when you
 type in your own hardware: the ones that need exact numbers use a fixed robot
 (`ReferenceRobot`). A failure that names one of your constants is about your robot.
 Among them:
