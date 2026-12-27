@@ -1,0 +1,59 @@
+package frc.robot.util;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import org.junit.jupiter.api.Test;
+
+/** A broken wire must not set the zero of a raised mechanism. */
+class HomeSwitchTest {
+
+    /** How often the switch says "just reached" on this way. It is really pressed below {@code at}. */
+    private static int reached(boolean normallyOpen, double wireBreaksAt, double at, double... positions) {
+        HomeSwitch home = new HomeSwitch(normallyOpen, 0.0, 1.0, true);
+        int times = 0;
+        boolean broken = false;
+        for (double position : positions) {
+            broken |= Math.abs(position - wireBreaksAt) < 0.01;
+            boolean closed = normallyOpen == (position <= at);
+            times += home.justReached(broken || !closed, position) ? 1 : 0; // an open circuit reads true
+        }
+        return times;
+    }
+
+    @Test
+    void itIsReachedOnceEachTimeItComesDown() {
+        for (boolean normallyOpen : new boolean[] {false, true}) {
+            assertEquals(2, reached(normallyOpen, 99, 0.3, 0.0, 5.0, 38.0, 5.0, 0.6, 0.2, 0.1, 0.1, 5.0, 0.2),
+                "normally open: " + normallyOpen);
+            assertEquals(0, reached(normallyOpen, 99, 0.3, 0.0, 0.0, 0.2, 5.0), "it starts there and goes up");
+            assertEquals(0, reached(normallyOpen, 99, 20.0, 38.0, 21.0, 19.0, 0.5), "pressed far from the start");
+        }
+    }
+
+    @Test
+    void aBrokenWireIsNoHome() {
+        for (boolean normallyOpen : new boolean[] {false, true}) {
+            assertEquals(0, reached(normallyOpen, 38.0, 0.3, 0.0, 20.0, 38.0, 38.0, 20.0, 0.2), "raised");
+            assertEquals(0, reached(normallyOpen, 20.0, 0.3, 38.0, 20.0, 5.0, 0.2), "on its way down");
+            assertEquals(0, reached(normallyOpen, 0.8, 0.3, 0.0, 0.5, 0.8, 5.0), "near the start, on its way up");
+        }
+    }
+
+    /** The switch answers in every loop, but a new position does not always come. */
+    @Test
+    void aPositionThatIsOneLoopOldIsNoStop() {
+        HomeSwitch home = new HomeSwitch(false, 0.0, 1.0, true);
+        home.justReached(false, 5.0);
+        home.justReached(false, 0.6);
+        assertEquals(true, home.justReached(true, 0.6));
+    }
+
+    @Test
+    void aSwitchAtTheUpperEnd() {
+        HomeSwitch home = new HomeSwitch(false, 90.0, 3.0, false);
+        home.justReached(false, 80.0);
+        assertEquals(true, home.justReached(true, 88.0));
+        home.justReached(false, 89.0);
+        assertEquals(false, home.justReached(true, 88.5), "it moves away");
+    }
+}

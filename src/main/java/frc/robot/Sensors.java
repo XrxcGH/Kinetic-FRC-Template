@@ -80,26 +80,26 @@ package frc.robot;
  * ---------------------------------------------------------------------------
  *  2) LIMIT SWITCH  (digital, DIO) - hard-stop / home detection
  * ---------------------------------------------------------------------------
- *  Integration: detect an arm/wrist/elevator at a hard stop to zero its encoder.
- *  Change: DIO_PORT; NORMALLY_OPEN per your switch. Wired between signal and
- *  ground, an open switch reads true. So a normally OPEN switch reads false when
- *  pressed, and a normally CLOSED one reads true. Prefer normally closed: a broken
- *  wire then reads "pressed" all the time, and the edge below never comes again. A
- *  broken wire on a normally open switch just looks like "not pressed" for ever.
+ *  Integration: correct the count of an arm/wrist/elevator that is a little off,
+ *  each time it comes back to its hard stop.
+ *  Change: DIO_PORT, NORMALLY_OPEN, and which mechanism. Wire the switch between
+ *  signal and ground. A broken wire then looks like "pressed" on a normally CLOSED
+ *  switch, also while the mechanism is raised, and like "never pressed" on a normally
+ *  OPEN one. util/HomeSwitch.java therefore believes the switch only when the mechanism
+ *  is moving toward it and already counts within a few inches or degrees of it.
  *
  *    import edu.wpi.first.wpilibj.DigitalInput;
+ *    import frc.robot.util.HomeSwitch;
  *    private final DigitalInput limit = new DigitalInput(DIO_PORT);
- *    public boolean atHardStop() { return NORMALLY_OPEN ? !limit.get() : limit.get(); }
- *    // Set the zero once, when the switch goes from not pressed to pressed. Every
- *    // loop would also reset the target, so the mechanism could never leave:
- *    private boolean wasAtHardStop = true; // pressed at startup is no edge
+ *    // The place of the switch, how much it may correct, and true: it is at the lower end.
+ *    private final HomeSwitch home = new HomeSwitch(NORMALLY_OPEN, 0.0, 1.0, true);
  *    // in Superstructure.periodic(), after the mechanisms:
- *    //   boolean at = atHardStop();
- *    //   if (at && !wasAtHardStop) { elevator.resetEncoder(); } // or arm, wrist
- *    //   wasAtHardStop = at;
+ *    //   boolean reached = home.justReached(limit.get(), elevator.getPositionInches());
+ *    //   if (reached && !elevator.isZeroLost()) { elevator.resetEncoder(); } // or arm, wrist
  *    // resetEncoder() sets the ELEVATOR to 0, and the ARM and WRIST to START_ANGLE, so
  *    // the switch must be where the mechanism rests at power-up. Never call only
  *    // io.resetPosition(): the zero check then takes the jump for a lost zero.
+ *    // Do not leave out isZeroLost(): a count that is lost can say anything.
  *    // Tip: a Kraken can also use a hardware reverse/forward limit via
  *    // HardwareLimitSwitchConfigs (config.HardwareLimitSwitch.*), no DIO needed.
  *
