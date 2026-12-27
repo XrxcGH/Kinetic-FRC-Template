@@ -14,6 +14,7 @@ import com.pathplanner.lib.config.ModuleConfig;
 import com.pathplanner.lib.config.PIDConstants;
 import com.pathplanner.lib.config.RobotConfig;
 import com.pathplanner.lib.controllers.PPHolonomicDriveController;
+import com.pathplanner.lib.trajectory.PathPlannerTrajectoryState;
 import com.pathplanner.lib.util.DriveFeedforwards;
 
 import org.littletonrobotics.junction.AutoLog;
@@ -390,7 +391,12 @@ public class Swerve implements Subsystem {
                 (speeds, feedforwards) -> runVelocity(speeds, feedforwards), // wheel-force FF applied per module
                 new PPHolonomicDriveController(
                     new PIDConstants(AutoConstants.TRANSLATION_kP, AutoConstants.TRANSLATION_kI, AutoConstants.TRANSLATION_kD),
-                    new PIDConstants(AutoConstants.ROTATION_kP, AutoConstants.ROTATION_kI, AutoConstants.ROTATION_kD)),
+                    new PIDConstants(AutoConstants.ROTATION_kP, AutoConstants.ROTATION_kI, AutoConstants.ROTATION_kD)) {
+                    @Override
+                    public ChassisSpeeds calculateRobotRelativeSpeeds(Pose2d pose, PathPlannerTrajectoryState target) {
+                        return super.calculateRobotRelativeSpeeds(limitPathError(pose, target.pose), target);
+                    }
+                },
                 config,
                 // The ONE alliance-flip answer (latched; see AllianceFlipUtil) -
                 // never a second hand-written supplier.
@@ -399,6 +405,15 @@ public class Swerve implements Subsystem {
         } catch (Exception ex) {
             DriverStation.reportError("Failed to build the PathPlanner config and configure AutoBuilder", ex.getStackTrace());
         }
+    }
+
+    /** The pose for the path controller: never so far from the target that the correction would
+     *  be faster than {@link AutoConstants#MAX_PATH_CORRECTION_MPS}. */
+    private static Pose2d limitPathError(Pose2d pose, Pose2d target) {
+        Translation2d error = pose.getTranslation().minus(target.getTranslation());
+        double share = AutoConstants.MAX_PATH_CORRECTION_MPS / (AutoConstants.TRANSLATION_kP * error.getNorm());
+        return share < 1.0
+            ? new Pose2d(target.getTranslation().plus(error.times(share)), pose.getRotation()) : pose;
     }
 
     /** Refresh IO, update odometry from every high-frequency sample, log. Called each loop. */

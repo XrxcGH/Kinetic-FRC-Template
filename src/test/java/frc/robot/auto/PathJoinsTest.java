@@ -1,0 +1,109 @@
+package frc.robot.auto;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.pathplanner.lib.auto.NamedCommands;
+
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import edu.wpi.first.hal.HAL;
+import edu.wpi.first.wpilibj2.command.CommandScheduler;
+import edu.wpi.first.wpilibj2.command.Commands;
+
+import frc.robot.subsystems.swerve.GyroIO;
+import frc.robot.subsystems.swerve.ModuleIO;
+import frc.robot.subsystems.swerve.Swerve;
+
+/** Which gaps between two paths are found, and which autos must never be refused. */
+class PathJoinsTest {
+
+    // A ends at (5, 4), and B starts at (2, 4), 3 m away. BACK goes from the one to the other.
+    private static final String A = path("Test - Straight 3m");
+    private static final String B = path("Test - Strafe 2m");
+    private static final String BACK = path("Test - Back To Strafe");
+    private static final String WAIT = "{\"type\": \"wait\", \"data\": {\"waitTime\": 1.0}}";
+    private static final String STANDS = named("PathJoinsTest stands");
+    private static final String DRIVES = named("PathJoinsTest drives");
+
+    @BeforeAll
+    static void build() {
+        assertTrue(HAL.initialize(500, 0));
+        Swerve swerve = new Swerve(new GyroIO() {}, new ModuleIO() {}, new ModuleIO() {}, new ModuleIO() {},
+            new ModuleIO() {});
+        NamedCommands.registerCommand("PathJoinsTest stands", Commands.none());
+        NamedCommands.registerCommand("PathJoinsTest drives", Commands.runOnce(() -> { }, swerve));
+    }
+
+    @AfterAll
+    static void close() {
+        CommandScheduler.getInstance().unregisterAllSubsystems();
+        HAL.shutdown();
+    }
+
+    private static String path(String name) {
+        return "{\"type\": \"path\", \"data\": {\"pathName\": \"" + name + "\"}}";
+    }
+
+    private static String named(String name) {
+        return "{\"type\": \"named\", \"data\": {\"name\": \"" + name + "\"}}";
+    }
+
+    private static String group(String type, String... commands) {
+        return "{\"type\": \"" + type + "\", \"data\": {\"commands\": [" + String.join(",", commands) + "]}}";
+    }
+
+    private static String check(String... commands) throws Exception {
+        return PathJoins.problemInAuto("{\"command\": " + group("sequential", commands) + ", \"choreoAuto\": false}");
+    }
+
+    private static void refused(String... commands) throws Exception {
+        assertEquals("the end of 'Test - Straight 3m' is 3.0 m from the start of 'Test - Strafe 2m'. "
+            + "Make the two paths join, or put a path between them.", check(commands), String.join("\n", commands));
+    }
+
+    private static void accepted(String... commands) throws Exception {
+        assertEquals("", check(commands), String.join("\n", commands));
+    }
+
+    @Test
+    void aGapIsFoundWhateverStandsBetweenThePaths() throws Exception {
+        refused(A, B);
+        refused(A, WAIT, STANDS, named("Not Registered"), named(""), B);
+        refused(A, group("parallel", WAIT, STANDS), group("race", WAIT, STANDS), group("deadline", WAIT, STANDS), B);
+        refused(BACK, A, B);
+    }
+
+    @Test
+    void aGapIsFoundInsideAndBesideGroups() throws Exception {
+        refused(group("sequential", A), group("sequential", WAIT, B));
+        refused(group("parallel", A, WAIT), group("parallel", WAIT, B));
+        refused(group("deadline", A, STANDS), B);
+        refused(A, group("race", WAIT, B));
+        refused(A, group("deadline", WAIT, B));
+        refused(group("race", group("sequential", A, B), WAIT)); // B only starts when A came to its end
+        refused(group("race", A), B);
+    }
+
+    @Test
+    void pathsThatJoinAreAccepted() throws Exception {
+        accepted(A);
+        accepted(A, BACK, B);
+        accepted(A, WAIT, STANDS, BACK, group("parallel", B, STANDS));
+        accepted(path("Example Path"), path("Test - Back To Square")); // 0.2 m apart
+    }
+
+    /** Nobody can know where the robot is then, so the auto may well be right. */
+    @Test
+    void whatCannotBeKnownIsNotRefused() throws Exception {
+        accepted(A, DRIVES, B);
+        accepted(A, group("parallel", WAIT, DRIVES), B);
+        accepted(group("race", A, WAIT), B);
+        accepted(group("deadline", WAIT, A), B);
+        accepted(group("race", group("sequential", WAIT, A), STANDS), B);
+        accepted(A, group("sometype"), DRIVES, B);
+        accepted();
+    }
+}

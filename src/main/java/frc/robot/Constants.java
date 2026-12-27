@@ -459,9 +459,17 @@ public final class Constants {
         // The auto does not run when the AprilTags put the robot farther than this
         // from the start of its first path: the wrong auto or alliance is selected,
         // or the robot is in the wrong place. Path following would otherwise drive
-        // that whole distance at full speed. 1 m leaves room for sloppy placement.
+        // that whole distance. 1 m leaves room for sloppy placement. The auto does not
+        // run either when two of its paths are farther apart than this (see PathJoins).
         // How it fits with the other distances: see "Gross-outlier gate" in VisionConstants.
         public static final double MAX_START_ERROR_METERS = 1.0; // TUNE
+
+        // How fast the robot goes back to its path when it is beside it, for example
+        // after a collision. This comes on top of the speed of the path. Without it the
+        // speed is TRANSLATION_kP times the distance, which is full speed from about
+        // 1.2 m on. With a kP of 5, an error of up to 0.3 m is corrected as if there
+        // were no limit.
+        public static final double MAX_PATH_CORRECTION_MPS = 1.5; // TUNE
     }
 
     // =========================================================================

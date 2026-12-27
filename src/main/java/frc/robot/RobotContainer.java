@@ -1,6 +1,7 @@
 package frc.robot;
 
 import java.io.File;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -36,6 +37,7 @@ import frc.robot.Superstructure.SuperState;
 import frc.robot.auto.AutoAction;
 import frc.robot.auto.AutoComposer;
 import frc.robot.auto.AutoGuard;
+import frc.robot.auto.PathJoins;
 import frc.robot.hardware.Backends;
 import frc.robot.hardware.Resolved;
 import frc.robot.util.AllianceFlipUtil;
@@ -567,8 +569,8 @@ public class RobotContainer {
         // nominal start pose. (The autos themselves no longer reset odometry:
         // "resetOdom": false in every .auto.)
         seedAutoStartPoseIfNeeded(selected);
-        // The path controller drives toward the path as fast as the robot can go,
-        // so a robot that is meters from the start would race across the field.
+        // The path controller drives straight to the path, whatever is in the way, so
+        // a robot that is meters from the start would cross the field.
         // Standing still is safer.
         String problem = getAutoStartProblem();
         if (!problem.isEmpty()) {
@@ -602,7 +604,8 @@ public class RobotContainer {
      * this while the robot is still disabled, so there is time to fix it.
      *
      * <p>PathPlanner autos, Choreo trajectories, and the composed routine all count,
-     * on both alliances. An auto whose files cannot be read is a problem too.
+     * on both alliances. An auto whose files cannot be read, or whose paths do not
+     * join (see {@link PathJoins}), is a problem too.
      */
     String getAutoStartProblem() {
         List<Pose2d> path = getAutoPreviewPoses();
@@ -706,7 +709,7 @@ public class RobotContainer {
     private boolean previewFlipped = false;
     private int previewRoutineRevision = -1;
     private List<Pose2d> previewPoses = List.of();
-    private String previewProblem = ""; // why the selected auto's files cannot be read, or ""
+    private String previewProblem = ""; // why the selected auto cannot be used, or ""
 
     /**
      * Poses of the currently-selected auto, for the Elastic field preview
@@ -769,14 +772,20 @@ public class RobotContainer {
         return PathPlannerAuto.getPathGroupFromAutoFile(optionName);
     }
 
-    /** Why this auto's files cannot be used, or "". Such an auto does not run, and must not look fine. */
+    /** Why this auto cannot be used, or "": its files cannot be read, or its paths do not join. Such an
+     *  auto does not run, and must not look fine. */
     static String autoFileProblem(String optionName) {
         if (optionName == null || optionName.equals("None")) {
             return "";
         }
         try {
             readAutoPaths(optionName);
-            return "";
+            if (optionName.startsWith(CHOREO_PREFIX)) {
+                return "";
+            }
+            String gap = PathJoins.problemInAuto(Files.readString(
+                Filesystem.getDeployDirectory().toPath().resolve("pathplanner/autos/" + optionName + ".auto")));
+            return gap.isEmpty() ? "" : "Autonomous will not drive: in '" + optionName + "', " + gap;
         } catch (Exception ex) {
             return "Autonomous will not drive: the files of '" + optionName + "' cannot be read (" + ex
                 + "). Open it in PathPlanner or Choreo, save it, and deploy again.";

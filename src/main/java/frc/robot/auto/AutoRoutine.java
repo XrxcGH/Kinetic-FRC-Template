@@ -24,8 +24,10 @@ import edu.wpi.first.wpilibj2.command.Commands;
  *   action: Aim
  *   action: Shoot
  *   action: Wait(0.5)
- *   choreo: Demo
  * </pre>
+ *
+ * <p>A Choreo trajectory is {@code choreo: Demo}. Each path starts where the one
+ * before it ends (see {@link PathJoins}).
  *
  * <p>It is text, one step per line, rather than JSON, because the person editing
  * it is standing in a pit with a laptop and a text box. A line they can read out
@@ -36,14 +38,16 @@ import edu.wpi.first.wpilibj2.command.Commands;
  * <h2>Validated while DISABLED, before anything runs</h2>
  * {@link #compile} resolves every name against {@link AutoCatalog} and loads
  * every path file. A misspelled step, a path that was deleted from the deploy
- * directory, a path that will not parse, an action given the wrong number of
- * numbers, or an empty routine are all reported on the dashboard while the robot
- * is still sitting still. An auto that fails silently at second three of a match
- * is the worst possible outcome, and it is the thing this check exists to prevent.
+ * directory, a path that will not parse, two paths that do not join, an action
+ * given the wrong number of numbers, or an empty routine are all reported on the
+ * dashboard while the robot is still sitting still. An auto that fails silently at
+ * second three of a match is the worst possible outcome, and it is the thing this
+ * check exists to prevent.
  *
- * <p>Compiling touches nothing but files and strings. It builds no command, and
- * it schedules nothing. See {@link #toCommand()} for the one place a command is
- * made, and {@code Robot.autonomousInit} for the one place it is ever scheduled.
+ * <p>Compiling schedules nothing. It builds each action once, only to ask whether
+ * it drives, and throws it away. See {@link #toCommand()} for the one place the
+ * routine's command is made, and {@code Robot.autonomousInit} for the one place it
+ * is ever scheduled.
  */
 public final class AutoRoutine {
 
@@ -127,7 +131,36 @@ public final class AutoRoutine {
                 validate(step, catalog, problems, warnings);
             }
         }
+        if (problems.isEmpty()) {
+            checkJoins(steps, catalog, problems);
+        }
         return new AutoRoutine(source, catalog, steps, problems, warnings);
+    }
+
+    /** Each path must start where the path before it ends, unless an action between them drives. */
+    private static void checkJoins(List<AutoStep> steps, AutoCatalog catalog, List<String> problems) {
+        PathPlannerPath last = null;
+        for (AutoStep step : steps) {
+            if (step.path() == null) {
+                if (drives(catalog.action(step.name()), step)) {
+                    last = null;
+                }
+                continue;
+            }
+            String problem = last == null ? "" : PathJoins.problem(last, step.path());
+            if (!problem.isEmpty()) {
+                problems.add("line " + step.line() + ": " + problem);
+            }
+            last = step.path();
+        }
+    }
+
+    private static boolean drives(AutoAction action, AutoStep step) {
+        try {
+            return PathJoins.drives(action.build(step.params()));
+        } catch (RuntimeException ex) {
+            return true; // nothing is known about it, and AutoComposer.getAutonomousCommand reports the error
+        }
     }
 
     private static void parseLine(String rawLine, int line, List<AutoStep> steps,

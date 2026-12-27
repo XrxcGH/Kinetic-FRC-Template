@@ -135,6 +135,12 @@ final class RobotHarness {
 
     /** Composes a routine, as somebody at a dashboard would. */
     void compose(String steps) {
+        type(steps);
+        assertTrue(robot.autoComposer.isValid(), robot.autoComposer.report());
+    }
+
+    /** Types a routine that may be wrong. */
+    void type(String steps) {
         NetworkTableInstance.getDefault().getEntry(AutoComposer.STEPS_KEY).setString(steps);
         try { // AdvantageKit's logger reads the topic on a robot
             var input = AutoComposer.class.getDeclaredField("stepsInput");
@@ -144,7 +150,6 @@ final class RobotHarness {
             throw new IllegalStateException(ex);
         }
         run(0.1);
-        assertTrue(robot.autoComposer.isValid(), robot.autoComposer.report());
     }
 
     void setMode(Mode next) {
