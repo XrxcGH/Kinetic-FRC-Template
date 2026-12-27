@@ -1,8 +1,8 @@
 {
   "version": "2025.0",
   "waypoints": [
-    { "anchor": { "x": 3.2, "y": 4.0 }, "prevControl": null, "nextControl": { "x": 2.8, "y": 4.0 }, "isLocked": false, "linkedName": null },
-    { "anchor": { "x": 2.0, "y": 4.0 }, "prevControl": { "x": 2.4, "y": 4.0 }, "nextControl": null, "isLocked": false, "linkedName": null }
+    { "anchor": { "x": 3.5, "y": 4.0 }, "prevControl": null, "nextControl": { "x": 3.0, "y": 4.0 }, "isLocked": false, "linkedName": null },
+    { "anchor": { "x": 2.0, "y": 4.0 }, "prevControl": { "x": 2.5, "y": 4.0 }, "nextControl": null, "isLocked": false, "linkedName": null }
   ],
   "rotationTargets": [],
   "constraintZones": [],

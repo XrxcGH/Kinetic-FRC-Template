@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.File;
 import java.util.List;
 
 import com.pathplanner.lib.auto.AutoBuilder;
@@ -17,17 +18,22 @@ import org.junit.jupiter.api.Test;
 import edu.wpi.first.hal.AllianceStationID;
 import edu.wpi.first.math.geometry.Pose2d;
 import edu.wpi.first.math.geometry.Rotation2d;
+import edu.wpi.first.math.kinematics.ChassisSpeeds;
+import edu.wpi.first.wpilibj.Filesystem;
 import edu.wpi.first.wpilibj2.command.CommandScheduler;
 import edu.wpi.first.wpilibj2.command.Commands;
 
 import frc.robot.RobotHarness.Mode;
 import frc.robot.auto.AutoAction;
 import frc.robot.auto.AutoComposer;
+import frc.robot.subsystems.swerve.Swerve;
 
 /**
  * The paths of an auto must join. Where they do not, the path controller took the
  * whole gap for an error and drove it at the top speed of the robot: "Test - Full
  * Suite" went back 3 m at 6 m/s between two paths that are limited to 3 m/s.
+ *
+ * <p>And every path must really be driven: PathPlanner plans one of 0.2 m to take no time.
  */
 class AutoJoinTest {
 
@@ -35,6 +41,7 @@ class AutoJoinTest {
     private static final String GAP = "path: Test - Straight 3m\naction: Wait(0.5)\npath: Test - Strafe 2m";
 
     private static RobotHarness h;
+    private static double turnedDeg; // by the auto that fastest() ran, counterclockwise
 
     @BeforeAll static void build() { h = new RobotHarness(); }
     @AfterAll static void close() { h.close(); }
@@ -43,9 +50,12 @@ class AutoJoinTest {
     /** Runs the auto to its end, and returns the highest speed on the way, m/s. */
     private static double fastest(double maxSeconds) {
         double fastest = 0.0;
+        turnedDeg = 0.0;
         h.setMode(Mode.AUTO);
         for (double t = 0.0; t < maxSeconds; t += Constants.LOOP_PERIOD_SECS) {
+            Rotation2d before = h.pose().getRotation();
             h.run(Constants.LOOP_PERIOD_SECS);
+            turnedDeg += t == 0.0 ? 0.0 : h.pose().getRotation().minus(before).getDegrees(); // the start sets the pose
             fastest = Math.max(fastest, h.speed());
             if (t > 0.1 && CommandScheduler.getInstance().requiring(h.robot.swerve) == null) {
                 return fastest;
@@ -74,6 +84,26 @@ class AutoJoinTest {
     }
 
     @Test
+    void everyShippedPathTakesTime() throws Exception {
+        File[] files = new File(Filesystem.getDeployDirectory(), "pathplanner/paths").listFiles();
+        assertTrue(files.length > 0);
+        for (File file : files) {
+            PathPlannerPath path = PathPlannerPath.fromPathFile(file.getName().replace(".path", ""));
+            double seconds = path.generateTrajectory(new ChassisSpeeds(), path.getIdealStartingState().rotation(),
+                Swerve.pathPlannerConfig()).getTotalTimeSeconds();
+            assertTrue(seconds > 0.5, path.name + " takes " + seconds + " s");
+        }
+    }
+
+    @Test
+    void rotateInPlaceTurnsTheRobot() {
+        h.select("Test - Rotate In Place");
+        fastest(10.0);
+        System.out.println("[AutoJoinTest] Rotate In Place: " + turnedDeg + " degrees");
+        assertEquals(270.0, turnedDeg, 5.0);
+    }
+
+    @Test
     void theFullSuiteKeepsToTheSpeedOfItsPaths() {
         for (AllianceStationID station : new AllianceStationID[] {AllianceStationID.Blue1, AllianceStationID.Red1}) {
             h.reset(new Pose2d());
@@ -83,6 +113,7 @@ class AutoJoinTest {
             double fastest = fastest(40.0);
             System.out.println("[AutoJoinTest] Full Suite on " + station + ": " + fastest + " m/s");
             assertTrue(fastest > 2.0, "it drives: " + fastest);
+            assertEquals(360.0, turnedDeg, 10.0, "270 degrees, and 90 more on the way back");
             assertTrue(fastest < 3.0 + 0.3, "the paths are limited to 3 m/s, and it drove " + fastest);
             assertEquals(0.0, h.pose().getTranslation().getDistance(path.get(path.size() - 1).getTranslation()), 0.15);
         }
