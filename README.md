@@ -442,7 +442,8 @@ the module and the missing value. The simulator does not need a calibration.
       then Next. This measures the offsets.
    2. Turn **one wheel at a time** by hand, the one the prompt names, about a
       quarter turn counterclockwise, seen from above, then Next. Four times. This
-      measures the steer directions, and finds swapped CAN IDs.
+      measures the steer directions, and finds swapped CANcoder and steer motor IDs.
+      Swapped drive motor IDs need the check below.
    3. Point all four wheels straight forward again, then Next.
    4. Push the robot forward about 0.3 m in a straight line, then Next. This
       measures the drive directions.
@@ -450,6 +451,12 @@ the module and the missing value. The simulator does not need a calibration.
 The modules coast while the routine runs, so the wheels turn by hand. When it
 finishes, the robot writes the result to
 `/home/lvuser/calibration/swerve-offsets.json`, applies it, and may drive.
+
+**Check the drive motor IDs.** With the robot on blocks and **disabled**, roll one wheel
+forward by hand, and look at `Swerve/Module0/DrivePositionRad` to `Module3` in
+AdvantageScope (0 = front left, 1 = front right, 2 = back left, 3 = back right). Only the
+number of that wheel may change. Do this for all four. The calibration cannot see two swapped drive motors, and the
+robot would then turn badly while it drives.
 
 **Before it drives on the floor**, put the robot on blocks, enable teleop, and push
 the stick forward a little. All four wheels must point forward and roll forward. The
@@ -478,7 +485,7 @@ apply only while that family is fitted.
 - So does a module whose wheel was more than 10 degrees from straight while the robot
   was pushed, whose steer motor turned 20% more or less than its encoder (a wrong
   gear ratio), or whose wheel was turned while another wheel's encoder moved (swapped
-  CAN IDs).
+  CANcoder or steer motor IDs).
 - **Every start of the robot code:** each device must accept its settings, and a SPARK
   module must know its steering angle from the CANcoder. If one does not, no wheel
   drives, an alert names the module and the device, and the robot tries again while it
@@ -571,7 +578,7 @@ one line, and each has a comment in its own file explaining it:
 | **Not breaking things** | Current limits on every motor from the fitted motor, automatic intake jam clearing, and a boot seed that survives a code redeploy (it waits for the motor controller's first message, and says so if none comes) |
 | **Sensors** | A documented reference catalog of every popular FRC sensor (none wired in by default) |
 | **Simulation** | Physics sim for the drivetrain and every mechanism (runs inside each IO) |
-| **Tests** | 42 test classes: what the robot does with a button, a stick, a tag, or an error, the hardware catalogs and every combination of them, the boot check, swerve calibration, units, PathPlanner sync, the tuning contract, and more |
+| **Tests** | 44 test classes: what the robot does with a button, a stick, a tag, or an error, the hardware catalogs and every combination of them, the boot check, swerve calibration, units, PathPlanner sync, the tuning contract, and more |
 | **Mechanisms** | Elevator, arm, wrist, turret, shooter, intake, indexer, end effector, climber, and LEDs |
 
 ---
@@ -898,9 +905,13 @@ data and apply the result to the turret and flywheels.
 
 **On target while moving.** `Turret/AtTarget` compares the turret's speed with how
 fast the aim itself moves, so driving past the target does not block the shot. The
-turret also gets a feedforward against the robot's own rotation, but only through
-`TurretConstants.kV`, which **ships as 0, so it does nothing yet**. Type the seed
-from the boot report (2.4 for a Kraken at 20:1), then tune it.
+turret is also told how fast the aim moves, through `TurretConstants.kV`. Without it the
+turret stays too far behind, and `SHOOT` holds the piece. It ships as 2.4, the number for
+a Kraken at 20:1. For another motor or ratio, type the one from the boot report. This was
+tested with a simulated turret **without friction**, and up to 40 degrees per second. When
+the aim moves faster than that, `SHOOT` may hold the piece until it is slower. On your
+turret, tune `kS` and then `kV` until `Turret/AtTarget` stays true while you drive past a
+target.
 
 **It refuses shots it cannot make.** `SHOOT` feeds a piece only when the flywheel
 is at speed, the turret is on target, the turret aim was **not clamped** to a
@@ -934,7 +945,7 @@ should never teleport the robot.
 frames in a row put the robot in the same other place, and no frame has agreed with
 the pose for `POSE_JUMP_BYPASS_SEC` (2 seconds), the pose **snaps** to where the tags
 are. While disabled it takes the heading from the tags too; in teleop only the
-position, so the driver's "forward" never turns. In autonomous the pose never snaps:
+position, so the driver's "forward" never turns, with either backend. In autonomous the pose never snaps:
 it moves slowly, or the auto stops (see
 [Autonomous](#autonomous-and-the-swerve-test-suite)). `Driver/VisionReady` is false
 while the tags disagree.
@@ -944,7 +955,9 @@ using the tags before the match, the estimated pose is driven by vision *while
 disabled*: `VisionIOLimelight` reads **MegaTag1** (a full field solve including
 heading) when disabled and **MegaTag2** (gyro-assisted, stable while driving) when
 enabled, and `Vision` trusts the vision heading while disabled so the estimate
-converges to the true field pose.
+converges to the true field pose. While enabled the heading comes from the gyro only,
+also with PhotonVision. A robot with `GYRO = NONE` therefore drifts during the match, and
+the tags correct only its position.
 
 **Field frame.** Every pose the robot logs or publishes is in WPILib's blue-corner
 frame (origin at the blue alliance wall, right side), and the robot names it on
@@ -965,7 +978,7 @@ nothing until you let go and press it again. Only the sticks and the driver's A
 **Driver (0):** left and right stick = drive and rotate (scaled); A hold = X-lock
 brake; left bumper = zero heading; (Test mode) hold Back/Start + X/Y = SysId.
 
-**Operator (1):** A / B / Start = INTAKE / HOLD / IDLE (stow everything); Y / X / Back (hold) = AIM /
+**Operator (1):** A / B / Start = INTAKE / HOLD / IDLE (stow everything but the climber); Y / X / Back (hold) = AIM /
 SHOOT / EJECT; D-pad down/left/up = SCORE_LOW / MID / HIGH, then **hold X to
 release the piece** once the mechanisms arrive; right/left bumper = climber
 DEPLOY / CLIMB; left/right stick Y = MANUAL elevator / arm; (Test mode) hold
@@ -1036,7 +1049,9 @@ somewhere nobody expects, so:
   they were left. A raised robot can tip. If your robot needs it, **begin the routine
   with a stow action** (`Hold`, or `Idle` without a piece). An alert names every
   mechanism that is not stowed while the robot is disabled; it is a warning, and the
-  auto still runs.
+  auto still runs. The climber has its own alert, because **no button and no auto action
+  retracts it**: with the robot off, wind it in by hand, or call `Climber.retractFully()`
+  from a button or a state of your own.
 - An auto that is stopped early also stops the mechanisms (the `IDLE` state): nothing
   spins, and the elevator and the arm move to their stowed position.
 - Whenever nothing drives the robot any more (a path was interrupted, or ended while
@@ -1112,17 +1127,18 @@ AdvantageScope. The drivetrain runs on `ModuleIOSim` (a WPILib `DCMotorSim` per
 module, built from the resolved motors), so the robot drives and its odometry
 tracks in simulation.
 
-`./gradlew test` (also run by `build`) runs 42 test classes. They keep passing when you
+`./gradlew test` (also run by `build`) runs 44 test classes. They keep passing when you
 type in your own hardware: the ones that need exact numbers use a fixed robot
 (`ReferenceRobot`). A failure that names one of your constants is about your robot.
 Among them:
 
 - **`StaleButtonTest`**, **`SysIdHoldTest`**, **`NobodyDrivesTest`**,
   **`VisionPoseTest`**: the robot does not move when nobody asks it to.
-- **`DrivingDirectionTest`**, **`SwerveOutputTest`**, **`ShootingGateTest`**: stick
-  directions on both alliances, wheel speeds, the gyro's sign, and the four conditions
-  for a shot.
-
+- **`DrivingDirectionTest`**, **`SwerveOutputTest`**, **`SwerveDeviceTest`**,
+  **`ShootingGateTest`**: stick directions on both alliances, wheel speeds, the gyro's
+  sign, and the four conditions for a shot.
+- **`ControllerRestartTest`**, **`DashboardAlertsTest`**: what happens when a motor
+  controller or the gyro loses power, and that the drive team is told.
 - **`RobotContainerTest`**: the whole robot and state machine wire up and full
   loops run.
 - **`HardwareComboMatrixTest`**, **`HardwareValidationTest`**, **`CatalogDataTest`**,
@@ -1182,18 +1198,30 @@ before you trust them:
 - **Motor controllers and gyros that restart.** The simulator cannot cut their power, so
   three things were never tried: the restart reports of real devices, a SPARK that gets
   its live tuning values again, and a SPARK steer motor that gets its angle again from the
-  CANcoder. Check a SPARK swerve like this, before your first event:
-  1. Robot on blocks, wheels off the floor, hands and sleeves away from the wheels, one
-     person with a finger on Enter. Enable teleop, and push the stick forward a little.
-  2. A second person, who stays at the power distribution board, pulls the breaker of
-     **one steer motor**. That wheel must stop steering.
-  3. They push the breaker in again. The wheel must stand still for a moment, then point
-     the same way as the other three, and roll again. The console names the SPARK.
-  4. If it points another way, disable, and do not drive until you know why.
+  CANcoder. Check a SPARK swerve like this, before your first event. **Nobody touches a
+  breaker, a wire, or a wheel while the robot is enabled.**
+  1. Robot on blocks, wheels off the floor, robot **disabled**, all four wheels straight.
+  2. Pull the breaker of **one steer motor**. Turn that wheel about 45 degrees by hand.
+     Push the breaker in again. The console names the SPARK.
+  3. Everybody steps back. One person has a finger on Enter. Enable teleop, and push the
+     stick forward a little.
+  4. All four wheels must point the same way. If that one is about 45 degrees off, the
+     SPARK did not get its angle back: disable, and do not drive until you know why. If it
+     does not move at all, read the alert.
+  5. Disable, and do the same with the other three.
+
+  A restart **while driving** is not part of this check. Do not try it by pulling breakers.
 - **A mechanism that is switched off after a loose CAN wire.** When a motor controller
   was gone for a moment and the mechanism is more than a quarter of its travel away
   afterward, the robot cannot tell a real movement from a lost zero, so it switches the
-  mechanism off. Put it in its start position, and turn the robot off and on.
+  mechanism off. Put it in its start position, and turn the robot off and on. One wrong
+  reading is different: when the next ones are right again, the mechanism works again by
+  itself.
+- **A robot that is pushed while its gyro is gone.** If the gyro comes back near 0 and
+  more than 20 degrees from what the wheels say, the robot takes that for a restart, and
+  keeps "forward" where the wheels put it. Press the left bumper if it is wrong.
+- **Loop time.** The overrun alert measures everything that the robot code does in a loop,
+  but not the writing of the log. `LoggedRobot/FullCycleMS` in the log has both.
 - **How far the robot rolls after an auto was stopped.** The simulated numbers are next to
   `MAX_AUTO_CORRECTION_METERS`. Real wheels on real carpet brake differently.
 - **Test mode while disabled.** The calibration routine runs when the Driver
@@ -1247,16 +1275,29 @@ before you trust them:
 **Add:** copy the closest `subsystems/<name>` package (rename the class and IO,
 give it unique CAN IDs and a `Constants` section with a `MOTOR` line;
 `CanIdMapTest` fails loudly on a duplicate), add its IO choice to
-`hardware/Backends.java` and its inputs to `HardwareSelection`, construct it in
+`hardware/Backends.java`, its inputs to `HardwareSelection`, its lines to `Resolved` and
+`LiveRanges`, construct it in
 `RobotContainer`, **call its `periodic()` from `RobotContainer.periodic()` and its
 `stop()` from `setDisabled()`** (forgetting either leaves a silently dead or
 never-stopped subsystem), add a safe default for it at the top of
-`Superstructure.applyState` and drive it from a `SuperState`, and add its
-telemetry and disconnect alert to `Dashboard`.
+`Superstructure.applyState` and drive it from a `SuperState`, add it to
+`Superstructure.holdStill()` and `notStowed()` so that enabling does not move it, and add
+its telemetry and disconnect alert to `Dashboard`.
 
 **Remove:** delete the package, its field, IO choice, and state handling in
-`RobotContainer`, `Backends`, and `Superstructure`, its `Dashboard` lines, and its
-`Constants` section.
+`RobotContainer`, `Backends`, and `Superstructure` (also in `holdStill()` and
+`notStowed()`), its `Dashboard` lines, its entries in `HardwareSelection`, `Resolved`, and
+`LiveRanges`, and its `Constants` section.
+
+**The tests, both ways:**
+
+- `FakeMechanisms` is the one test file that builds every mechanism. Add yours as a
+  `Part`, or take it out.
+- `ReferenceRobot` and `LiveRangesTest` name the motors of the fixed robot.
+- `TuningKeySnapshotTest`, `PresetsWaitForDisableTest`, and `AutoLogOutputTest` have lists
+  of live tuning keys and log names. Add or delete the lines of your mechanism.
+
+The compiler and `./gradlew test` name every place that you forgot.
 
 ---
 
