@@ -271,7 +271,9 @@ or the REV Hardware Client (NEO), read the device IDs off the bus, and fill in
 `new ModuleConfig(driveId, steerId, cancoderId)` for each corner and `PIGEON_ID`.
 If you type the same ID twice, `./gradlew test` fails and names the field that
 clashed, so run it before you deploy. A named CANivore goes in
-`Hardware.CANIVORE_NAME`.
+`Hardware.CANIVORE_NAME`. If you correct a CAN ID or a wire of a mechanism later, put the
+mechanism in its start position, and turn the whole robot off and on. Until then it stays
+switched off, also after a new deploy.
 
 **3. Measure the frame.** `TRACK_WIDTH_METERS` is left wheel to right wheel and
 `WHEEL_BASE_METERS` is front wheel to back wheel, both center to center of the
@@ -299,7 +301,8 @@ the old robot's number and prints the one to type until you have run SysId.
 - Everybody steps back and keeps hands, hair, and sleeves away. Say "enabling" out loud.
 - One person does nothing but watch the robot, with a finger on **Enter**: that
   **disables** it. The **Space bar** is the **emergency stop**. Use it when something is
-  really wrong; afterwards the roboRIO has to be restarted.
+  really wrong. Afterwards put every mechanism in its start position, and turn the
+  **whole** robot off and on. Do not restart only the roboRIO (see [Known limits](#known-limits)).
 
 Enable teleop, push the driver's left stick forward a little, and check that all four
 wheels point forward and roll forward. Disable. Then put the robot on the floor with a
@@ -392,9 +395,9 @@ above it. The CAN IDs, the frame, the mass, and the gains are yours to type.
   drive yet, a typed current limit above the motor's ceiling, or a typed top speed
   above the free speed are all errors.
 - **Warnings** print and raise a dashboard alert, and the robot runs: a typed
-  ratio more than 5% from the catalog's, a `DRIVE_kV` more than 15% from the motor's
-  datasheet number, `GYRO = NONE`, a cruise above the free
-  speed, or the MOI still being the box estimate.
+  ratio more than 5% from the catalog's, a `DRIVE_kV`, `TurretConstants.kV`, or
+  `ShooterConstants.kV` more than 15% from the motor's datasheet number,
+  `GYRO = NONE`, a cruise above the free speed, or the MOI still being the box estimate.
 - **Notes** print once: a value that came from a default you should know about,
   like the nominal wheel diameter.
 
@@ -1145,7 +1148,7 @@ AdvantageScope. The drivetrain runs on `ModuleIOSim` (a WPILib `DCMotorSim` per
 module, built from the resolved motors), so the robot drives and its odometry
 tracks in simulation.
 
-`./gradlew test` (also run by `build`) runs 51 test classes. They keep passing when you
+`./gradlew test` (also run by `build`) runs 52 test classes. They keep passing when you
 type in your own hardware: the ones that need exact numbers use a fixed robot
 (`ReferenceRobot`). A failure that names one of your constants is about your robot.
 Among them:
@@ -1159,6 +1162,8 @@ Among them:
   **`DashboardAlertsTest`**: what happens when a motor controller or the gyro loses power, or
   the code starts again, and that the drive team is told. `BootSeedTest` has one test for each
   row of the table in `BootSeed.java`.
+- **`LateDriveReportTest`**: a drive that ends at the same pose, whether a drive motor reports
+  its restart on time or late.
 - **`HomeSwitchTest`**: a limit switch with a broken wire does not set the zero.
 - **`StartAngleTest`**: a simulated arm, wrist, or intake that rests at its start angle
   reads that angle.
@@ -1243,11 +1248,13 @@ before you trust them:
   after 1 m of driving, and 0.7 s after 6 m. The position on the field then moves by up to a
   quarter of the distance driven since the start, for each such motor, and no alert says so.
   Look at the robot on the field view after a brownout. Tags correct it, or set the pose again.
+  Without a gyro, or while it does not answer, the heading turns too, by about 23 degrees
+  after 1 m of driving and 137 after 6 m, so zero the heading after a brownout.
 - **Only the roboRIO restarts.** The robot code keeps notes about where each mechanism was,
   so after a deploy it knows which ones it can trust. The roboRIO forgets the notes when it
-  restarts itself, also that a mechanism had lost its zero. If you press its reset button
-  while the motors keep their power, a mechanism that reads something else than 0 is switched
-  off. **One that reads about 0 but is not in its start position gets a wrong zero**, and no
+  restarts itself, also that a mechanism had lost its zero. If you press its reset button,
+  or restart it after an emergency stop, while the motors keep their power, a mechanism that
+  reads something else than 0 is switched off. **One that reads about 0 but is not in its start position gets a wrong zero**, and no
   alert says so. "About 0" is 2 degrees, 0.5 inches, or 0.1 climber turns, and with a TalonFX
   one turn of the motor more (18 degrees for a turret at 20:1), because a TalonFX does not
   always start to count at 0. Turn the whole robot off and on instead, with every mechanism
