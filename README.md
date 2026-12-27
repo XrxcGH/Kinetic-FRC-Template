@@ -1243,8 +1243,9 @@ before you trust them:
   position, and turn the robot off and on after that deploy, before you enable.
 - **A motor controller that loses power while no robot code runs**, for example during a
   deploy. The mechanism is switched off when it stood away from 0 and then reads about 0. If it
-  stood within about 6 degrees, 1.5 inches, or 0.3 climber turns of 0, or somebody moves it far
-  away before the code runs again, nobody notices.
+  stood within about 6 degrees, 1.5 inches, or 0.3 climber turns of 0 (with a TalonFX one turn
+  of the motor more), or somebody moves it far away before the code runs again, nobody notices.
+  Turn the robot off and on when a motor controller lost power during a deploy.
 - **A mechanism that is switched off after a loose CAN wire.** When a motor controller
   was gone for a moment and the mechanism is more than a quarter of its travel away
   afterward, the robot cannot tell a real movement from a lost zero, so it switches the
