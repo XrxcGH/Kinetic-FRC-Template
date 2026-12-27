@@ -95,6 +95,7 @@ class StartAngleTest {
         at[0] = 77.0;
         arm.periodic();
         assertTrue(arm.isZeroLost());
+        arm.setAngle(ArmConstants.MAX_ANGLE); // it must not go on to where it was sent with the wrong count
         arm.resetEncoder();
         for (int i = 0; i < 10; i++) {
             arm.periodic();
@@ -106,6 +107,7 @@ class StartAngleTest {
         at[0] = 77.0;
         wrist.periodic();
         assertTrue(wrist.isZeroLost());
+        wrist.setAngle(WristConstants.MAX_ANGLE);
         wrist.resetEncoder();
         for (int i = 0; i < 10; i++) {
             wrist.periodic();

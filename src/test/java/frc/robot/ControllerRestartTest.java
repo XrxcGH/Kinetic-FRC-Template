@@ -1013,8 +1013,9 @@ class ControllerRestartTest {
     @Test
     void everyMechanism() {
         for (FakeMechanisms.Part p : mechanisms.parts) {
-            for (int i = 0; i <= 20; i++) { // in small steps, to most of its travel
-                p.at = p.away(0.7) * i / 20.0;
+            double far = 0.9 * (Math.abs(p.max) >= Math.abs(p.min) ? p.max : p.min); // from 0, wherever it is stowed
+            for (int i = 0; i <= 20; i++) { // in small steps
+                p.at = far * i / 20.0;
                 p.goTo.accept(p.at);
                 loop(p.periodic, 1);
             }
@@ -1173,22 +1174,23 @@ class ControllerRestartTest {
         }
     }
 
-    /** Something slow comes before the intake in one loop. The robot's clock stands still in a loop, the intake does not. */
+    /** Something slow comes before a mechanism in one loop. The robot's clock stands still in a loop, the mechanism does not. */
     @Test
     void aStallBeforeTheReadingIsNoRestart() {
         double[] loopStart = {Timer.getFPGATimestamp()};
         RobotController.setTimeSource(() -> (long) (loopStart[0] * 1e6));
         try {
-            FakeMechanisms.Part p = new FakeMechanisms().part("intake");
-            double perSec = 3.2 * p.travel();
-            for (int i = 0; i < 12; i++) {
-                double stall = i == 6 ? 0.1 : 0.0;
-                SimHooks.stepTiming(stall > 0.0 ? 0.02 : i == 7 ? 0.0 : 0.02);
-                loopStart[0] = Timer.getFPGATimestamp();
-                SimHooks.stepTiming(stall);
-                p.at = i < 2 ? p.min : Math.min(p.max, p.at + perSec * (stall + 0.02));
-                p.periodic.run();
-                assertFalse(p.zeroLost.getAsBoolean(), "loop " + i + ", at " + p.at);
+            for (FakeMechanisms.Part p : new FakeMechanisms().parts) {
+                double perSec = 3.2 * p.travel();
+                for (int i = 0; i < 12; i++) {
+                    double stall = i == 6 ? 0.1 : 0.0;
+                    SimHooks.stepTiming(stall > 0.0 ? 0.02 : i == 7 ? 0.0 : 0.02);
+                    loopStart[0] = Timer.getFPGATimestamp();
+                    SimHooks.stepTiming(stall);
+                    p.at = i < 2 ? p.min : Math.min(p.max, p.at + perSec * (stall + 0.02));
+                    p.periodic.run();
+                    assertFalse(p.zeroLost.getAsBoolean(), p.name + ", loop " + i + ", at " + p.at);
+                }
             }
         } finally {
             RobotController.setTimeSource(RobotController::getFPGATime);

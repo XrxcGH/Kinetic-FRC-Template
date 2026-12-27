@@ -92,6 +92,26 @@ class TurretDeviceTest {
         assertEquals(-1.0, TurretIO.frictionShare(-30.0 / 360.0), 1e-9);
     }
 
+    /** The same on a SPARK: almost no kS at 0.1 degrees per second, all of it from 2 on. */
+    @Test
+    void theNeoTurretUsesTheSameFrictionHelp() throws InterruptedException {
+        TurretIONeo neo = new TurretIONeo();
+        neo.setSoftLimits(-180.0, 180.0);
+        neo.setGains(0.0, 0.0, 0.0, 2.0, 0.0);
+        TurretIO.TurretIOInputs in = new TurretIO.TurretIOInputs();
+        for (double degPerSec : new double[] {0.1, 2.0, -30.0}) {
+            for (int i = 0; i < 10; i++) {
+                DriverStationSim.notifyNewData();
+                DriverStation.refreshData();
+                neo.setAngle(0.0, degPerSec / 360.0);
+                neo.updateInputs(in);
+                Thread.sleep(20);
+            }
+            assertEquals(2.0 * TurretIO.frictionShare(degPerSec / 360.0), in.appliedVolts, 0.05,
+                degPerSec + " degrees per second");
+        }
+    }
+
     /** With the gains of the template, scaled to this robot's motor and ratio, so that it holds for every robot. */
     @Test
     void theTurretStaysWithAnAimThatMoves() throws InterruptedException {

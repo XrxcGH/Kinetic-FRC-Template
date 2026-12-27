@@ -56,7 +56,7 @@ jobs:
         change:
           - 's/DRIVE_MOTOR = Motor.KRAKEN_X60/DRIVE_MOTOR = Motor.NEO/; s/MECHANISM_MOTOR = Motor.KRAKEN_X60/MECHANISM_MOTOR = Motor.NEO/; s/VisionBackend.LIMELIGHT;/VisionBackend.PHOTONVISION;/'
           - 's/ModuleRatio.L3_PLUS;/ModuleRatio.L2;/; s/VisionBackend.LIMELIGHT;/VisionBackend.NONE;/; s/LedBackend.CANDLE;/LedBackend.NONE;/; s/DRIVE_kV = 0.102;/DRIVE_kV = 0.129;/'
-          - 's/MAX_POSITION = 40.0;/MAX_POSITION = 20.0;/; s/MID(20.0), HIGH(38.0);/MID(12.0), HIGH(18.0);/; s/ START_ANGLE = 0.0;/ START_ANGLE = -60.0;/; s/ MIN_ANGLE = 0.0;/ MIN_ANGLE = -60.0;/; s/PIVOT_START_ANGLE = 0.0;/PIVOT_START_ANGLE = -20.0;/; s/PIVOT_MIN_ANGLE = 0.0;/PIVOT_MIN_ANGLE = -20.0;/; s/ MIN_ANGLE = -180.0;/ MIN_ANGLE = 0.0;/; s/ MAX_ANGLE = 180.0;/ MAX_ANGLE = 270.0;/'
+          - 's/MAX_POSITION = 40.0;/MAX_POSITION = 20.0;/; s/MID(20.0), HIGH(38.0);/MID(12.0), HIGH(18.0);/; s/ START_ANGLE = 0.0;/ START_ANGLE = -60.0;/; s/ START_ANGLE = 0.0;/ START_ANGLE = -60.0;/; s/ MIN_ANGLE = 0.0;/ MIN_ANGLE = -60.0;/; s/PIVOT_START_ANGLE = 0.0;/PIVOT_START_ANGLE = -20.0;/; s/PIVOT_MIN_ANGLE = 0.0;/PIVOT_MIN_ANGLE = -20.0;/; s/ MIN_ANGLE = -180.0;/ MIN_ANGLE = 0.0;/; s/ MAX_ANGLE = 180.0;/ MAX_ANGLE = 270.0;/'
     runs-on: windows-latest
     defaults:
       run:
@@ -75,8 +75,10 @@ jobs:
           file=src/main/java/frc/robot/Constants.java
           change='${{ matrix.change }}'
           # Every text that is replaced has to be there, or this would test the usual hardware.
+          # A text that stands in two lines (the start angle of the arm and of the wrist) is listed twice.
           grep -o 's/[^/]*/[^/]*/' <<< "$change" | while IFS=/ read -r _ old _; do
-            grep -qF -- "$old" "$file" || { echo "Not in $file: $old"; exit 1; }
+            listed=$(grep -oF -- "s/$old/" <<< "$change" | wc -l)
+            [ "$(grep -cF -- "$old" "$file")" -eq "$listed" ] || { echo "Not $listed times in $file: $old"; exit 1; }
           done
           sed -i "$change" "$file"
       - name: Test
