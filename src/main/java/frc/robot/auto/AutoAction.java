@@ -36,7 +36,7 @@ import edu.wpi.first.wpilibj2.command.Command;
  * <h2>Declaring one</h2>
  * <pre>
  *   composer.register(AutoAction.named("Wait", "Sit still before the next step.")
- *       .param("seconds", "seconds", 0.0, 15.0, 1.0,
+ *       .param("seconds", "seconds", 0.0, AutoConstants.AUTO_SECONDS, 1.0,
  *              "How long to wait. The longest wait is the whole autonomous.")
  *       .build(params -&gt; Commands.waitSeconds(params[0])));
  * </pre>

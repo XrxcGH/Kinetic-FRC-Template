@@ -1,9 +1,11 @@
 package frc.robot;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.function.ToDoubleFunction;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -17,28 +19,8 @@ import edu.wpi.first.wpilibj2.command.CommandScheduler;
 import frc.robot.Constants.ArmConstants;
 import frc.robot.Constants.ElevatorConstants;
 import frc.robot.Constants.WristConstants;
+import frc.robot.FakeMechanisms.Part;
 import frc.robot.Superstructure.SuperState;
-import frc.robot.subsystems.arm.Arm;
-import frc.robot.subsystems.arm.ArmIO;
-import frc.robot.subsystems.climber.Climber;
-import frc.robot.subsystems.climber.ClimberIO;
-import frc.robot.subsystems.elevator.Elevator;
-import frc.robot.subsystems.elevator.ElevatorIO;
-import frc.robot.subsystems.endeffector.EndEffector;
-import frc.robot.subsystems.endeffector.EndEffectorIO;
-import frc.robot.subsystems.indexer.Indexer;
-import frc.robot.subsystems.indexer.IndexerIO;
-import frc.robot.subsystems.intake.Intake;
-import frc.robot.subsystems.intake.IntakeIO;
-import frc.robot.subsystems.shooter.Shooter;
-import frc.robot.subsystems.shooter.ShooterIO;
-import frc.robot.subsystems.swerve.GyroIO;
-import frc.robot.subsystems.swerve.ModuleIOSim;
-import frc.robot.subsystems.swerve.Swerve;
-import frc.robot.subsystems.turret.Turret;
-import frc.robot.subsystems.turret.TurretIO;
-import frc.robot.subsystems.wrist.Wrist;
-import frc.robot.subsystems.wrist.WristIO;
 
 /**
  * Enabling the robot moves no mechanism, in teleop and in Test mode, wherever
@@ -47,47 +29,12 @@ import frc.robot.subsystems.wrist.WristIO;
  */
 class HoldStillTest {
 
-    private static double elevatorAt, armAt, wristAt, turretAt, climberAt, intakeAt;
-
-    private static Elevator elevator;
-    private static Arm arm;
-    private static Wrist wrist;
-    private static Turret turret;
-    private static Climber climber;
-    private static Intake intake;
-    private static EndEffector endEffector;
-    private static Superstructure superstructure;
+    private static FakeMechanisms robot;
 
     @BeforeAll
     static void build() {
         assertTrue(HAL.initialize(500, 0));
-        elevator = new Elevator(new ElevatorIO() {
-            @Override
-            public void updateInputs(ElevatorIOInputs in) {
-                in.positionInches = elevatorAt;
-                in.followerPositionInches = elevatorAt;
-            }
-        });
-        arm = new Arm(new ArmIO() {
-            @Override public void updateInputs(ArmIOInputs in) { in.positionDeg = armAt; }
-        });
-        wrist = new Wrist(new WristIO() {
-            @Override public void updateInputs(WristIOInputs in) { in.positionDeg = wristAt; }
-        });
-        turret = new Turret(new TurretIO() {
-            @Override public void updateInputs(TurretIOInputs in) { in.positionDeg = turretAt; }
-        });
-        climber = new Climber(new ClimberIO() {
-            @Override public void updateInputs(ClimberIOInputs in) { in.positionRotations = climberAt; }
-        });
-        intake = new Intake(new IntakeIO() {
-            @Override public void updateInputs(IntakeIOInputs in) { in.pivotPositionDeg = intakeAt; }
-        });
-        endEffector = new EndEffector(new EndEffectorIO() {});
-        superstructure = new Superstructure(
-            new Swerve(new GyroIO() {}, new ModuleIOSim(), new ModuleIOSim(), new ModuleIOSim(), new ModuleIOSim()),
-            elevator, arm, wrist, turret, new Shooter(new ShooterIO() {}), intake, new Indexer(new IndexerIO() {}),
-            endEffector, climber);
+        robot = new FakeMechanisms();
     }
 
     @AfterAll
@@ -99,9 +46,9 @@ class HoldStillTest {
     @BeforeEach
     void disabledWithEverythingStowed() {
         enable(false);
-        moveByHandTo(0, 0, 0, 0, 0, 0);
-        superstructure.setScoreRelease(false);
-        superstructure.setState(SuperState.START);
+        moveByHand(p -> p.stowed);
+        robot.superstructure.setScoreRelease(false);
+        robot.superstructure.setState(SuperState.START);
         loops(3);
     }
 
@@ -113,49 +60,36 @@ class HoldStillTest {
 
     private static void loops(int n) {
         for (int i = 0; i < n; i++) {
-            superstructure.periodic();
-            elevator.periodic();
-            arm.periodic();
-            wrist.periodic();
-            turret.periodic();
-            climber.periodic();
-            intake.periodic();
+            robot.superstructure.periodic();
+            robot.parts.forEach(p -> p.periodic.run());
         }
     }
 
-    private static void moveEverythingByHand() {
-        moveByHandTo(21.0, 47.0, 13.0, -35.0, 6.0, 52.0);
-    }
+    /** Three tenths of its own travel away, so this fits every robot. */
+    private static double byHand(Part p) { return p.away(0.3); }
 
     /** In small steps: a jump looks like a motor controller that lost its zero. */
-    private static void moveByHandTo(double elevatorTo, double armTo, double wristTo, double turretTo,
-            double climberTo, double intakeTo) {
-        double[] from = {elevatorAt, armAt, wristAt, turretAt, climberAt, intakeAt};
+    private static void moveByHand(ToDoubleFunction<Part> to) {
+        double[] from = robot.parts.stream().mapToDouble(p -> p.at).toArray();
         for (int i = 1; i <= 20; i++) {
-            double part = i / 20.0;
-            elevatorAt = from[0] + (elevatorTo - from[0]) * part;
-            armAt = from[1] + (armTo - from[1]) * part;
-            wristAt = from[2] + (wristTo - from[2]) * part;
-            turretAt = from[3] + (turretTo - from[3]) * part;
-            climberAt = from[4] + (climberTo - from[4]) * part;
-            intakeAt = from[5] + (intakeTo - from[5]) * part;
+            for (int n = 0; n < from.length; n++) {
+                Part p = robot.parts.get(n);
+                p.at = from[n] + (to.applyAsDouble(p) - from[n]) * i / 20.0;
+            }
             loops(1);
         }
         loops(3);
     }
 
     private static void assertEveryTargetIsWhereItStands(String when) {
-        assertEquals(21.0, elevator.getTargetInches(), 1e-9, "elevator, " + when);
-        assertEquals(47.0, arm.getTargetDegrees(), 1e-9, "arm, " + when);
-        assertEquals(13.0, wrist.getTargetDegrees(), 1e-9, "wrist, " + when);
-        assertEquals(-35.0, turret.getTargetDegrees(), 1e-9, "turret, " + when);
-        assertEquals(6.0, climber.getTargetRotations(), 1e-9, "climber, " + when);
-        assertEquals(52.0, intake.getPivotTargetDegrees(), 1e-9, "intake, " + when);
+        for (Part p : robot.parts) {
+            assertEquals(p.at, p.target.getAsDouble(), 1e-9, p.name + ", " + when);
+        }
     }
 
     @Test
     void enablingMovesNothingThatWasMovedByHand() {
-        moveEverythingByHand();
+        moveByHand(HoldStillTest::byHand);
         enable(true);
         loops(50);
         assertEveryTargetIsWhereItStands("50 loops after enabling, with nothing pressed");
@@ -164,54 +98,83 @@ class HoldStillTest {
     /** It holds against gravity, so the target must not follow a mechanism that sinks. */
     @Test
     void onceEnabledTheTargetStays() {
-        moveEverythingByHand();
+        moveByHand(HoldStillTest::byHand);
         enable(true);
         loops(2);
-        elevatorAt = 19.0;
+        for (Part p : robot.parts) {
+            p.at -= 0.05 * p.travel();
+        }
         loops(5);
-        assertEquals(21.0, elevator.getTargetInches(), 1e-9);
+        for (Part p : robot.parts) {
+            assertEquals(byHand(p), p.target.getAsDouble(), 1e-9, p.name);
+        }
     }
 
     @Test
     void theFirstStateMovesThemAsBefore() {
-        moveEverythingByHand();
+        moveByHand(HoldStillTest::byHand);
         enable(true);
         loops(2);
-        superstructure.setState(SuperState.IDLE);
+        robot.superstructure.setState(SuperState.IDLE);
         loops(1);
-        assertEquals(ElevatorConstants.Preset.STOWED.inches(), elevator.getTargetInches(), 1e-9);
-        assertEquals(ArmConstants.Preset.STOWED.degrees(), arm.getTargetDegrees(), 1e-9);
-        assertEquals(6.0, climber.getTargetRotations(), 1e-9, "IDLE leaves the climber where it is");
+        for (Part p : robot.parts) {
+            // IDLE leaves the climber where it is.
+            assertEquals(p.stowedByIdle ? p.stowed : byHand(p), p.target.getAsDouble(), 1e-9, p.name);
+        }
     }
 
     /** Pushed past a soft limit by hand: even the small way back would be a movement. */
     @Test
     void aMechanismBeyondItsSoftLimitStaysThereToo() {
-        moveByHandTo(ElevatorConstants.MAX_POSITION + 1.5, ArmConstants.MIN_ANGLE - 4.0, 0, 0, 0, 0);
-        enable(true);
-        loops(10);
-        assertEquals(elevatorAt, elevator.getTargetInches(), 1e-9);
-        assertEquals(armAt, arm.getTargetDegrees(), 1e-9);
+        for (boolean above : new boolean[] {true, false}) {
+            moveByHand(p -> above ? p.max + 0.03 * p.travel() : p.min - 0.03 * p.travel());
+            enable(true);
+            loops(10);
+            assertEveryTargetIsWhereItStands(above ? "above" : "below");
+            enable(false);
+        }
     }
 
     @Test
     void aMechanismThatIsNotStowedIsNamed() {
-        assertEquals(List.of(), superstructure.notStowed());
-        moveByHandTo(21.0, 0, 0, 0, 0, 0);
-        assertEquals(List.of("elevator"), superstructure.notStowed());
-        moveEverythingByHand(); // the wrist is within a tenth of its travel
-        assertEquals(List.of("elevator", "arm", "intake", "climber"), superstructure.notStowed());
+        assertEquals(List.of(), robot.superstructure.notStowed());
+        moveByHand(p -> p.away(0.05));
+        assertEquals(List.of(), robot.superstructure.notStowed(), "within a tenth of the travel");
+        for (Part raised : robot.parts) {
+            moveByHand(p -> p == raised ? byHand(p) : p.stowed);
+            // The turret cannot tip the robot, and no state stows the climber.
+            boolean named = raised.stowedByIdle && !raised.name.equals("turret");
+            assertEquals(named ? List.of(raised.name) : List.of(), robot.superstructure.notStowed());
+        }
+    }
+
+    /** The alert advises HOLD or IDLE, so both must stow everything that it names. */
+    @Test
+    void holdAndIdleStowWhatTheAlertNames() {
+        for (SuperState state : new SuperState[] {SuperState.HOLD, SuperState.IDLE}) {
+            disabledWithEverythingStowed();
+            moveByHand(HoldStillTest::byHand);
+            List<String> named = robot.superstructure.notStowed();
+            assertFalse(named.isEmpty());
+            enable(true);
+            robot.superstructure.setState(state);
+            loops(2);
+            for (String name : named) {
+                Part p = robot.part(name);
+                assertEquals(p.stowed, p.target.getAsDouble(), 1e-9, name + " in " + state);
+            }
+        }
     }
 
     /** Test mode straight after a state that left other targets behind. */
     @Test
     void testModeMovesNothing() {
         enable(true);
-        superstructure.setState(SuperState.SCORE_HIGH);
+        robot.superstructure.setState(SuperState.SCORE_HIGH);
         loops(2);
-        moveEverythingByHand();
-        superstructure.holdStill(); // what RobotContainer.setTestMode does
-        superstructure.setState(SuperState.TEST);
+        moveByHand(HoldStillTest::byHand);
+        robot.superstructure.holdStill(); // what RobotContainer.setTestMode does
+        robot.superstructure.setState(SuperState.TEST);
         loops(50);
         assertEveryTargetIsWhereItStands("50 loops in Test mode");
     }
@@ -220,17 +183,20 @@ class HoldStillTest {
     @Test
     void thePieceIsReleasedOnlyWhenEveryMechanismHasArrived() {
         enable(true);
-        String[] names = {"elevator", "arm", "wrist", "none"};
-        superstructure.setState(SuperState.SCORE_HIGH);
-        for (int late = 0; late < names.length; late++) {
-            superstructure.setScoreRelease(false);
-            moveByHandTo(ElevatorConstants.Preset.HIGH.inches() - (late == 0 ? 5.0 : 0.0),
-                ArmConstants.Preset.SCORE.degrees() - (late == 1 ? 20.0 : 0.0),
-                WristConstants.Preset.SCORE.degrees() - (late == 2 ? 20.0 : 0.0), 0, 0, 0);
-            double holding = endEffector.getCommandedSpeed();
-            superstructure.setScoreRelease(true);
+        List<String> names = List.of("elevator", "arm", "wrist", "none");
+        double[] scoring = {ElevatorConstants.Preset.HIGH.inches(), ArmConstants.Preset.SCORE.degrees(),
+            WristConstants.Preset.SCORE.degrees()};
+        robot.superstructure.setState(SuperState.SCORE_HIGH);
+        for (String late : names) {
+            robot.superstructure.setScoreRelease(false);
+            moveByHand(p -> {
+                int i = names.indexOf(p.name);
+                return i < 0 ? p.stowed : scoring[i] - (p.name.equals(late) ? 0.15 * p.travel() : 0.0);
+            });
+            double holding = robot.endEffector.getCommandedSpeed();
+            robot.superstructure.setScoreRelease(true);
             loops(1);
-            assertEquals(late == 3, endEffector.getCommandedSpeed() != holding, "not arrived: " + names[late]);
+            assertEquals(late.equals("none"), robot.endEffector.getCommandedSpeed() != holding, "not arrived: " + late);
         }
     }
 }

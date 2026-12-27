@@ -55,6 +55,7 @@ public class IntakeIONeo implements IntakeIO {
             .idleMode(IdleMode.kBrake)
             .smartCurrentLimit((int) Math.round(Resolved.IntakePivot.supplyCurrentLimit()))
             .voltageCompensation(12.0);
+        pivotConfig.signals.warningsPeriodMs(SparkUtil.RESTART_REPORT_MS);
         pivotConfig.encoder
             .positionConversionFactor(DEGREES_PER_MOTOR_ROTATION)
             .velocityConversionFactor(DEGREES_PER_MOTOR_ROTATION / 60.0);
@@ -130,6 +131,7 @@ public class IntakeIONeo implements IntakeIO {
         inputs.pivotAppliedVolts = pivot.getAppliedOutput() * pivot.getBusVoltage();
         inputs.pivotSupplyCurrentAmps = pivot.getOutputCurrent();
 
+        inputs.rollerRestarted = SparkUtil.restarted(roller);
         inputs.rollerConnected = pivotSim != null || roller.getBusVoltage() > 4.0;
         inputs.rollerAppliedVolts = roller.getAppliedOutput() * roller.getBusVoltage();
         // A Spark MAX reports MOTOR current, so this one reading is both the

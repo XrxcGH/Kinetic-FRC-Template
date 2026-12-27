@@ -283,20 +283,21 @@ public class Wrist {
         zero.update(inputs.connected, inputs.restarted, inputs.noZeroAtBoot, inputs.positionDeg, travel.length());
 
         // Non-short-circuit OR so every tunable's change edge is consumed each loop.
+        // A SPARK that lost power has forgotten the live values, so "restarted" sends them all again.
         if (kP.hasChanged() | kI.hasChanged() | kD.hasChanged()
-                | kS.hasChanged() | kV.hasChanged() | kG.hasChanged()) {
+                | kS.hasChanged() | kV.hasChanged() | kG.hasChanged() | inputs.restarted) {
             io.setGains(kP.get(), kI.get(), kD.get(), kS.get(), kV.get(), kG.get());
         }
-        if (maxVelocity.hasChanged() | maxAcceleration.hasChanged()) {
+        if (maxVelocity.hasChanged() | maxAcceleration.hasChanged() | inputs.restarted) {
             io.setMotionProfile(maxVelocity.get(), maxAcceleration.get());
         }
-        if (profileTolerance.hasChanged()) {
+        if (profileTolerance.hasChanged() | inputs.restarted) {
             io.setProfileTolerance(profileTolerance.get());
         }
         // Declared unsafeWhileEnabled, so these only ever report a change while
         // the robot is DISABLED; the edit is held until then. Re-applying a config
         // does not command motion.
-        if (supplyCurrentLimit.hasChanged() | statorCurrentLimit.hasChanged()) {
+        if (supplyCurrentLimit.hasChanged() | statorCurrentLimit.hasChanged() | inputs.restarted) {
             io.setCurrentLimits(supplyCurrentLimit.get(), statorCurrentLimit.get());
         }
         if (travel.hasChanged()) {
@@ -305,6 +306,8 @@ public class Wrist {
             // would keep asking for an angle the controller now refuses and never
             // report "at target" again.
             targetDegrees = clampToTravel(targetDegrees);
+        } else if (inputs.restarted) {
+            io.setSoftLimits(travel.min(), travel.max());
         }
 
         switch (zero.isLost() ? ControlMode.NEUTRAL : mode) {

@@ -385,6 +385,7 @@ public final class AutoComposer {
      */
     private void accept(String text, boolean persist) {
         acceptedText = text;
+        boolean hadOne = !accepted.isEmpty();
         accepted = AutoRoutine.compile(text, catalog);
         routineRevision++;
         if (persist) {
@@ -398,8 +399,10 @@ public final class AutoComposer {
         // multi-line entry there buries everything else).
         System.out.println("[Auto] " + accepted.report());
         if (accepted.isEmpty()) {
-            DriverStation.reportWarning("[Auto] The composed routine was cleared. The auto "
-                + "chooser is unaffected.", false);
+            if (hadOne) { // at every start of the code there is none, and nobody cleared it
+                DriverStation.reportWarning("[Auto] The composed routine was cleared. The auto "
+                    + "chooser is unaffected.", false);
+            }
         } else if (accepted.isValid()) {
             DriverStation.reportWarning("[Auto] Composed routine accepted: " + accepted.stepCount()
                 + " step(s). It runs only if you select \"" + OPTION_NAME + "\" in the auto "

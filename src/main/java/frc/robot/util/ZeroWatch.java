@@ -4,6 +4,8 @@ import edu.wpi.first.wpilibj.Alert;
 import edu.wpi.first.wpilibj.Alert.AlertType;
 import edu.wpi.first.wpilibj.Timer;
 
+import frc.robot.Constants;
+
 /**
  * Notices that a motor controller forgot where its mechanism is.
  *
@@ -18,16 +20,18 @@ import edu.wpi.first.wpilibj.Timer;
  * is switched off too. That is on purpose, because nobody can tell the two apart.
  *
  * <p>Once that happens the mechanism stays switched off, with an alert that names it.
- * Only a person can say where it really is, so nothing here turns it on again.
+ * Only a person can say where it really is. There is one exception: when the controller
+ * reported no restart and the reading jumps back to where it was, only the reading was
+ * wrong for a moment, and the mechanism works again. A controller that counts from a wrong
+ * zero cannot jump back.
  */
 public final class ZeroWatch {
 
-    // More than this part of the travel between two loops is not a movement.
+    // More than this part of the travel in one 20 ms loop is not a movement. A loop that
+    // took longer gets as much more.
     private static final double IMPOSSIBLE_STEP = 0.25;
     // After a restart that the controller reports itself, a small step is enough.
     private static final double SMALL_STEP = 0.02;
-    // After a slow loop the mechanism may really have gone far.
-    private static final double SLOW_LOOP_SEC = 0.1;
     // The report and the wrong position do not arrive in the same loop: watch this long.
     private static final int LOOPS_AFTER_RESTART = 10;
     private static final double STEP_BEFORE_REPORT_SEC = 0.5;
@@ -37,6 +41,7 @@ public final class ZeroWatch {
     private double lastTime;
     private boolean wasConnected;
     private boolean lost;
+    private double beforeJump = Double.NaN; // set while a jump is the only reason for "lost"
     private boolean zeroedByCode;
 
     private int loopsToJudge = 0;
@@ -62,6 +67,7 @@ public final class ZeroWatch {
         double now = Timer.getTimestamp();
         if (noZeroAtBoot && !zeroedByCode) {
             lost = true;
+            beforeJump = Double.NaN;
         }
         if (restarted && !Double.isNaN(last)) {
             if (loopsToJudge == 0) {
@@ -69,12 +75,23 @@ public final class ZeroWatch {
             }
             loopsToJudge = LOOPS_AFTER_RESTART;
             lost |= now - steppedToZeroAt <= STEP_BEFORE_REPORT_SEC; // the position was faster than the report
+            beforeJump = Double.NaN; // it was a restart, not a wrong reading
         }
         if (connected) {
             if (!Double.isNaN(last)) {
                 double step = Math.abs(position - last);
-                boolean slowLoop = wasConnected && now - lastTime > SLOW_LOOP_SEC;
-                lost |= !slowLoop && step > IMPOSSIBLE_STEP * travel;
+                // After a gap in the answers nothing is known about the time between, so that
+                // counts as one loop.
+                double loops = wasConnected ? Math.max(1.0, (now - lastTime) / Constants.LOOP_PERIOD_SECS) : 1.0;
+                if (lost) {
+                    if (step > IMPOSSIBLE_STEP * travel && Math.abs(position - beforeJump) <= IMPOSSIBLE_STEP * travel) {
+                        lost = false;
+                        beforeJump = Double.NaN;
+                    }
+                } else if (step > IMPOSSIBLE_STEP * travel * loops) {
+                    lost = true;
+                    beforeJump = last;
+                }
                 if (step > SMALL_STEP * travel && Math.abs(position) <= SMALL_STEP * travel) {
                     steppedToZeroAt = now;
                 }
@@ -83,9 +100,12 @@ public final class ZeroWatch {
                 loopsToJudge--;
                 // A mechanism that really moves goes on from where it was. One that lost
                 // its zero is suddenly near 0.
-                lost |= Math.abs(position - beforeRestart) > SMALL_STEP * travel
-                    && (Math.abs(position) <= SMALL_STEP * travel
-                        || Math.abs(position - last) > SMALL_STEP * travel * 2.0);
+                if (Math.abs(position - beforeRestart) > SMALL_STEP * travel
+                        && (Math.abs(position) <= SMALL_STEP * travel
+                            || Math.abs(position - last) > SMALL_STEP * travel * 2.0)) {
+                    lost = true;
+                    beforeJump = Double.NaN;
+                }
             }
             last = position;
             alert.set(lost); // a motor that is not there at all has its own alert
@@ -94,12 +114,13 @@ public final class ZeroWatch {
         lastTime = now;
     }
 
-    /** True once the zero was lost, until the robot is turned off or the code zeroes the mechanism. */
+    /** True while nobody knows where the mechanism is: it must not get power. */
     public boolean isLost() { return lost; }
 
     /** The code set the position on purpose, at a hard stop for example. */
     public void zeroed() {
         lost = false;
+        beforeJump = Double.NaN;
         zeroedByCode = true;
         loopsToJudge = 0;
         steppedToZeroAt = Double.NEGATIVE_INFINITY;

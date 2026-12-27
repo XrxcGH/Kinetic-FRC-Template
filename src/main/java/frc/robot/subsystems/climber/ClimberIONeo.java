@@ -52,6 +52,7 @@ public class ClimberIONeo implements ClimberIO {
             .idleMode(IdleMode.kBrake)
             .smartCurrentLimit((int) Math.round(Resolved.Climber.supplyCurrentLimit()))
             .voltageCompensation(12.0);
+        config.signals.warningsPeriodMs(SparkUtil.RESTART_REPORT_MS);
         config.encoder
             .positionConversionFactor(MECH_ROT_PER_MOTOR_ROTATION)
             .velocityConversionFactor(MECH_ROT_PER_MOTOR_ROTATION / 60.0);

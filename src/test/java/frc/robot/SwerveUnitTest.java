@@ -118,7 +118,7 @@ class SwerveUnitTest {
 
     /**
      * A module with no measured or typed offset or inversion on a real robot is
-     * refused (backends design 2.5): every call that would move it commands
+     * refused: every call that would move it commands
      * neutral output instead, because a wrong steer inversion spins the wheel.
      */
     @Test

@@ -154,6 +154,7 @@ public class ElevatorIOTalonFX implements ElevatorIO {
             position, velocity, appliedVolts, leaderSupplyCurrent).isOK();
         inputs.leaderRestarted = PhoenixUtil.restarted(leader);
         inputs.noZeroAtBoot = BootSeed.gaveNoPosition("Elevator");
+        inputs.followerRestarted = PhoenixUtil.restarted(follower);
         inputs.followerConnected = BaseStatusSignal.refreshAll(
             followerPosition, followerSupplyCurrent).isOK();
         temperature.refresh();

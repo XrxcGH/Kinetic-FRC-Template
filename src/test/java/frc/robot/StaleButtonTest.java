@@ -72,7 +72,7 @@ class StaleButtonTest {
 
     @Test
     void aHeldButtonMustBeLetGoFirst() {
-        for (int b : new int[] {A, X, Y, BACK, RB}) {
+        for (int b : new int[] {A, X, Y, BACK, RB, B}) {
             h.reset(RobotHarness.at(5, 4, 0));
             button(h.operator, b, true);
             h.run(0.2);
@@ -80,11 +80,11 @@ class StaleButtonTest {
             h.run(0.5);
             assertEquals(SuperState.START, h.robot.superstructureState(), "button " + b + " was held at enable");
         }
-        button(h.operator, RB, false);
+        button(h.operator, B, false);
         h.run(0.1);
-        button(h.operator, RB, true);
+        button(h.operator, B, true);
         h.run(0.1);
-        assertEquals(SuperState.CLIMB_DEPLOY, h.robot.superstructureState(), "a new press works");
+        assertEquals(SuperState.HOLD, h.robot.superstructureState(), "a new press works");
     }
 
     @Test

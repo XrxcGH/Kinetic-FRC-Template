@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 import frc.robot.hardware.PathPlannerSettingsWriter.Result;
 
 /**
- * The settings.json writer (design 2.4.1): it changes only the derived keys,
+ * The settings.json writer: it changes only the derived keys,
  * keeps the GUI's own keys and their order, and leaves {@code driveMotorType}
  * alone for a motor the GUI has no name for.
  */

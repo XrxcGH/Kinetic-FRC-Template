@@ -52,7 +52,7 @@ jobs:
       fail-fast: false
       matrix:
         change:
-          - 's/DRIVE_MOTOR = Motor.KRAKEN_X60/DRIVE_MOTOR = Motor.NEO/; s/MECHANISM_MOTOR = Motor.KRAKEN_X60/MECHANISM_MOTOR = Motor.NEO/'
+          - 's/DRIVE_MOTOR = Motor.KRAKEN_X60/DRIVE_MOTOR = Motor.NEO/; s/MECHANISM_MOTOR = Motor.KRAKEN_X60/MECHANISM_MOTOR = Motor.NEO/; s/VisionBackend.LIMELIGHT;/VisionBackend.PHOTONVISION;/'
           - 's/ModuleRatio.L3_PLUS;/ModuleRatio.L2;/; s/VisionBackend.LIMELIGHT;/VisionBackend.NONE;/; s/LedBackend.CANDLE;/LedBackend.NONE;/; s/DRIVE_kV = 0.102;/DRIVE_kV = 0.129;/'
     runs-on: windows-latest
     defaults:

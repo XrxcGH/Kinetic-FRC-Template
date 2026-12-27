@@ -11,8 +11,11 @@ import com.ctre.phoenix6.signals.InvertedValue;
 
 import edu.wpi.first.hal.HAL;
 import edu.wpi.first.wpilibj.Timer;
+import edu.wpi.first.wpilibj.simulation.DriverStationSim;
 
 import frc.robot.Constants.SwerveConstants;
+import frc.robot.hardware.SwerveCalibration;
+import frc.robot.hardware.SwerveCalibration.Corner;
 
 /** The small decisions the swerve makes about real devices. */
 class SwerveDeviceTest {
@@ -24,33 +27,55 @@ class SwerveDeviceTest {
         assertEquals(InvertedValue.Clockwise_Positive, ModuleIOTalonFX.inverted(true));
     }
 
-    /** A Pigeon 2 counts up counterclockwise, and the code must not flip that. */
+    /**
+     * A Pigeon 2 counts up counterclockwise, and the code must not flip that. The heading of
+     * the whole swerve is checked, because that is what steers the robot.
+     */
     @Test
-    void thePigeonCountsUpCounterclockwise() throws InterruptedException {
+    void turningCounterclockwiseRaisesTheHeading() throws InterruptedException {
         assertTrue(HAL.initialize(500, 0));
-        GyroIO gyro = new GyroIOPigeon2();
-        GyroIO.GyroIOInputs in = new GyroIO.GyroIOInputs();
+        Swerve swerve = new Swerve(new GyroIOPigeon2(), new ModuleIOSim(), new ModuleIOSim(), new ModuleIOSim(), new ModuleIOSim());
         var sim = new Pigeon2(SwerveConstants.PIGEON_ID, SwerveConstants.CAN_BUS_HANDLE).getSimState();
         double giveUp = Timer.getFPGATimestamp() + 5.0;
         do { // the simulated CAN bus runs in real time
             sim.setRawYaw(30.0);
             Thread.sleep(20);
-            gyro.updateInputs(in);
-        } while (Math.abs(in.yawPosition.getDegrees()) < 1.0 && Timer.getFPGATimestamp() < giveUp);
-        assertEquals(30.0, in.yawPosition.getDegrees(), 1.0);
+            swerve.periodic();
+        } while (Math.abs(swerve.getRotation().getDegrees()) < 1.0 && Timer.getFPGATimestamp() < giveUp);
+        assertEquals(30.0, swerve.getRotation().getDegrees(), 1.0);
+    }
+
+    /**
+     * The simulated devices take every setting, so the refusal is put in by hand. The module has
+     * to pass it on, because Swerve refuses to drive only when it hears of it.
+     */
+    @Test
+    void aRealModuleThatRefusedItsSettingsSaysSo() throws ReflectiveOperationException {
+        assertTrue(HAL.initialize(500, 0));
+        var config = new SwerveConstants.ModuleConfig(41, 42, 43);
+        var measured = SwerveCalibration.boot().module(Corner.FRONT_LEFT);
+        DriverStationSim.setDsAttached(true);
+        DriverStationSim.setEnabled(true); // while disabled it would try again
+        DriverStationSim.notifyNewData();
+        for (ModuleIO module : new ModuleIO[] {
+                new ModuleIOTalonFX(config, measured), new ModuleIONeo(config, measured)}) {
+            ModuleIO.ModuleIOInputs in = new ModuleIO.ModuleIOInputs();
+            var problem = module.getClass().getDeclaredField(module instanceof ModuleIONeo ? "settingsProblem" : "problem");
+            problem.setAccessible(true);
+            assertEquals("", problem.get(module), "the simulated devices took everything");
+            problem.set(module, "drive motor 41 did not take its settings");
+            module.updateInputs(in);
+            assertEquals("drive motor 41 did not take its settings", in.problem, module.getClass().getSimpleName());
+        }
     }
 
     /** A SPARK forgets the steering angle when it loses power, so it must be told again. */
     @Test
     void aNeoModuleIsToldItsAngleAgain() {
-        assertTrue(ModuleIONeo.needsSeed(false, false, 1.0, 1.0, 0.0), "never told");
-        assertFalse(ModuleIONeo.needsSeed(true, false, 1.0, 1.02, 0.0), "agrees");
-        assertFalse(ModuleIONeo.needsSeed(true, false, 1.0, 1.0 + 2 * Math.PI, 0.0), "a full turn is the same angle");
-        assertTrue(ModuleIONeo.needsSeed(true, false, 1.0, 0.0, 0.0), "restarted at 0");
-        assertFalse(ModuleIONeo.needsSeed(true, false, 1.0, 0.0, 3.0), "wait until it stands still");
-        assertTrue(ModuleIONeo.needsSeed(true, true, 1.0, 0.0, 3.0), "it said that it restarted: at once");
-        assertFalse(ModuleIONeo.seedArrived(false, 0.0, 0.0), "0 is also what it says right after a restart");
-        assertFalse(ModuleIONeo.seedArrived(true, 1.0, 0.0), "sent, but not there yet");
-        assertTrue(ModuleIONeo.seedArrived(true, 1.0, 1.0 + 2 * Math.PI));
+        assertTrue(ModuleIONeo.needsSeed(false, 1.0, 1.0, 0.0), "never told");
+        assertFalse(ModuleIONeo.needsSeed(true, 1.0, 1.02, 0.0), "agrees");
+        assertFalse(ModuleIONeo.needsSeed(true, 1.0, 1.0 + 2 * Math.PI, 0.0), "a full turn is the same angle");
+        assertTrue(ModuleIONeo.needsSeed(true, 1.0, 0.0, 0.0), "restarted at 0");
+        assertFalse(ModuleIONeo.needsSeed(true, 1.0, 0.0, 3.0), "wait until it stands still");
     }
 }

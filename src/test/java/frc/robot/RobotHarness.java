@@ -41,6 +41,7 @@ final class RobotHarness {
         Supplier<Pose2d> seen = () -> null;
         int tags = 1;
         double tagDistance = 2.5;
+        boolean connected = true;
         boolean ambiguous = false;
         double height = 0.0;
         double timestamp = Double.NaN; // NaN: a new frame in every loop
@@ -48,7 +49,7 @@ final class RobotHarness {
         @Override
         public void updateInputs(VisionIOInputs in) {
             Pose2d pose = seen.get();
-            in.cameraConnected = new boolean[] {true};
+            in.cameraConnected = new boolean[] {connected};
             in.cameraSeesTarget = new boolean[] {pose != null};
             in.hasObservation = new boolean[] {pose != null};
             Pose2d p = pose == null ? new Pose2d() : pose;

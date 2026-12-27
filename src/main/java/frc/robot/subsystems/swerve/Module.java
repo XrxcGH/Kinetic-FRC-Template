@@ -43,6 +43,11 @@ public class Module {
     private static final int LOOPS_AFTER_RESTART = 10; // the report and the wrong count do not arrive together
     private int loopsAfterGap = 0;
     private int loopsAfterRestart = 0;
+    // A step that only a gap could explain is believed, but for this long it can still turn
+    // out to be a restart, because the report can come later than the wrong count.
+    private static final int LOOPS_IN_DOUBT = 25; // 0.5 s
+    private int loopsInDoubt = 0;
+    private double doubtfulRad = 0.0;
     private final Alert driveRestartedAlert;
 
     public Module(ModuleIO io, int index) {
@@ -97,13 +102,22 @@ public class Module {
      *
      * <p>After a gap in the answers (a loose CAN wire) the whole distance of the gap
      * arrives in one step. That one is real, so the time counts from the last answer.
-     * Only a controller that reports a restart gets the limit of a single loop.
+     * Only a controller that reports a restart gets the limit of a single loop, and when
+     * the report comes late, the step of the gap is taken back.
      */
     private void dropImpossibleSteps() {
         double[] raw = inputs.odometryDrivePositionsRad;
         drivePositionsRad = new double[raw.length];
         if (inputs.driveRestarted) {
             loopsAfterRestart = LOOPS_AFTER_RESTART;
+            if (doubtfulRad != 0.0) {
+                driveOffsetRad -= doubtfulRad;
+                driveRestartedAlert.set(true);
+                doubtfulRad = 0.0;
+            }
+        }
+        if (loopsInDoubt > 0 && --loopsInDoubt == 0) {
+            doubtfulRad = 0.0;
         }
         if (!inputs.driveConnected) {
             loopsAfterGap = LOOPS_AFTER_GAP;
@@ -114,12 +128,14 @@ public class Module {
         for (int i = 0; i < raw.length; i++) {
             time = i < inputs.odometryTimestamps.length ? inputs.odometryTimestamps[i] : time;
             if (!Double.isNaN(lastRawRad)) {
+                double step = raw[i] - lastRawRad;
                 double seconds = loopsAfterRestart > 0 ? Constants.LOOP_PERIOD_SECS : Math.max(0.0, time - answeredTime);
-                double possible = MAX_STEP_MARGIN_RAD + 1.5 * seconds
-                    * Resolved.Swerve.maxLinearSpeedMps() / Resolved.Swerve.wheelRadiusMeters();
-                if (Math.abs(raw[i] - lastRawRad) > possible) {
-                    driveOffsetRad += lastRawRad - raw[i];
+                if (Math.abs(step) > possibleRad(seconds)) {
+                    driveOffsetRad -= step;
                     driveRestartedAlert.set(true);
+                } else if (Math.abs(step) > possibleRad(Constants.LOOP_PERIOD_SECS)) {
+                    doubtfulRad += step;
+                    loopsInDoubt = LOOPS_IN_DOUBT;
                 }
             }
             lastRawRad = raw[i];
@@ -137,6 +153,12 @@ public class Module {
         if (loopsAfterRestart > 0) {
             loopsAfterRestart--;
         }
+    }
+
+    /** The farthest that a wheel can roll in this time, with a margin. */
+    private static double possibleRad(double seconds) {
+        return MAX_STEP_MARGIN_RAD + 1.5 * seconds
+            * Resolved.Swerve.maxLinearSpeedMps() / Resolved.Swerve.wheelRadiusMeters();
     }
 
     private double positionRad() {

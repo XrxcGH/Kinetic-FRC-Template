@@ -223,14 +223,15 @@ public class Turret {
         zero.update(inputs.connected, inputs.restarted, inputs.noZeroAtBoot, inputs.positionDeg, travel.length());
 
         // Non-short-circuit OR so every tunable's change edge is consumed each loop.
+        // A SPARK that lost power has forgotten the live values, so "restarted" sends them all again.
         if (kP.hasChanged() | kI.hasChanged() | kD.hasChanged()
-                | kS.hasChanged() | kV.hasChanged()) {
+                | kS.hasChanged() | kV.hasChanged() | inputs.restarted) {
             io.setGains(kP.get(), kI.get(), kD.get(), kS.get(), kV.get());
         }
         // Declared unsafeWhileEnabled, so these only ever report a change while
         // the robot is DISABLED; the edit is held until then. Re-applying a config
         // does not command motion.
-        if (supplyCurrentLimit.hasChanged() | statorCurrentLimit.hasChanged()) {
+        if (supplyCurrentLimit.hasChanged() | statorCurrentLimit.hasChanged() | inputs.restarted) {
             io.setCurrentLimits(supplyCurrentLimit.get(), statorCurrentLimit.get());
         }
         if (travel.hasChanged()) {
@@ -240,6 +241,8 @@ public class Turret {
             // would never report being on target again. Re-running the clamp also
             // re-states TargetClamped honestly for the narrowed travel.
             targetDegrees = clamp(targetDegrees);
+        } else if (inputs.restarted) {
+            io.setSoftLimits(travel.min(), travel.max());
         }
 
         updateTrackingRate();
@@ -262,6 +265,9 @@ public class Turret {
         if (tracking && wasTracking && Math.abs(rate) <= TurretConstants.MAX_TRACKING_RATE) {
             // Averaged over a few loops, because the aim jitters with the pose.
             trackingRate = targetRate.calculate(rate);
+            // With the speed of the aim the turret goes along with it. Without, it only starts
+            // to turn when it is already behind, and a shot from a driving robot never counts.
+            targetVelocityRps = trackingRate / 360.0;
         } else {
             targetRate.reset();
             trackingRate = 0.0;
@@ -281,7 +287,11 @@ public class Turret {
         mode = ControlMode.POSITION;
     }
 
-    /** Aim to a field-locked angle with an omega feedforward to counter chassis rotation. */
+    /**
+     * Aim at a target that moves, seen from the robot. The turret is told how fast the aim
+     * moves (see {@link #updateTrackingRate}); in the first loop, and when the aim moves
+     * faster than MAX_TRACKING_RATE, only how fast the robot turns.
+     */
     public void setAngleWithChassisFF(double degrees, double chassisOmegaRadPerSec) {
         if (!Double.isFinite(degrees) || !Double.isFinite(chassisOmegaRadPerSec)) {
             setAngle(degrees);

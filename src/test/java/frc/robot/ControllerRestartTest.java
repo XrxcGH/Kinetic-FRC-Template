@@ -4,36 +4,39 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import edu.wpi.first.hal.HAL;
+import edu.wpi.first.math.VecBuilder;
 import edu.wpi.first.math.geometry.Pose2d;
 import edu.wpi.first.math.geometry.Rotation2d;
+import edu.wpi.first.math.geometry.Translation2d;
 import edu.wpi.first.math.kinematics.ChassisSpeeds;
 import edu.wpi.first.wpilibj.Timer;
 import edu.wpi.first.wpilibj.simulation.DriverStationSim;
 import edu.wpi.first.wpilibj.simulation.SimHooks;
 import edu.wpi.first.wpilibj2.command.CommandScheduler;
 
-import frc.robot.subsystems.arm.Arm;
-import frc.robot.subsystems.arm.ArmIO;
-import frc.robot.subsystems.climber.Climber;
-import frc.robot.subsystems.climber.ClimberIO;
 import frc.robot.subsystems.elevator.Elevator;
 import frc.robot.subsystems.elevator.ElevatorIO;
+import frc.robot.subsystems.endeffector.EndEffector;
+import frc.robot.subsystems.endeffector.EndEffectorIO;
+import frc.robot.subsystems.indexer.Indexer;
+import frc.robot.subsystems.indexer.IndexerIO;
 import frc.robot.subsystems.intake.Intake;
 import frc.robot.subsystems.intake.IntakeIO;
+import frc.robot.subsystems.shooter.Shooter;
+import frc.robot.subsystems.shooter.ShooterIO;
 import frc.robot.subsystems.swerve.GyroIO;
 import frc.robot.subsystems.swerve.ModuleIO;
 import frc.robot.subsystems.swerve.ModuleIOSim;
 import frc.robot.subsystems.swerve.Swerve;
-import frc.robot.subsystems.turret.Turret;
-import frc.robot.subsystems.turret.TurretIO;
-import frc.robot.subsystems.wrist.Wrist;
-import frc.robot.subsystems.wrist.WristIO;
 import frc.robot.util.RestartFlag;
 import frc.robot.util.ZeroWatch;
 
@@ -95,6 +98,7 @@ class ControllerRestartTest {
 
     private static FakeElevator io;
     private static Elevator elevator;
+    private static FakeMechanisms mechanisms;
     private static Swerve swerve;
     private static final FakeGyro gyro = new FakeGyro();
     private static final FakeModule[] wheels = {new FakeModule(), new FakeModule(), new FakeModule(), new FakeModule()};
@@ -104,6 +108,7 @@ class ControllerRestartTest {
         start();
         io = new FakeElevator();
         elevator = new Elevator(io);
+        mechanisms = new FakeMechanisms();
         swerve = new Swerve(gyro, wheels[0], wheels[1], wheels[2], wheels[3]);
         swerve.resetPose(new Pose2d());
     }
@@ -221,11 +226,14 @@ class ControllerRestartTest {
         io.follower = 20.0;
         loop(elevator::periodic, 20);
         assertEquals("neutral", told, "it must not start again by itself");
+        assertTrue(elevator.sidesInSync());
+        assertTrue(elevator.isStoppedForSides(), "and the dashboard has to know that");
         enable(false);
         loop(elevator::periodic, 1);
         enable(true);
         loop(elevator::periodic, 1);
         assertEquals("position", told);
+        assertFalse(elevator.isStoppedForSides());
     }
 
     /** A wheel that does what it is told at once. What it says can be spoiled. */
@@ -313,6 +321,32 @@ class ControllerRestartTest {
         assertEquals(after, swerve.getPose().getX(), 0.02);
     }
 
+    /** The wrong count is there first, and the report comes up to a quarter of a second later. */
+    @Test
+    void aLateReportTakesTheStepOfTheGapBack() {
+        for (int late : new int[] {0, 1, 5, 12}) {
+            repair();
+            drive(2.0, 0.0, 50);
+            wheelsAnswer(false);
+            drive(0.0, 0.0, 100);
+            double before = swerve.getPose().getX();
+            wheelsAnswer(true);
+            for (FakeModule wheel : wheels) {
+                wheel.lost = wheel.position;
+                wheel.restarted = late == 0;
+            }
+            for (int i = 0; i < 20; i++) {
+                drive(0.0, 0.0, 1);
+                for (FakeModule wheel : wheels) {
+                    wheel.restarted = i + 1 == late;
+                }
+            }
+            assertEquals(before, swerve.getPose().getX(), 0.02, "report " + late + " loops late");
+            drive(2.0, 0.0, 50);
+            assertEquals(before + 2.0, swerve.getPose().getX(), 0.1, "and it counts on from there");
+        }
+    }
+
     /** The wheels missed the turn too, so they are no evidence against the gyro. */
     @Test
     void theWholeBusWasGoneWhileTheRobotTurned() {
@@ -352,6 +386,144 @@ class ControllerRestartTest {
             assertTrue(headingError(90.0) < 1.0, "reported " + reported + ", " + heading());
             assertTrue(swerve.gyroWarning().contains("zero the heading"));
         }
+    }
+
+    /** Whatever comes first, the report or the wrong angle, "forward" stays, and the warning says what happened. */
+    @Test
+    void theGyroRestartsAndReportsItLate() {
+        for (boolean enabled : new boolean[] {true, false}) {
+            for (int gap : new int[] {0, 15}) {
+                for (double rawYaw : new double[] {150.0, 15.0, -100.0}) {
+                    for (int late : new int[] {-3, 0, 1, 5, 12}) {
+                        repair();
+                        drive(0.0, 90.0, 50);
+                        gyro.yawDeg = Math.IEEEremainder(gyro.yawDeg, 360.0);
+                        // The same heading with another raw yaw: 1 degree at a time, and the driver sets it again.
+                        while (Math.abs(gyro.yawDeg - rawYaw) > 0.5) {
+                            gyro.yawDeg += Math.signum(rawYaw - gyro.yawDeg) * Math.min(1.0, Math.abs(rawYaw - gyro.yawDeg));
+                            loop(swerve::periodic, 1);
+                        }
+                        swerve.resetPose(new Pose2d(3, 3, Rotation2d.fromDegrees(90)));
+                        drive(0.0, 0.0, 30);
+                        enable(enabled);
+                        gyro.connected = gap == 0;
+                        drive(0.0, 0.0, gap);
+                        gyro.connected = true;
+                        for (int i = -3; i < 30; i++) {
+                            gyro.restarted = i == late;
+                            if (i == 0) {
+                                gyro.yawDeg = 0.0;
+                            }
+                            drive(0.0, 0.0, 1);
+                        }
+                        String how = (enabled ? "enabled" : "disabled") + ", gap " + gap + ", raw yaw " + rawYaw
+                            + ", report " + late + " loops after the angle: ";
+                        assertTrue(headingError(90.0) < 1.0, how + heading());
+                        assertTrue(swerve.gyroWarning().contains("restarted"), how + swerve.gyroWarning());
+                        enable(true);
+                        drive(0.0, 45.0, 50);
+                        assertTrue(headingError(135.0) < 1.0, how + "and it is used again, " + heading());
+                    }
+                }
+            }
+        }
+    }
+
+    /** The robot was pushed by 15 degrees meanwhile, and the gyro's own angle happens to be near 0. */
+    @Test
+    void aDropoutNearZeroIsNoRestart() {
+        gyro.connected = false;
+        drive(0.0, 0.0, 10);
+        gyro.connected = true;
+        gyro.yawDeg = 5.0 + 360.0 * Math.round(gyro.yawDeg / 360.0);
+        drive(0.0, 0.0, 2);
+        swerve.zeroHeading();
+        gyro.connected = false;
+        drive(0.0, 0.0, 10);
+        gyro.connected = true;
+        gyro.yawDeg -= 15.0;
+        drive(0.0, 0.0, 3);
+        assertTrue(headingError(-15.0) < 1.0, heading());
+        assertTrue(swerve.gyroWarning().contains("old angle"));
+    }
+
+    /** The whole bus was gone, so the wheels do not know that the robot turned to where the gyro says 0. */
+    @Test
+    void theWholeBusWasGoneAndTheGyroIsNearZero() {
+        drive(0.0, 90.0, 50);
+        gyro.yawDeg = 90.0 + 360.0 * Math.round(gyro.yawDeg / 360.0);
+        drive(0.0, 0.0, 3);
+        swerve.resetPose(new Pose2d(3, 3, Rotation2d.fromDegrees(90)));
+        gyro.connected = false;
+        wheelsAnswer(false);
+        drive(0.0, -90.0, 50);
+        gyro.connected = true;
+        wheelsAnswer(true);
+        drive(0.0, 0.0, 5);
+        assertTrue(headingError(0.0) < 1.0, heading());
+    }
+
+    @Test
+    void aLoopWithoutASampleIsNoDropout() {
+        gyro.empty = true;
+        drive(0.0, 90.0, 1);
+        gyro.empty = false;
+        drive(0.0, 90.0, 9);
+        assertTrue(headingError(18.0) < 1.0, heading());
+        assertEquals("", swerve.gyroWarning());
+    }
+
+    /** The driver zeroes the heading before the gyro answers for the first time. */
+    @Test
+    void theFirstAnswerDoesNotTurnAHeadingThatIsSet() {
+        FakeGyro late = new FakeGyro();
+        late.connected = false;
+        Swerve robot = new Swerve(late, new ModuleIOSim(), new ModuleIOSim(), new ModuleIOSim(), new ModuleIOSim());
+        loop(robot::periodic, 3);
+        robot.zeroHeading();
+        late.yawDeg = 90.0;
+        late.connected = true;
+        loop(robot::periodic, 5);
+        assertEquals(0.0, headingDeg(robot), 0.1);
+    }
+
+    /** After the robot code started, the gyro's angle is no field heading until somebody says so. */
+    @Test
+    void theDriverIsToldThatForwardIsNotSet() {
+        for (int how = 0; how < 3; how++) {
+            FakeGyro first = new FakeGyro();
+            Swerve robot = new Swerve(first, new ModuleIOSim(), new ModuleIOSim(), new ModuleIOSim(), new ModuleIOSim());
+            enable(false);
+            loop(robot::periodic, 3);
+            assertFalse(robot.isForwardNotSet(), "nobody drives yet");
+            enable(true);
+            loop(robot::periodic, 3);
+            assertTrue(robot.isForwardNotSet());
+            robot.shiftPose(new Translation2d(1, 0));
+            robot.addVisionMeasurement(new Pose2d(), Timer.getTimestamp(), VecBuilder.fill(0.1, 0.1, Swerve.IGNORED_HEADING));
+            loop(robot::periodic, 1);
+            assertTrue(robot.isForwardNotSet(), "a position says nothing about the heading");
+            switch (how) {
+                case 0: robot.zeroHeading(); break;
+                case 1: robot.resetPose(new Pose2d()); break;
+                default: robot.addVisionMeasurement(new Pose2d(), Timer.getTimestamp(), VecBuilder.fill(0.1, 0.1, 0.1));
+            }
+            loop(robot::periodic, 1);
+            assertFalse(robot.isForwardNotSet());
+        }
+    }
+
+    /** Moving the pose to the tags must not hide how far the tags moved it. */
+    @Test
+    void aCorrectionByTheTagsLeavesTheWheelOnlyPoseAlone() {
+        swerve.resetPose(new Pose2d());
+        drive(1.0, 0.0, 50);
+        swerve.shiftPose(new Translation2d(0.0, 1.0));
+        loop(swerve::periodic, 1);
+        assertEquals(1.0, swerve.getVisionDivergenceMeters(), 0.02);
+        assertEquals(0.0, swerve.getOdometryOnlyPose().getY(), 0.02);
+        swerve.resetPose(new Pose2d(2, 2, Rotation2d.kZero));
+        assertEquals(0.0, swerve.getVisionDivergenceMeters(), 1e-6, "a new placement counts for both");
     }
 
     /** People carry and turn the robot during one slow loop. The wheels stand still, and the gyro is right. */
@@ -426,66 +598,119 @@ class ControllerRestartTest {
         assertTrue(elevator.sidesInSync());
     }
 
-    private static double at;
-
-    /** Moves to {@code there} in small steps, then the controller restarts at 0. */
-    private static void restartAt(double there, Runnable command, Runnable periodic) {
-        for (int i = 0; i <= 20; i++) {
-            at = there * i / 20.0;
-            command.run();
-            loop(periodic, 1);
+    @Test
+    void everyMechanism() {
+        for (FakeMechanisms.Part p : mechanisms.parts) {
+            for (int i = 0; i <= 20; i++) { // in small steps, to most of its travel
+                p.at = p.away(0.7) * i / 20.0;
+                p.goTo.accept(p.at);
+                loop(p.periodic, 1);
+            }
+            assertEquals("position", p.told, p.name);
+            p.at = 0.0;
+            loop(p.periodic, 2);
+            assertEquals("neutral", p.told, p.name + " restarted at 0");
+            assertTrue(p.zeroLost.getAsBoolean(), p.name);
         }
-        assertEquals("position", told);
-        at = 0.0;
-        command.run();
-        loop(periodic, 1);
-        command.run();
-        loop(periodic, 1);
-        assertEquals("neutral", told);
     }
 
+    /** A SPARK that restarts at 0 while its mechanism is there keeps working, so it must get the live values again. */
     @Test
-    void everyOtherMechanism() {
-        Arm arm = new Arm(new ArmIO() {
-            @Override public void updateInputs(ArmIOInputs in) { in.connected = true; in.positionDeg = at; }
-            @Override public void setAngle(double degrees) { told = "position"; }
-            @Override public void setNeutral() { told = "neutral"; }
-        });
-        restartAt(80.0, () -> arm.setAngle(80.0), arm::periodic);
+    void theLiveValuesAreSentAgain() {
+        for (FakeMechanisms.Part p : new FakeMechanisms().parts) {
+            p.at = 0.0;
+            loop(p.periodic, 2);
+            p.settings.clear();
+            loop(p.periodic, 1);
+            assertEquals(List.of(), p.settings, p.name + " without a restart");
+            p.restarted = true;
+            loop(p.periodic, 1);
+            p.restarted = false;
+            assertFalse(p.zeroLost.getAsBoolean(), p.name);
+            assertTrue(p.settings.containsAll(List.of("gains", "current limits", "soft limits")), p.name + p.settings);
+        }
 
-        Wrist wrist = new Wrist(new WristIO() {
-            @Override public void updateInputs(WristIOInputs in) { in.connected = true; in.positionDeg = at; }
-            @Override public void setAngle(double degrees) { told = "position"; }
-            @Override public void setNeutral() { told = "neutral"; }
+        List<String> sent = new ArrayList<>();
+        Shooter shooter = new Shooter(new ShooterIO() {
+            @Override public void updateInputs(ShooterIOInputs in) { in.restarted = true; }
+            @Override public void setGains(double kP, double kI, double kD, double kS, double kV) { sent.add("shooter gains"); }
+            @Override public void setCurrentLimits(double supply, double stator) { sent.add("shooter limits"); }
         });
-        restartAt(60.0, () -> wrist.setAngle(60.0), wrist::periodic);
-
-        Turret turret = new Turret(new TurretIO() {
-            @Override public void updateInputs(TurretIOInputs in) { in.connected = true; in.positionDeg = at; }
-            @Override public void setAngle(double degrees, double velocityRps) { told = "position"; }
-            @Override public void setNeutral() { told = "neutral"; }
+        Indexer indexer = new Indexer(new IndexerIO() {
+            @Override public void updateInputs(IndexerIOInputs in) { in.restarted = true; }
+            @Override public void setCurrentLimits(double supply, double stator) { sent.add("indexer limits"); }
         });
-        restartAt(120.0, () -> turret.setAngle(120.0), turret::periodic);
-
-        Climber climber = new Climber(new ClimberIO() {
-            @Override public void updateInputs(ClimberIOInputs in) { in.connected = true; in.positionRotations = at; }
-            @Override public void setPosition(double rotations) { told = "position"; }
-            @Override public void setNeutral() { told = "neutral"; }
+        EndEffector endEffector = new EndEffector(new EndEffectorIO() {
+            @Override public void updateInputs(EndEffectorIOInputs in) { in.restarted = true; }
+            @Override public void setCurrentLimits(double supply, double stator) { sent.add("end effector limits"); }
         });
-        restartAt(15.0, () -> climber.setPosition(15.0), climber::periodic);
-
         Intake intake = new Intake(new IntakeIO() {
-            @Override public void updateInputs(IntakeIOInputs in) { in.pivotConnected = true; in.pivotPositionDeg = at; }
-            @Override public void setPivotAngle(double degrees) { told = "position"; }
-            @Override public void setPivotNeutral() { told = "neutral"; }
+            @Override public void updateInputs(IntakeIOInputs in) { in.rollerRestarted = true; }
+
+            @Override
+            public void setCurrentLimits(double pivotSupply, double pivotStator, double rollerSupply, double rollerStator) {
+                sent.add("intake roller limits");
+            }
         });
-        restartAt(90.0, () -> intake.setPivotAngle(90.0), intake::periodic);
+        for (Runnable periodic : new Runnable[] {
+                shooter::periodic, indexer::periodic, endEffector::periodic, intake::periodic}) {
+            loop(periodic, 1);
+            loop(periodic, 1); // the first loop may send them anyway
+        }
+        for (String what : new String[] {
+                "shooter gains", "shooter limits", "indexer limits", "end effector limits", "intake roller limits"}) {
+            assertTrue(sent.lastIndexOf(what) > sent.indexOf(what), what + " in every loop with a restart: " + sent);
+        }
+    }
+
+    /** What ZeroWatch says when a mechanism with 360 degrees of travel reads these angles, one after the other. */
+    private static boolean lost(ZeroWatch zero, double loopSec, double... degrees) {
+        for (double angle : degrees) {
+            SimHooks.stepTiming(loopSec);
+            zero.update(true, false, false, angle, 360.0);
+        }
+        return zero.isLost();
+    }
+
+    /** A turret swings through 107 degrees in 60 ms and 138 in 80 ms: that is a movement when the loop was that slow. */
+    @Test
+    void aSlowLoopInAFastSwingIsNoRestart() {
+        assertFalse(lost(new ZeroWatch("test turret"), 0.02, 170, 136, 100));
+        ZeroWatch zero = new ZeroWatch("test turret");
+        lost(zero, 0.02, 170, 136);
+        assertFalse(lost(zero, 0.06, 29), "60 ms");
+        assertFalse(lost(zero, 0.08, -109), "80 ms");
+        assertFalse(lost(zero, 0.15, -180), "150 ms");
+        assertTrue(lost(zero, 0.02, -60), "120 degrees in a normal loop");
+    }
+
+    /** One wrong reading must not cost the mechanism for the rest of the match. */
+    @Test
+    void aReadingThatJumpsBackIsTrustedAgain() {
+        ZeroWatch zero = new ZeroWatch("test turret");
+        assertTrue(lost(zero, 0.02, 150, 0), "nobody knows yet what this is");
+        assertTrue(lost(zero, 0.02, 0, 0));
+        assertFalse(lost(zero, 0.02, 148), "only the reading was wrong");
+
+        // It restarted, and somebody pushes it: it passes 150 without a jump, and is somewhere else.
+        assertTrue(lost(zero, 0.02, 150, 0));
+        for (double angle = 0.0; angle <= 170.0; angle += 10.0) {
+            assertTrue(lost(zero, 0.02, angle));
+        }
+
+        // A restart that was reported stays one.
+        zero = new ZeroWatch("test turret");
+        lost(zero, 0.02, 150, 0);
+        SimHooks.stepTiming(0.02);
+        zero.update(true, true, false, 0.0, 360.0);
+        assertTrue(lost(zero, 0.02, 0, 150));
     }
 
     /** A gyro whose yaw the test sets. The wheels stand still. */
     private static final class FakeGyro implements GyroIO {
         boolean connected = true;
         boolean restarted;
+        boolean empty; // it answers, but no sample came in this loop
         double yawDeg;
 
         @Override
@@ -493,8 +718,8 @@ class ControllerRestartTest {
             in.connected = connected;
             in.restarted = restarted;
             in.yawPosition = Rotation2d.fromDegrees(yawDeg);
-            in.odometryYawPositions = new Rotation2d[] {in.yawPosition};
-            in.odometryYawTimestamps = new double[] {0.0};
+            in.odometryYawPositions = empty ? new Rotation2d[0] : new Rotation2d[] {in.yawPosition};
+            in.odometryYawTimestamps = new double[in.odometryYawPositions.length];
         }
     }
 

@@ -62,6 +62,7 @@ public class ElevatorIONeo implements ElevatorIO {
             .idleMode(IdleMode.kBrake)
             .smartCurrentLimit((int) Math.round(Resolved.Elevator.supplyCurrentLimit()))
             .voltageCompensation(12.0);
+        leaderConfig.signals.warningsPeriodMs(SparkUtil.RESTART_REPORT_MS);
         leaderConfig.encoder
             .positionConversionFactor(INCHES_PER_MOTOR_ROTATION)
             .velocityConversionFactor(INCHES_PER_MOTOR_ROTATION / 60.0);
@@ -148,6 +149,7 @@ public class ElevatorIONeo implements ElevatorIO {
         inputs.leaderConnected = sim != null || leader.getBusVoltage() > 4.0;
         inputs.leaderRestarted = SparkUtil.restarted(leader);
         inputs.noZeroAtBoot = BootSeed.gaveNoPosition("Elevator");
+        inputs.followerRestarted = SparkUtil.restarted(follower);
         inputs.followerConnected = sim != null || follower.getBusVoltage() > 4.0;
         inputs.positionInches = leaderEncoder.getPosition();
         // An OPPOSED follower spins (and counts) opposite its configured positive

@@ -157,6 +157,7 @@ public class IntakeIOTalonFX implements IntakeIO {
 
         // One refreshAll for all four roller signals, so the current and the
         // velocity the jam detector compares come from the same instant.
+        inputs.rollerRestarted = PhoenixUtil.restarted(roller);
         inputs.rollerConnected = BaseStatusSignal.refreshAll(
             rollerAppliedVolts, rollerSupplyCurrent, rollerStatorCurrent, rollerVelocity).isOK();
         inputs.rollerAppliedVolts = rollerAppliedVolts.getValueAsDouble();

@@ -325,23 +325,25 @@ public class Elevator implements Subsystem {
         Logger.processInputs("Elevator", inputs);
         zero.update(inputs.leaderConnected, inputs.leaderRestarted, inputs.noZeroAtBoot, inputs.positionInches, travel.length());
 
+        // A SPARK that lost power has forgotten the live values, so it gets them all again.
+        boolean restarted = inputs.leaderRestarted || inputs.followerRestarted;
         // Non-short-circuit OR so every tunable's change edge is consumed each
         // loop; see TUNING-PROTOCOL.md for why "||" would drop edits.
         if (kP.hasChanged() | kI.hasChanged() | kD.hasChanged()
-                | kS.hasChanged() | kV.hasChanged() | kG.hasChanged()) {
+                | kS.hasChanged() | kV.hasChanged() | kG.hasChanged() | restarted) {
             io.setGains(kP.get(), kI.get(), kD.get(), kS.get(), kV.get(), kG.get());
         }
-        if (maxVelocity.hasChanged() | maxAcceleration.hasChanged()) {
+        if (maxVelocity.hasChanged() | maxAcceleration.hasChanged() | restarted) {
             io.setMotionProfile(maxVelocity.get(), maxAcceleration.get());
         }
-        if (profileTolerance.hasChanged()) {
+        if (profileTolerance.hasChanged() | restarted) {
             io.setProfileTolerance(profileTolerance.get());
         }
         // The two below are declared unsafeWhileEnabled, so hasChanged() only ever
         // reports true while the robot is DISABLED - the edit is held until then.
         // Nothing here commands motion: re-applying a config does not move a
         // motor.
-        if (supplyCurrentLimit.hasChanged() | statorCurrentLimit.hasChanged()) {
+        if (supplyCurrentLimit.hasChanged() | statorCurrentLimit.hasChanged() | restarted) {
             io.setCurrentLimits(supplyCurrentLimit.get(), statorCurrentLimit.get());
         }
         if (travel.hasChanged()) {
@@ -350,6 +352,8 @@ public class Elevator implements Subsystem {
             // subsystem would keep asking for a height the motor controller now
             // refuses, and "at target" would never come true again.
             targetInches = clampToTravel(targetInches);
+        } else if (restarted) {
+            io.setSoftLimits(travel.min(), travel.max());
         }
 
         switch (mustStop() ? ControlMode.NEUTRAL : mode) {
@@ -459,6 +463,9 @@ public class Elevator implements Subsystem {
         sidesStopped = apart || sidesStopped && !DriverStation.isDisabled();
         return zero.isLost() || sidesStopped;
     }
+
+    /** True after the sides were too far apart, until the robot is disabled: the elevator gets no power. */
+    public boolean isStoppedForSides() { return sidesStopped; }
 
     private double sidesApartInches() {
         return inputs.leaderConnected && inputs.followerConnected

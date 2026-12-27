@@ -13,37 +13,28 @@ import edu.wpi.first.hal.HAL;
 import edu.wpi.first.math.geometry.Pose2d;
 import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.math.kinematics.ChassisSpeeds;
+import edu.wpi.first.math.system.plant.DCMotor;
+import edu.wpi.first.math.system.plant.LinearSystemId;
+import edu.wpi.first.wpilibj.simulation.DCMotorSim;
 import edu.wpi.first.wpilibj.simulation.SimHooks;
 import edu.wpi.first.wpilibj2.command.CommandScheduler;
 
 import frc.robot.Constants.ShooterConstants;
+import frc.robot.Constants.TurretConstants;
 import frc.robot.Superstructure.SuperState;
-import frc.robot.subsystems.arm.Arm;
-import frc.robot.subsystems.arm.ArmIO;
-import frc.robot.subsystems.climber.Climber;
-import frc.robot.subsystems.climber.ClimberIO;
-import frc.robot.subsystems.elevator.Elevator;
-import frc.robot.subsystems.elevator.ElevatorIO;
-import frc.robot.subsystems.endeffector.EndEffector;
-import frc.robot.subsystems.endeffector.EndEffectorIO;
+import frc.robot.hardware.Resolved;
 import frc.robot.subsystems.indexer.Indexer;
-import frc.robot.subsystems.indexer.IndexerIO;
-import frc.robot.subsystems.intake.Intake;
-import frc.robot.subsystems.intake.IntakeIO;
 import frc.robot.subsystems.shooter.Shooter;
 import frc.robot.subsystems.shooter.ShooterIO;
-import frc.robot.subsystems.swerve.GyroIO;
-import frc.robot.subsystems.swerve.ModuleIOSim;
 import frc.robot.subsystems.swerve.Swerve;
 import frc.robot.subsystems.turret.Turret;
 import frc.robot.subsystems.turret.TurretIO;
-import frc.robot.subsystems.wrist.Wrist;
-import frc.robot.subsystems.wrist.WristIO;
 
 /**
  * The SHOOT button feeds a game piece only when the shot can score: flywheel at
  * speed, turret on target, aim inside the turret's travel, distance inside the
- * table. The turret and the flywheel here are perfect unless a test spoils them.
+ * table. The turret and the flywheel here are perfect unless a test spoils them, or
+ * unless it asks for the template's own turret (see {@link ShippedTurret}).
  */
 class ShootingGateTest {
 
@@ -51,6 +42,8 @@ class ShootingGateTest {
     private static double turretErrorDeg;
     private static double turretExtraDegPerSec;
     private static double turretMaxDegPerSec;
+
+    private static boolean shippedTurret; // instead of the perfect one
 
     private static String held = ""; // why the last held loop did not feed
 
@@ -64,13 +57,19 @@ class ShootingGateTest {
     static void build() {
         assertTrue(HAL.initialize(500, 0));
         SimHooks.pauseTiming();
-        swerve = new Swerve(new GyroIO() {}, new ModuleIOSim(), new ModuleIOSim(), new ModuleIOSim(), new ModuleIOSim());
-        turret = new Turret(new TurretIO() {
+        TurretIO turretIO = new TurretIO() {
+            private final ShippedTurret real = new ShippedTurret();
             private double angle;
             private double velocity;
 
             @Override
             public void setAngle(double degrees, double velocityRps) {
+                real.run(degrees, velocityRps);
+                if (shippedTurret) {
+                    angle = real.sim.getAngularPositionRotations() * 360.0;
+                    velocity = real.sim.getAngularVelocityRPM() * 6.0;
+                    return;
+                }
                 velocity = Math.max(-turretMaxDegPerSec,
                     Math.min(turretMaxDegPerSec, (degrees - angle) / Constants.LOOP_PERIOD_SECS));
                 angle += velocity * Constants.LOOP_PERIOD_SECS;
@@ -82,8 +81,8 @@ class ShootingGateTest {
                 in.positionDeg = angle + turretErrorDeg;
                 in.velocityDegPerSec = velocity + turretExtraDegPerSec;
             }
-        });
-        shooter = new Shooter(new ShooterIO() {
+        };
+        FakeMechanisms robot = new FakeMechanisms(turretIO, new ShooterIO() {
             private double top;
             private double bottom;
 
@@ -100,11 +99,36 @@ class ShootingGateTest {
                 in.bottomRps = bottom * flywheelFactor;
             }
         });
-        indexer = new Indexer(new IndexerIO() {});
-        superstructure = new Superstructure(swerve, new Elevator(new ElevatorIO() {}), new Arm(new ArmIO() {}),
-            new Wrist(new WristIO() {}), turret, shooter, new Intake(new IntakeIO() {}), indexer,
-            new EndEffector(new EndEffectorIO() {}), new Climber(new ClimberIO() {}));
+        swerve = robot.swerve;
+        turret = robot.turret;
+        shooter = robot.shooter;
+        indexer = robot.indexer;
+        superstructure = robot.superstructure;
         superstructure.setState(SuperState.SHOOT);
+    }
+
+    /**
+     * The turret as it is shipped: its motor, gear ratio, inertia, gains, and current limit
+     * from Constants, and the position loop that a motor controller runs every millisecond.
+     */
+    private static final class ShippedTurret {
+        private final DCMotor motor = Resolved.Turret.dcMotor();
+        private final DCMotorSim sim = new DCMotorSim(
+            LinearSystemId.createDCMotorSystem(motor, TurretConstants.SIM_MOI_KG_M2, TurretConstants.GEAR_RATIO), motor);
+
+        void run(double degrees, double velocityRps) {
+            for (int ms = 0; ms < Math.round(Constants.LOOP_PERIOD_SECS * 1000); ms++) {
+                double rps = sim.getAngularVelocityRPM() / 60.0;
+                double volts = TurretConstants.kP * (degrees / 360.0 - sim.getAngularPositionRotations())
+                    - TurretConstants.kD * rps
+                    + TurretConstants.kS * Math.signum(velocityRps) + TurretConstants.kV * velocityRps;
+                double turning = sim.getAngularVelocityRadPerSec() * TurretConstants.GEAR_RATIO / motor.KvRadPerSecPerVolt;
+                double most = Resolved.Turret.statorCurrentLimit() * motor.rOhms;
+                volts = Math.max(turning - most, Math.min(turning + most, volts));
+                sim.setInputVoltage(Math.max(-12.0, Math.min(12.0, volts)));
+                sim.update(0.001);
+            }
+        }
     }
 
     @AfterAll
@@ -117,6 +141,7 @@ class ShootingGateTest {
     @BeforeEach
     void reset() {
         flywheelFactor = 1.0;
+        shippedTurret = false;
         turretErrorDeg = 0.0;
         turretExtraDegPerSec = 0.0;
         turretMaxDegPerSec = 1200.0; // a bigger jump looks like a motor controller that lost its zero
@@ -222,6 +247,31 @@ class ShootingGateTest {
             turretErrorDeg = error;
             feeds(2, new ChassisSpeeds(0.0, 0.0, Math.toRadians(40)));
             assertEquals(0, feeds(10, new ChassisSpeeds(0.0, 0.0, Math.toRadians(40))), error + " degrees off");
+        }
+    }
+
+    /** The same with the turret that the template ships: a turret that lags behind must not block every shot. */
+    @Test
+    void theShippedTurretShootsWhileTheRobotDrivesOrTurns() {
+        shippedTurret = true;
+        stand(3.0, 180.0);
+        feeds(100, new ChassisSpeeds());
+        assertEquals(50, feeds(), "standing still; " + held);
+        for (double speed : new double[] {0.66, 1.16, 1.5, -1.0}) {
+            stand(3.0, 180.0);
+            feeds(40, new ChassisSpeeds(0.0, speed, 0.0)); // up to speed
+            stand(3.0, 180.0);
+            feeds(20, new ChassisSpeeds(0.0, speed, 0.0)); // resetting the pose is a jump of the aim
+            int fed = feeds(30, new ChassisSpeeds(0.0, speed, 0.0));
+            assertTrue(fed >= 28, speed + " m/s sideways: fed in " + fed + " of 30 loops; turret "
+                + (turret.getTargetDegrees() - turret.getAngleDegrees()) + " degrees behind; " + held);
+        }
+        for (double turning : new double[] {40.0, -40.0}) {
+            stand(3.0, 180.0);
+            feeds(50, new ChassisSpeeds(0.0, 0.0, Math.toRadians(turning)));
+            int fed = feeds(30, new ChassisSpeeds(0.0, 0.0, Math.toRadians(turning)));
+            assertTrue(fed >= 28, "turning at " + turning + " degrees per second: fed in " + fed + " of 30 loops; "
+                + "if you typed another motor or ratio, type the TurretConstants.kV of the boot report; " + held);
         }
     }
 }

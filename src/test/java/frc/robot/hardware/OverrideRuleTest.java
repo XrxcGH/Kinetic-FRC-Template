@@ -21,7 +21,7 @@ import frc.robot.hardware.Resolved.Source;
 import frc.robot.hardware.Resolved.Value;
 
 /**
- * The override rule (backends design 2.6, with U6): a typed value wins and
+ * The override rule: a typed value wins and
  * says so, AUTO resolves to the derived value and says so, a typed ratio more
  * than 5% from the catalog's is reported with both numbers, a kV never
  * derives and carries its datasheet seed as information only, and nothing

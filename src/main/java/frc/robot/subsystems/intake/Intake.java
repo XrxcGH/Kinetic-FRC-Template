@@ -351,20 +351,23 @@ public class Intake {
         zero.update(inputs.pivotConnected, inputs.pivotRestarted, inputs.noZeroAtBoot, inputs.pivotPositionDeg, travel.length());
 
         // Non-short-circuit OR so every tunable's change edge is consumed each loop.
-        if (pivotKP.hasChanged() | pivotKI.hasChanged() | pivotKD.hasChanged() | pivotKG.hasChanged()) {
+        // A SPARK that lost power has forgotten the live values, so "restarted" sends them all again.
+        if (pivotKP.hasChanged() | pivotKI.hasChanged() | pivotKD.hasChanged() | pivotKG.hasChanged()
+                | inputs.pivotRestarted) {
             io.setPivotGains(pivotKP.get(), pivotKI.get(), pivotKD.get(), pivotKG.get());
         }
-        if (pivotMaxVelocity.hasChanged() | pivotMaxAcceleration.hasChanged()) {
+        if (pivotMaxVelocity.hasChanged() | pivotMaxAcceleration.hasChanged() | inputs.pivotRestarted) {
             io.setPivotMotionProfile(pivotMaxVelocity.get(), pivotMaxAcceleration.get());
         }
-        if (pivotProfileTolerance.hasChanged()) {
+        if (pivotProfileTolerance.hasChanged() | inputs.pivotRestarted) {
             io.setPivotProfileTolerance(pivotProfileTolerance.get());
         }
         // Declared unsafeWhileEnabled, so these only ever report a change while
         // the robot is DISABLED; the edit is held until then. Re-applying a config
         // does not command motion.
         if (pivotSupplyCurrentLimit.hasChanged() | pivotStatorCurrentLimit.hasChanged()
-                | rollerSupplyCurrentLimit.hasChanged() | rollerStatorCurrentLimit.hasChanged()) {
+                | rollerSupplyCurrentLimit.hasChanged() | rollerStatorCurrentLimit.hasChanged()
+                | inputs.pivotRestarted | inputs.rollerRestarted) {
             io.setCurrentLimits(pivotSupplyCurrentLimit.get(), pivotStatorCurrentLimit.get(),
                 rollerSupplyCurrentLimit.get(), rollerStatorCurrentLimit.get());
         }
@@ -374,6 +377,8 @@ public class Intake {
             // would keep asking for an angle the controller now refuses and never
             // report "at target" again.
             pivotTargetDegrees = clampToTravel(pivotTargetDegrees);
+        } else if (inputs.pivotRestarted) {
+            io.setPivotSoftLimits(travel.min(), travel.max());
         }
 
         if (pivotActive && !zero.isLost()) {

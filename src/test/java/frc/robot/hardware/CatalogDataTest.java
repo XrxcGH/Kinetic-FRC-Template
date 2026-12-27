@@ -231,9 +231,6 @@ class CatalogDataTest {
 
     @Test
     void electronicsCatalogsCarryTheirRules() {
-        assertFalse(VisionBackend.LIMELIGHT.trustsTheta(), "Limelight never trusts theta (MegaTag2 loop)");
-        assertTrue(VisionBackend.PHOTONVISION.trustsTheta());
-        assertFalse(VisionBackend.NONE.trustsTheta());
         assertTrue(VisionBackend.LIMELIGHT.hasCameraStreams());
         assertEquals(VendorLibrary.PHOTONLIB, VisionBackend.PHOTONVISION.library());
         assertNull(VisionBackend.LIMELIGHT.library(), "LimelightHelpers is vendored");

@@ -146,6 +146,5 @@ class TuningKeySnapshotTest {
         assertTrue(added.isEmpty() && removed.isEmpty(),
             "frc-tuning/1.1 keys changed. Added: " + added + ". Removed: " + removed
                 + ". A hardware swap may move a default or a range, never a key.");
-        assertEquals(150, SNAPSHOT.size());
     }
 }

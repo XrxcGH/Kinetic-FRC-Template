@@ -32,7 +32,7 @@ import frc.robot.hardware.SwerveCalibration.Status;
 import frc.robot.hardware.SwerveCalibration.Stored;
 
 /**
- * Swerve calibration (backends design 2.5 and 7.3): where each offset and
+ * Swerve calibration: where each offset and
  * inversion comes from, the file, the arithmetic of each step, the routine, the
  * gate, and the cross-checks. A real robot refuses to drive a module with any
  * value missing; {@code SwerveUnitTest} checks that a refused module commands

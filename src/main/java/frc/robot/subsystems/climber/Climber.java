@@ -217,13 +217,14 @@ public class Climber {
         zero.update(inputs.connected, inputs.restarted, inputs.noZeroAtBoot, inputs.positionRotations, travel.length());
 
         // Non-short-circuit OR so every tunable's change edge is consumed each loop.
-        if (kP.hasChanged() | kI.hasChanged() | kD.hasChanged()) {
+        // A SPARK that lost power has forgotten the live values, so "restarted" sends them all again.
+        if (kP.hasChanged() | kI.hasChanged() | kD.hasChanged() | inputs.restarted) {
             io.setGains(kP.get(), kI.get(), kD.get());
         }
         // Declared unsafeWhileEnabled, so these only ever report a change while
         // the robot is DISABLED; the edit is held until then. Re-applying a config
         // does not command motion.
-        if (supplyCurrentLimit.hasChanged() | statorCurrentLimit.hasChanged()) {
+        if (supplyCurrentLimit.hasChanged() | statorCurrentLimit.hasChanged() | inputs.restarted) {
             io.setCurrentLimits(supplyCurrentLimit.get(), statorCurrentLimit.get());
         }
         if (travel.hasChanged()) {
@@ -232,6 +233,8 @@ public class Climber {
             // would keep asking for a position the controller now refuses and
             // never report "at target" again.
             targetRotations = clampToTravel(targetRotations);
+        } else if (inputs.restarted) {
+            io.setSoftLimits(travel.min(), travel.max());
         }
 
         switch (zero.isLost() ? ControlMode.NEUTRAL : mode) {
@@ -261,9 +264,9 @@ public class Climber {
         mode = ControlMode.POSITION;
     }
 
-    /** True within a tenth of its travel from the stowed position. */
-    public boolean isNearStowed() {
-        return Math.abs(getPositionRotations() - retractedPosition.get()) <= 0.1 * travel.length();
+    /** True when it is about as far in as after a climb (within a tenth of its travel), or farther. */
+    public boolean isRetracted() {
+        return getPositionRotations() <= Math.max(retractedPosition.get(), climbedPosition.get()) + 0.1 * travel.length();
     }
 
     public void setManual(double stickInput) {

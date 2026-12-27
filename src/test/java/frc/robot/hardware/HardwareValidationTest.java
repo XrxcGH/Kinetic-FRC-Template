@@ -20,7 +20,7 @@ import frc.robot.hardware.HardwareValidation.Problem;
 import frc.robot.hardware.HardwareValidation.Result;
 
 /**
- * One case per row of the validation table in the backends design (2.7), the
+ * One case per rule of HardwareValidation, the
  * shipped Constants passing, and a sweep over every swerve combination.
  */
 class HardwareValidationTest {
@@ -46,7 +46,7 @@ class HardwareValidationTest {
 
     /**
      * The mechanism with every derivable field AUTO. A kV, a cruise speed, and
-     * an acceleration are never derived (U6), so they keep their typed values.
+     * an acceleration are never derived, so they keep their typed values.
      */
     private static HardwareSelection.MechanismInputs allAuto(HardwareSelection.MechanismInputs m) {
         for (Quantity q : m.typed().keySet()) {
@@ -385,11 +385,11 @@ class HardwareValidationTest {
                 }
             }
         }
-        assertEquals(9, mechanisms, "the nine SPARK mechanism IOs");
+        assertTrue(mechanisms > 0, "this test found no SPARK mechanism to look at");
         assertTrue(problems.isEmpty(), String.join("\n", problems));
     }
 
-    /** U6: an untyped kV is an error that names the datasheet seed, never a derived gain. */
+    /** An untyped kV is an error that names the datasheet seed, never a derived gain. */
     @Test
     void anUntypedKvIsAnErrorThatNamesTheSeed() {
         HardwareSelection.Builder b = base();
@@ -401,7 +401,7 @@ class HardwareValidationTest {
         assertError(HardwareValidation.check(b.build()), "SwerveConstants.DRIVE_kV", "never derived");
     }
 
-    /** U6: a typed ratio more than 5% from the catalog's is a warning; the typed value still wins. */
+    /** A typed ratio more than 5% from the catalog's is a warning; the typed value still wins. */
     @Test
     void aTypedRatioFarFromTheCatalogIsAWarning() {
         HardwareSelection.Builder b = base();

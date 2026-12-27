@@ -63,6 +63,7 @@ public class ArmIONeo implements ArmIO {
             // to set here. See ElevatorConstants for what the two limits mean.
             .smartCurrentLimit((int) Math.round(Resolved.Arm.supplyCurrentLimit()))
             .voltageCompensation(12.0);
+        config.signals.warningsPeriodMs(SparkUtil.RESTART_REPORT_MS);
         config.encoder
             .positionConversionFactor(DEGREES_PER_MOTOR_ROTATION)
             .velocityConversionFactor(DEGREES_PER_MOTOR_ROTATION / 60.0);

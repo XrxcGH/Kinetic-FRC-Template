@@ -265,14 +265,16 @@ public class Superstructure {
         }
     }
 
-    /** The mechanisms that are not near their stowed position. */
+    /**
+     * The mechanisms that are not near their stowed position and that HOLD and IDLE would
+     * stow. Not the climber: no state retracts it, so the Dashboard has its own alert for it.
+     */
     public List<String> notStowed() {
         List<String> names = new ArrayList<>();
         if (!elevator.isNearStowed()) names.add("elevator");
         if (!arm.isNearStowed()) names.add("arm");
         if (!wrist.isNearStowed()) names.add("wrist");
         if (!intake.isNearStowed()) names.add("intake");
-        if (!climber.isNearStowed()) names.add("climber");
         return names;
     }
 

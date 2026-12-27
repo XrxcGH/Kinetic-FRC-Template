@@ -251,13 +251,11 @@ public final class Constants {
          *  built on it, the mechanism TalonFXs included, so a named CANivore
          *  carries all of them. Edit {@link Hardware#CANIVORE_NAME}, not this line. */
         public static final CANBus CAN_BUS_HANDLE = new CANBus(Hardware.CANIVORE_NAME);
-        // For Swerve.takeBackGyro. A gyro that restarts begins near 0: this near.
-        public static final double GYRO_FRESH_START_DEG = 20.0; // TUNE
-        // If it is then farther than this from the heading of the wheels, it counts as
-        // restarted, even when it did not report that.
-        public static final double GYRO_KEPT_ANGLE_DEG = 10.0; // TUNE
-        // One loop never turns the robot this far: compare the gyro with the wheels.
+        // For Swerve.takeBackGyro. One loop never turns the robot farther than the first
+        // number, so a bigger step is compared with the wheels. A gyro that restarts begins
+        // near 0: as near as the second number.
         public static final double GYRO_STEP_DEG = 20.0; // FIXED
+        public static final double GYRO_FRESH_START_DEG = 20.0; // TUNE
         public static final int PIGEON_ID = 1; // ADD/FIXED: a CAN ID is wiring; a dashboard must not move it
 
         // --- Geometry --- FIXED, every one of them.
@@ -804,7 +802,10 @@ public final class Constants {
         public static final double kI = 0.0;  // TUNE/LIVE
         public static final double kD = 0.2;  // TUNE/LIVE
         public static final double kS = 0.0;  // TUNE/LIVE
-        public static final double kV = 0.0;  // TUNE/LIVE (typed; seed 2.4 for a Kraken at 20:1, see ElevatorConstants.kV)
+        // Volts per turret rotation/sec, 2.4 for a Kraken at 20:1 (the boot report prints yours).
+        // It ships with this number and not 0, because kP alone leaves the turret behind the
+        // target while the robot drives, and SHOOT then holds the piece.
+        public static final double kV = 2.4;  // TUNE/LIVE (typed, see ElevatorConstants.kV)
 
         // LIVE, frozen while enabled. These are the wire wrap: the turret refuses
         // to aim past them, and the shot gate refuses to fire a shot that was

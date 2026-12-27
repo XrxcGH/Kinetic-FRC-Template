@@ -11,6 +11,7 @@ public interface ElevatorIO {
         public boolean leaderRestarted = false; // it lost power and came back
         public boolean noZeroAtBoot = false; // it sent no position at startup
         public boolean followerConnected = false;
+        public boolean followerRestarted = false;
         public double positionInches = 0.0;          // leader
         public double followerPositionInches = 0.0;  // for the sides-in-sync check
         public double velocityInchesPerSec = 0.0;

@@ -55,7 +55,6 @@ public class Vision {
     private final Swerve swerve;
     private final VisionIO io;
     private final VisionIOInputsAutoLogged inputs = new VisionIOInputsAutoLogged();
-    private final boolean trustTheta; // false for MegaTag2 (gyro heading), true for a full 3D solve
 
     private boolean sawTargetThisLoop = false;
     private int acceptedThisLoop = 0;
@@ -254,15 +253,9 @@ public class Vision {
                 .build());
     }
 
-    public Vision(Swerve swerve, VisionIO io, boolean trustTheta) {
+    public Vision(Swerve swerve, VisionIO io) {
         this.swerve = swerve;
         this.io = io;
-        // STRUCTURAL GUARD on the MegaTag2 feedback loop: the Limelight backend
-        // feeds the robot heading INTO MegaTag2, so fusing MT2's heading back
-        // into the estimator while enabled would let vision correct the very
-        // heading it consumes (divergence spiral). Never trust theta on the
-        // Limelight backend regardless of what the caller passed.
-        this.trustTheta = trustTheta && Hardware.VISION != VisionBackend.LIMELIGHT;
     }
 
     public void periodic() {
@@ -455,7 +448,11 @@ public class Vision {
         Pose2d from = swerve.getPose();
         Pose2d to = jumpsWhileDisabled ? lastJumpPose
             : new Pose2d(lastJumpPose.getTranslation(), from.getRotation());
-        swerve.resetPose(to);
+        if (jumpsWhileDisabled) {
+            swerve.resetPose(to);
+        } else {
+            swerve.shiftPose(to.getTranslation().minus(from.getTranslation()));
+        }
         agreeingJumps = 0;
         lastFixTimestamp = Timer.getTimestamp();
         snapCount++;
@@ -562,12 +559,13 @@ public class Vision {
         double position = multi ? multiTagPositionTrust.get() : singleTagPositionTrust.get();
         double heading = multi ? multiTagHeadingTrust.get() : singleTagHeadingTrust.get();
         double scale = 1.0 + (avgDist * avgDist) / 30.0;
-        // Trust the vision heading if the backend supplies a real one (full 3D
-        // solve), OR while DISABLED after two consecutive fix loops - during
-        // setup we localize straight from the tags (Limelight MegaTag1) so the
-        // estimated heading converges to the field frame.
-        boolean trustHeading = trustTheta || (disabled && disabledFixStreak >= 1);
-        double theta = trustHeading ? heading * scale : 9999999;
+        // The heading comes from the tags only while DISABLED, after two fixes in a row: that
+        // is how the robot learns where it stands before a match. While enabled the gyro
+        // keeps it, with every backend. The driver's "forward" must not turn in a match, and
+        // a Limelight only repeats the heading it was given (MegaTag2), so using that one
+        // would let vision correct its own input.
+        boolean trustHeading = disabled && disabledFixStreak >= 1;
+        double theta = trustHeading ? heading * scale : Swerve.IGNORED_HEADING;
         // x and y share one control: nobody has ever wanted to trust a camera
         // sideways more than forwards, and two knobs that must move together are
         // a knob somebody forgets to move.
@@ -599,6 +597,13 @@ public class Vision {
     /** True when camera {@code i}'s link is up (for the Dashboard alerts). */
     public boolean isCameraConnected(int i) {
         return i < inputs.cameraConnected.length && inputs.cameraConnected[i];
+    }
+
+    /** The name of camera {@code i}, as typed in VisionConstants. */
+    public String getCameraName(int i) {
+        String[] names = Hardware.VISION == VisionBackend.PHOTONVISION
+            ? VisionConstants.PHOTON_CAMERA_NAMES : VisionConstants.LIMELIGHT_NAMES;
+        return i < names.length ? names[i] : "camera " + i;
     }
 
     public int getCameraCount() {

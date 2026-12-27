@@ -158,7 +158,7 @@ public class RobotContainer {
         // ---- Vision (Hardware.VISION) ----
         VisionIO visionIO = testVisionIO != null ? testVisionIO
             : Backends.vision(mode, () -> swerve.getRotation().getDegrees());
-        vision = new Vision(swerve, visionIO, Hardware.VISION.trustsTheta());
+        vision = new Vision(swerve, visionIO);
 
         superstructure = new Superstructure(
             swerve, elevator, arm, wrist, turret, shooter, intake, indexer, endEffector, climber);
@@ -219,7 +219,7 @@ public class RobotContainer {
 
     private double lastLoopMillis = 0.0;
 
-    /** Called by Robot with the time of the scheduler and periodic(), ms (without driveTeleop). */
+    /** Called by Robot with the time of the whole loop, ms (without writing the log). */
     public void recordLoopTime(double millis) {
         lastLoopMillis = millis;
     }

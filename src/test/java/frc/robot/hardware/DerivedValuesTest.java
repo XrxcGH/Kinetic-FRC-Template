@@ -11,10 +11,8 @@ import frc.robot.hardware.HardwareSelection.SwerveInputs;
 import frc.robot.hardware.Resolved.Source;
 
 /**
- * The derivations against known module specs and the worked examples in the
- * backends design (section 2.4), all from WPILib 2026's dyno curves (Kraken
- * X60 at 6000 rpm, so the Kraken numbers sit about 1% below the design's,
- * which used the 2027 curve).
+ * The derivations against known module specs and worked examples, all from
+ * WPILib 2026's motor curves (Kraken X60 at 6000 rpm).
  */
 class DerivedValuesTest {
 
@@ -141,7 +139,7 @@ class DerivedValuesTest {
 
         assertEquals(5.958, before.swerve().maxLinearSpeedMps().value(), MPS);
         assertEquals(5.636, after.swerve().maxLinearSpeedMps().value(), MPS);
-        // U6: a kV is never derived. The seed moves with the motor, the value stays typed.
+        // A kV is never derived. The seed moves with the motor, the value stays typed.
         assertEquals(Source.MISSING, before.swerve().driveKv().source());
         assertEquals(0.1023, before.swerve().driveKv().derived(), KV);
         assertEquals(0.1082, after.swerve().driveKv().derived(), KV);
@@ -171,7 +169,7 @@ class DerivedValuesTest {
         b.mechanism("Elevator", m -> m.withTyped(Quantity.KV, Double.NaN));
         Resolved r = Resolved.of(b.build());
         Resolved.MechanismValues arm = r.mechanism("Arm");
-        // U6: kV, cruise, and acceleration stay typed until tuning suggests them.
+        // kV, cruise, and acceleration stay typed until tuning suggests them.
         assertEquals(Source.MISSING, arm.kV().source());
         assertEquals(7.2, arm.kV().derived(), 1e-3);
         assertEquals(Source.MISSING, arm.cruise().source());

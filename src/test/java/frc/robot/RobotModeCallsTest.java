@@ -20,7 +20,7 @@ class RobotModeCallsTest {
     private static String body(String method) throws IOException {
         String source = Files.readString(Path.of("src/main/java/frc/robot/Robot.java"))
             .replaceAll("(?s)/\\*.*?\\*/", "").replaceAll("//[^\\r\\n]*", "");
-        Matcher m = Pattern.compile("(?s)public void " + method + "\\(\\) \\{(.*?)\\R    \\}").matcher(source);
+        Matcher m = Pattern.compile("(?s)(?:public|protected) void " + method + "\\(\\) \\{(.*?)\\R    \\}").matcher(source);
         assertEquals(true, m.find(), "Robot.java has no " + method);
         return m.group(1);
     }
@@ -34,6 +34,14 @@ class RobotModeCallsTest {
         calls("autonomousExit", "m_robotContainer.forgetButtonPresses()");
         calls("teleopInit", "m_robotContainer.forgetButtonPresses()");
         calls("testInit", "m_robotContainer.forgetButtonPresses()");
+    }
+
+    /** The loop-overrun alert has to see driveTeleop() too, not only robotPeriodic(). */
+    @Test
+    void theWholeLoopIsTimed() throws IOException {
+        calls("loopFunc", "super.loopFunc()");
+        calls("loopFunc", "m_robotContainer.recordLoopTime(");
+        assertEquals(false, body("robotPeriodic").contains("recordLoopTime"), "that would time only a part of the loop");
     }
 
     @Test

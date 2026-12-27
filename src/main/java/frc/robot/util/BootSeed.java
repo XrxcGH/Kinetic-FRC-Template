@@ -2,6 +2,7 @@ package frc.robot.util;
 
 import java.util.HashSet;
 import java.util.Set;
+import java.util.function.DoubleSupplier;
 
 import com.ctre.phoenix6.StatusSignal;
 import com.revrobotics.RelativeEncoder;
@@ -56,15 +57,29 @@ public final class BootSeed {
         }
         // REVLib has no "wait for a frame", but a SPARK that has sent nothing
         // reads a battery voltage of 0. Its frames all arrive within 50 ms.
-        double giveUp = Timer.getTimestamp() + FIRST_FRAME_TIMEOUT_SEC;
-        while (motor.getBusVoltage() < 4.0) {
-            if (Timer.getTimestamp() > giveUp) {
-                return Double.NaN;
-            }
-            Timer.delay(0.01);
+        if (!answersWithin(FIRST_FRAME_TIMEOUT_SEC, motor::getBusVoltage)) {
+            return Double.NaN;
         }
         Timer.delay(0.05);
         return encoder.getPosition();
+    }
+
+    /**
+     * Waits until a SPARK sends its battery voltage. False when none came in time.
+     *
+     * <p>This needs getFPGATimestamp. AdvantageKit stops the clock of
+     * {@code Timer.getTimestamp()} while the robot is being built, so a wait that looks
+     * at that one never ends, and the robot code never starts.
+     */
+    static boolean answersWithin(double seconds, DoubleSupplier batteryVoltage) {
+        double giveUp = Timer.getFPGATimestamp() + seconds;
+        while (batteryVoltage.getAsDouble() < 4.0) {
+            if (Timer.getFPGATimestamp() > giveUp) {
+                return false;
+            }
+            Timer.delay(0.01);
+        }
+        return true;
     }
 
     /**

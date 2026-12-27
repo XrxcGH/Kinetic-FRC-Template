@@ -23,7 +23,7 @@ import frc.robot.hardware.HardwareValidation.Problem;
 import frc.robot.hardware.HardwareValidation.Result;
 
 /**
- * The factory half of the combo matrix (design 7.1): for every hardware
+ * The factory half of the combo matrix: for every hardware
  * combination that validates, the IO {@link BackendChoice} picks matches the
  * backend tables, and a combination whose IO is not built yet is refused at
  * boot instead of failing at construction. The validation half is
@@ -81,7 +81,7 @@ class HardwareComboMatrixTest {
                                     b.absEncoder = enc;
                                     b.gyro = gyro;
                                     b.phoenixPro = pro;
-                                    // The drive kV is typed: a kV never derives (U6).
+                                    // The drive kV is typed: a kV never derives.
                                     b.swerve = SwerveInputs.allAuto(0.62865, 0.62865, 68.0, 0.85, 0.85)
                                         .withDriveKv(0.1)
                                         .withDriveGearRatio(ratio == ModuleRatio.CUSTOM ? 6.0 : Double.NaN)

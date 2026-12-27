@@ -16,7 +16,7 @@ import frc.robot.hardware.HardwareValidation.LiveRange;
 import frc.robot.hardware.LiveRanges.Declared;
 
 /**
- * The live ranges that follow the hardware (design 2.7 and 4.1): every
+ * The live ranges that follow the hardware: every
  * resolved tunable has one, every subsystem reads its range from the table
  * instead of typing a second copy, a kV range grows with the derived kV, and a
  * current range shrinks to the motor's ceiling.
@@ -100,7 +100,7 @@ class LiveRangesTest {
         Resolved r = ReferenceRobot.resolved();
         // Twice the derived value, rounded up to two figures, when that is above the declared top.
         // The seeds are the WPILib 2026 Kraken X60 curve (6000 rpm). Each kV is
-        // typed (U6), but its range still makes room for a measured value.
+        // typed, but its range still makes room for a measured value.
         assertEquals(15.0, range(r, "Arm/kV").max(), 1e-12);       // 2 x 7.2
         assertEquals(11.0, range(r, "Elevator/kV").max(), 1e-12);  // 2 x 5.4
         assertEquals(9.6, range(r, "Wrist/kV").max(), 1e-12);      // 2 x 4.8

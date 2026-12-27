@@ -22,6 +22,12 @@ import edu.wpi.first.wpilibj.RobotBase;
 public final class SparkUtil {
     private SparkUtil() {}
 
+    /**
+     * How often a SPARK that counts a position reports a restart. REV's normal 250 ms would
+     * let the robot use the wrong position for that long.
+     */
+    public static final int RESTART_REPORT_MS = 20;
+
     private static final Map<SparkBase, RestartFlag> FLAGS = new IdentityHashMap<>();
 
     /** True once after a SPARK lost power and came back. It then forgot its position. Call it every loop. */

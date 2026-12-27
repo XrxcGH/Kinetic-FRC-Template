@@ -16,6 +16,7 @@ public interface IntakeIO {
         public double pivotSupplyCurrentAmps = 0.0;
 
         public boolean rollerConnected = false;
+        public boolean rollerRestarted = false; // a SPARK lost power and came back, without the live values
         public double rollerAppliedVolts = 0.0;
         public double rollerSupplyCurrentAmps = 0.0;
         // The two signals the jam detector reads. STATOR current (not supply) is
