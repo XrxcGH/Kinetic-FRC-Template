@@ -96,9 +96,9 @@ public class ElevatorIOTalonFX implements ElevatorIO {
         // Seed ONLY on a real power-up - see BootSeed. Zeroing a raised carriage
         // after a redeploy moves MIN_POSITION and MAX_POSITION up with it, so the
         // soft limits stop protecting the top of the travel.
-        if (BootSeed.isFreshPowerCycle("Elevator",
-                rotationsToInches(BootSeed.firstReading(leader.getPosition())),
-                0.0, Constants.REDEPLOY_DETECT_INCHES, "in")) {
+        BootSeed.Zero zero = BootSeed.talonFX("Elevator", leader.getDeviceID(), ElevatorConstants.LEADER_INVERTED,
+            0.0, rotationsToInches(1.0 / ElevatorConstants.GEAR_RATIO), Constants.REDEPLOY_DETECT_INCHES, "in");
+        if (BootSeed.isFreshPowerCycle(zero, rotationsToInches(BootSeed.firstReading(leader.getPosition())))) {
             leader.setPosition(0);
             follower.setPosition(0);
             System.out.println("[Elevator] Boot: encoders zeroed - the carriage must be fully lowered.");

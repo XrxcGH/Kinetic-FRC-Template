@@ -9,7 +9,7 @@ public interface IntakeIO {
     class IntakeIOInputs {
         public boolean pivotConnected = false;
         public boolean pivotRestarted = false; // it lost power and came back
-        public boolean noZeroAtBoot = false; // it sent no position at startup, or its zero was lost before that
+        public boolean noZeroAtBoot = false; // its position at startup could not be trusted, see BootSeed
         public double readTimeSec = 0.0; // when these values were read; the subsystem sets it
         public double pivotPositionDeg = 0.0;
         public double pivotVelocityDegPerSec = 0.0;

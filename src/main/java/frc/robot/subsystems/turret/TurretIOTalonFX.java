@@ -78,9 +78,9 @@ public class TurretIOTalonFX implements TurretIO {
         // sideways would otherwise call that direction "straight ahead", and
         // every shot for the rest of the power cycle misses the same way. See
         // BootSeed.
-        if (BootSeed.isFreshPowerCycle("Turret",
-                BootSeed.firstReading(motor.getPosition()) * 360.0,
-                0.0, Constants.REDEPLOY_DETECT_DEG, "deg")) {
+        BootSeed.Zero zero = BootSeed.talonFX("Turret", motor.getDeviceID(), TurretConstants.INVERTED,
+            0.0, 360.0 / TurretConstants.GEAR_RATIO, Constants.REDEPLOY_DETECT_DEG, "deg");
+        if (BootSeed.isFreshPowerCycle(zero, BootSeed.firstReading(motor.getPosition()) * 360.0)) {
             motor.setPosition(0);
             System.out.println("[Turret] Boot: encoder seeded to 0 deg - the turret must be pointing straight ahead.");
         }

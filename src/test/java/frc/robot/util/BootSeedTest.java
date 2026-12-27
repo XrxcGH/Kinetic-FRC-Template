@@ -2,13 +2,16 @@ package frc.robot.util;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.function.DoubleSupplier;
 
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -18,64 +21,240 @@ import edu.wpi.first.wpilibj.Timer;
 
 /** When the robot may say "this mechanism is at its starting position". */
 class BootSeedTest {
-    @Test
-    void onlyARealReadingNearZeroIsAFreshPowerUp() {
-        assertTrue(BootSeed.isFreshPowerCycle("Test", 0.0, 0.0, 2.0, "deg"));
-        assertFalse(BootSeed.isFreshPowerCycle("Test", 45.0, 0.0, 2.0, "deg"), "a redeploy with the arm raised");
-        assertFalse(BootSeed.isFreshPowerCycle("Test", Double.NaN, 0.0, 2.0, "deg"), "the device sent nothing");
-        assertTrue(BootSeed.gaveNoPosition("Test"), "so it must not move, even when it answers later");
-        assertFalse(BootSeed.gaveNoPosition("Another"));
-    }
+    private static final BootSeed.Zero ARM = BootSeed.spark("Arm", 16, false, -60.0, 6.0, 2.0, "deg");
+    private static final BootSeed.Zero LIFT = BootSeed.spark("Lift", 14, false, 0.0, 0.2, 0.5, "in");
 
-    /** What a mechanism reads at the start of the code, after the code before it wrote this down. */
-    private static boolean seeds(double start, double before, boolean lostBefore, double reading) {
-        BootSeed.isFreshPowerCycle("Memory", 0.0, start, 2.0, "deg"); // the code before
-        BootSeed.remember("memory", before, lostBefore);
-        return BootSeed.isFreshPowerCycle("Memory", reading, start, 2.0, "deg");
-    }
+    @TempDir Path folder;
 
-    @Test
-    void aRedeployRemembersWhereItStood(@TempDir Path folder) throws Exception {
-        DoubleSupplier realUptime = BootSeed.uptime;
+    @BeforeEach
+    void theRobotIsTurnedOn() {
         BootSeed.folder = folder;
-        BootSeed.uptime = () -> 100.0;
-        try {
-            assertTrue(BootSeed.isFreshPowerCycle("Memory", 0.0, -60.0, 2.0, "deg"), "the power came on");
-            assertFalse(seeds(-60.0, 0.5, false, 0.5), "it stood at 0 degrees, and that is no start angle");
-            assertFalse(seeds(-60.0, 3.5, false, 1.5), "it sank a little while no code ran");
-            assertFalse(seeds(-60.0, -60.0, false, -60.0), "it stood at its start");
-            assertFalse(BootSeed.gaveNoPosition("Memory"), "all of these know where they are");
-            assertTrue(seeds(0.0, 25.0, false, 0.0), "it was lowered to its start while no code ran");
-            assertFalse(BootSeed.gaveNoPosition("Memory"));
+        BootSeed.bootId = () -> "boot-1";
+        BootSeed.startOver();
+    }
 
-            assertFalse(seeds(-60.0, 40.0, false, 0.0), "its controller restarted, or it fell there");
-            assertTrue(BootSeed.gaveNoPosition("Memory"), "nobody knows, so it stays off");
-        } finally {
-            BootSeed.folder = null;
-            BootSeed.uptime = realUptime;
+    @AfterEach
+    void likeASimulation() {
+        BootSeed.folder = null;
+        BootSeed.startOver();
+    }
+
+    private Path note(String mechanism) { return folder.resolve("frc-zero-" + mechanism); }
+
+    /** The code starts and finds this count. Returns what it does with it. */
+    private static String start(BootSeed.Zero zero, double reading) {
+        BootSeed.startOver();
+        boolean seeds = BootSeed.isFreshPowerCycle(zero, reading);
+        assertFalse(seeds && BootSeed.gaveNoPosition(zero.mechanism()));
+        return seeds ? "sets the start" : BootSeed.gaveNoPosition(zero.mechanism()) ? "off" : "keeps";
+    }
+
+    /** It stays off, and the console says this. */
+    private static void staysOff(String because, BootSeed.Zero zero, double reading, String what) {
+        assertEquals("off", start(zero, reading), what);
+        String why = BootSeed.whyOff(zero.mechanism());
+        assertTrue(why.contains(because), what + ": " + why);
+    }
+
+    /** The robot was turned on, and the mechanism went there. */
+    private static void ran(BootSeed.Zero zero, double... positions) {
+        assertEquals("sets the start", start(zero, 0.0));
+        for (double position : positions) {
+            BootSeed.remember(zero.mechanism(), position, false);
         }
     }
 
+    // One test for each row of the table in BootSeed.
+
     @Test
-    void aLostZeroStaysLostUntilThePowerIsOff(@TempDir Path folder) throws Exception {
-        DoubleSupplier realUptime = BootSeed.uptime;
-        BootSeed.folder = folder;
-        BootSeed.uptime = () -> 100.0;
-        try {
-            assertFalse(BootSeed.isFreshPowerCycle("Lost", 30.0, 0.0, 2.0, "deg"));
-            BootSeed.remember("lost", Double.NaN, true);
-            for (double reading : new double[] {0.0, 30.0}) {
-                assertFalse(BootSeed.isFreshPowerCycle("Lost", reading, 0.0, 2.0, "deg"));
-                assertTrue(BootSeed.gaveNoPosition("Lost"), "a new start of the code does not find it again");
+    void row1NoPosition() {
+        staysOff("sent no position", ARM, Double.NaN, "");
+        assertEquals("off", start(ARM, 0.0), "its wire is back after the next deploy, but it never had a zero");
+        BootSeed.folder = null;
+        assertEquals("off", start(ARM, Double.NaN), "also without notes");
+    }
+
+    @Test
+    void row2ANoteThatCannotBeRead() throws Exception {
+        String good = "v2 boot-1 0.0 " + LIFT.meaning();
+        Files.writeString(note("lift"), good);
+        assertEquals("keeps", start(LIFT, 0.0), "this is what a note looks like");
+        for (String bad : new String[] {"", "812.55 NEAR_ZERO", "812.55 AWAY", "v1" + good.substring(2), "v2 boot-1 0.0",
+                "v2 boot-1 zero " + LIFT.meaning(), good + " more"}) {
+            for (double reading : new double[] {0.0, 25.0}) {
+                Files.writeString(note("lift"), bad);
+                staysOff("cannot be read", LIFT, reading, bad);
             }
-            BootSeed.uptime = () -> 20.0;
-            assertTrue(BootSeed.isFreshPowerCycle("Lost", 0.0, 0.0, 2.0, "deg"), "the robot was off and on");
-        } finally {
-            BootSeed.folder = null;
-            BootSeed.uptime = realUptime;
         }
     }
 
+    @Test
+    void row3AMechanismThatTheRunningCodeDidNotHave() throws Exception {
+        ran(LIFT, 20.0);
+        staysOff("knew nothing", ARM, 0.0, "added or renamed by a deploy");
+        assertEquals("keeps", start(LIFT, 20.0));
+        Files.delete(note("arm"));
+        assertEquals("off", start(ARM, 0.0), "its note is gone");
+    }
+
+    @Test
+    void row4TheRobotIsTurnedOn() throws Exception {
+        Files.writeString(folder.resolve("log"), "the file of another program");
+        assertEquals("sets the start", start(ARM, 0.0));
+        BootSeed.bootId = () -> "boot-2";
+        assertEquals("sets the start", start(ARM, 1.9), "an old note that outlived the power means nothing");
+        BootSeed.bootId = () -> "boot-3";
+        BootSeed.startOver();
+        for (BootSeed.Zero zero : new BootSeed.Zero[] {ARM, LIFT}) {
+            assertTrue(BootSeed.isFreshPowerCycle(zero, 0.0), "all mechanisms of one start: " + zero.mechanism());
+        }
+    }
+
+    /** A TalonFX starts to count at the angle of its rotor. With 60:1 that is up to 6 degrees of the arm. */
+    @Test
+    void row4ATalonFxDoesNotStartAtZero() {
+        BootSeed.Zero kraken = BootSeed.talonFX("Arm", 16, false, -60.0, 6.0, 2.0, "deg");
+        assertEquals("sets the start", start(kraken, 5.9));
+        BootSeed.bootId = () -> "boot-2";
+        assertEquals("sets the start", start(kraken, -5.9));
+        BootSeed.bootId = () -> "boot-3";
+        assertEquals("off", start(kraken, 9.0));
+        BootSeed.bootId = () -> "boot-4";
+        assertEquals("off", start(ARM, 5.9), "a SPARK does start at 0");
+    }
+
+    @Test
+    void row5OnlyTheRoboRioRestarts() {
+        ran(LIFT, 20.0);
+        BootSeed.bootId = () -> "boot-2";
+        staysOff("Only the roboRIO", LIFT, 20.0, "");
+    }
+
+    @Test
+    void row6ALostZeroStaysLost() {
+        for (double reading : new double[] {0.0, 30.0}) {
+            BootSeed.bootId = () -> "boot-" + reading;
+            ran(LIFT, 30.0);
+            BootSeed.remember("lift", Double.NaN, true);
+            staysOff("already lost", LIFT, reading, "");
+            assertEquals("off", start(LIFT, reading), "nor does the deploy after that find it");
+            BootSeed.remember("lift", 0.0, false); // a sensor set the zero again
+            assertEquals("keeps", start(LIFT, 0.0));
+        }
+        BootSeed.remember("lift", Double.NaN, true);
+        BootSeed.bootId = () -> "the robot was off and on";
+        assertEquals("sets the start", start(LIFT, 0.0));
+    }
+
+    /** The first thing that every team does: type its own numbers, and deploy. */
+    @Test
+    void row7TheConstantsWereChanged() {
+        BootSeed.Zero before = BootSeed.spark("Arm", 16, false, 0.0, 6.0, 2.0, "deg");
+        for (BootSeed.Zero after : new BootSeed.Zero[] {
+                BootSeed.spark("Arm", 16, false, -60.0, 6.0, 2.0, "deg"),
+                BootSeed.spark("Arm", 16, false, 0.0, 9.0, 2.0, "deg"),
+                BootSeed.spark("Arm", 16, true, 0.0, 6.0, 2.0, "deg"),
+                BootSeed.spark("Arm", 17, false, 0.0, 6.0, 2.0, "deg"),
+                BootSeed.talonFX("Arm", 16, false, 0.0, 6.0, 2.0, "deg")}) {
+            for (double at : new double[] {0.0, 40.0}) {
+                BootSeed.bootId = () -> after.meaning() + at;
+                ran(before, at);
+                staysOff("was changed", after, at, after + " at " + at);
+                assertEquals("off", start(before, at), "typing the old number again does not help");
+            }
+        }
+    }
+
+    @Test
+    void row8TheControllerLostPowerWhileNoCodeRan() {
+        for (BootSeed.Zero zero : new BootSeed.Zero[] {ARM, LIFT}) {
+            BootSeed.bootId = () -> "boot-" + zero.mechanism();
+            ran(zero, 1.0, 30.0);
+            staysOff("did not stand here", zero, 0.0, zero.mechanism());
+        }
+        // A Kraken turret: 18 degrees per turn of the motor, so it can stand near 0 and still be wrong.
+        BootSeed.Zero turret = BootSeed.talonFX("Turret", 17, false, 0.0, 18.0, 2.0, "deg");
+        BootSeed.bootId = () -> "boot-t";
+        ran(turret, 15.0);
+        assertEquals("off", start(turret, 3.0));
+    }
+
+    @Test
+    void row9ADeployNearZero() {
+        ran(ARM, 30.0, 0.5);
+        assertEquals("keeps", start(ARM, 0.5), "it stands at 0 degrees, and that is not its start angle");
+        BootSeed.remember("arm", 3.5, false);
+        assertEquals("keeps", start(ARM, 0.5), "it sank a little while no code ran");
+        assertEquals("keeps", start(ARM, 0.0), "and a little more");
+        BootSeed.remember("arm", 5.0, false);
+        assertEquals("off", start(ARM, 0.5), "too much for that");
+    }
+
+    @Test
+    void row10ADeployAnywhereElse() {
+        ran(ARM);
+        assertEquals("keeps", start(ARM, -60.0), "at its start");
+        BootSeed.remember("arm", 40.0, false);
+        assertEquals("keeps", start(ARM, 25.0), "it sank while no code ran");
+        BootSeed.remember("arm", 0.0, false);
+        assertEquals("keeps", start(ARM, 25.0), "somebody lifted it");
+    }
+
+    /** The code can stop with an error before its first loop. */
+    @Test
+    void theStartItselfWritesTheNote() throws Exception {
+        assertEquals("sets the start", start(ARM, 0.0));
+        assertEquals("v2 boot-1 AWAY " + ARM.meaning(), Files.readString(note("arm")));
+        assertEquals("keeps", start(ARM, 0.1 - 60.0));
+    }
+
+    /** The lift moves through 0 in every match: only a real change may cost a write. */
+    @Test
+    void theNoteIsWrittenOnlyWhenItChanges() throws Exception {
+        ran(LIFT);
+        assertEquals("0.0", Files.readString(note("lift")).split(" ")[2]);
+        Files.writeString(note("lift"), "unchanged");
+        BootSeed.remember("lift", 0.4, false);
+        BootSeed.remember("lift", Double.NaN, false);
+        BootSeed.remember("unknown", 0.4, false);
+        assertEquals("unchanged", Files.readString(note("lift")));
+        BootSeed.remember("lift", 0.6, false);
+        assertEquals("0.6", Files.readString(note("lift")).split(" ")[2]);
+        BootSeed.remember("lift", 1.6, false);
+        assertEquals("AWAY", Files.readString(note("lift")).split(" ")[2]);
+        Files.writeString(note("lift"), "unchanged");
+        BootSeed.remember("lift", 38.0, false);
+        assertEquals("unchanged", Files.readString(note("lift")));
+    }
+
+    /** A controller without power can read 0. The note must not say that the lift stood there. */
+    @Test
+    void aSilentControllerDoesNotChangeTheNote() {
+        assertTrue(HAL.initialize(500, 0));
+        ran(LIFT, 30.0);
+        ZeroWatch watch = new ZeroWatch("lift");
+        watch.update(true, false, false, 30.0, 0.0, 40.0, 1.00);
+        watch.update(false, false, false, 0.0, 0.0, 40.0, 1.02);
+        staysOff("did not stand here", LIFT, 0.0, "it has power again after the deploy");
+    }
+
+    @Test
+    void anOldNoteDoesNotStayWhenTheNewOneCannotBeWritten() throws Exception {
+        ran(LIFT);
+        BootSeed.bootId = () -> ""; // not a Linux computer
+        BootSeed.remember("lift", 38.0, false);
+        assertFalse(Files.exists(note("lift")));
+    }
+
+    @Test
+    void onlyARealRobotKeepsNotes() {
+        assertEquals(Path.of("/tmp"), BootSeed.folderFor(true));
+        assertNull(BootSeed.folderFor(false));
+        BootSeed.folder = null;
+        assertEquals("sets the start", start(ARM, 0.0));
+        assertEquals("keeps", start(ARM, 45.0), "a simulation builds its robot again");
+        BootSeed.remember("arm", 1.0, false);
+    }
     /**
      * As on a robot: AdvantageKit's Logger.start() puts its own clock behind Timer.getTimestamp(),
      * and that one stands still while the robot is being built. A SPARK that is not there must

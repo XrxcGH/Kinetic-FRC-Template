@@ -373,7 +373,7 @@ public final class TuningSwitch {
     }
 
     /** Seconds since the controller booted, or NaN where that cannot be read. */
-    static double uptimeSeconds() {
+    private static double uptimeSeconds() {
         try {
             // Linux, which is what the roboRIO and SystemCore both run. The first
             // field is seconds since boot. Deliberately not a WPILib timer: those

@@ -187,14 +187,12 @@ public final class Constants {
     // redeploy, redefine wherever the arm happens to be sitting as START_ANGLE.
     // Soft limits, gravity compensation and the next stow are then all computed
     // from a lie, and the stow drives the mechanism into its hard stop at full
-    // Motion Magic speed. Each IO therefore only seeds when its encoder still
-    // reads within one of these of zero, which is true on a fresh power-up and
-    // false after a redeploy of a mechanism that has moved. The guard itself is
-    // in util/BootSeed.java, and it also remembers a mechanism that stood near zero.
+    // Motion Magic speed. Each IO therefore asks util/BootSeed.java first. The
+    // table at its top has every case. When the robot code cannot know where a
+    // mechanism is, the mechanism stays off until the robot was turned off and on.
     //
-    // Skipping the seed is always the safe branch: the number it would have
-    // written is only correct if the mechanism has not moved since the last boot,
-    // and in that case the encoder already holds that number.
+    // These say how far a mechanism may sink or be pushed while no code runs
+    // without counting as moved.
     public static final double REDEPLOY_DETECT_DEG = 2.0;       // rotating axes (arm, wrist, turret, intake pivot)
     public static final double REDEPLOY_DETECT_INCHES = 0.5;    // the elevator
     public static final double REDEPLOY_DETECT_ROTATIONS = 0.1; // the climber winch
@@ -654,6 +652,10 @@ public final class Constants {
         // and moving it from a dashboard re-labels the soft limits, the presets
         // and the gravity model all at once, without moving the arm. The next
         // stow then drives into the hard stop and nobody can say why.
+        // CHANGE IT ONLY TOGETHER WITH A POWER CYCLE: deploy, put the arm in its start
+        // position, and turn the robot off and on. The motor controller still counts from
+        // the old number, so until then the arm stays off. The same goes for GEAR_RATIO,
+        // INVERTED, MOTOR_ID, and MOTOR, here and in every mechanism that counts a position.
         public static final double START_ANGLE = 0.0;  // VERIFY/FIXED: resting angle at power-on (deg)
         public static final double COSINE_OFFSET_DEG = 0.0; // VERIFY/FIXED (see above; Phoenix limit: within (-90, 90) deg)
         // LIVE, frozen while enabled: these are the arm's hard stops in software.
@@ -720,6 +722,7 @@ public final class Constants {
 
         // FIXED, for the same reason as ArmConstants.START_ANGLE: this pair
         // defines what every wrist angle means.
+        // Changing it needs a power cycle, see ArmConstants.START_ANGLE.
         public static final double START_ANGLE = 0.0; // VERIFY/FIXED: resting angle at power-on (deg)
         public static final double COSINE_OFFSET_DEG = 0.0; // VERIFY/FIXED: (angle+offset)==0 when horizontal; Phoenix limit (-90, 90) deg
         public static final double MIN_ANGLE = -90.0;  // TUNE/LIVE Reverse soft limit (deg)  VERIFY
@@ -1006,6 +1009,7 @@ public final class Constants {
 
         // FIXED: the pivot's mechanism zero and its gravity reference. See
         // ArmConstants.START_ANGLE for what moving one of these costs.
+        // Changing it needs a power cycle, see ArmConstants.START_ANGLE.
         public static final double PIVOT_START_ANGLE = 0.0; // VERIFY/FIXED: resting angle at power-on (deg)
         public static final double PIVOT_COSINE_OFFSET_DEG = 0.0; // VERIFY/FIXED: (angle+offset)==0 when horizontal; Phoenix limit (-90, 90) deg
         // LIVE: "it does not drop far enough to reach the floor" is a between-match

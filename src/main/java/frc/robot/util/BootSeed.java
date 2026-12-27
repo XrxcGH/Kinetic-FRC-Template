@@ -1,14 +1,15 @@
 package frc.robot.util;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.HashMap;
-import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.DoubleSupplier;
+import java.util.function.Supplier;
 
 import com.ctre.phoenix6.StatusSignal;
 import com.revrobotics.RelativeEncoder;
@@ -20,49 +21,125 @@ import edu.wpi.first.wpilibj.RobotBase;
 import edu.wpi.first.wpilibj.Timer;
 
 /**
- * The one guard that stops a code redeploy from silently re-defining where a
- * mechanism is.
+ * Decides, each time the robot code starts, whether a mechanism's zero can be trusted.
  *
- * A TalonFX (and a Spark MAX) keeps its encoder position when you redeploy code.
- * It only resets to zero when the motor controller loses power. But the flag a
- * subsystem uses to remember "I have already seeded this" is an ordinary field,
- * and that DOES reset every time new code starts. So an IO that seeds its
- * encoder unconditionally in its constructor will, on the third redeploy of the
- * afternoon, take whatever angle the arm happens to be parked at and call it
- * START_ANGLE. Soft limits, gravity compensation and the next stow are then all
- * computed from that lie, and the stow drives the arm through its hard stop at
- * full profile speed. From the driver station it looks like a mechanical fault.
+ * <p>A motor controller counts from (nearly) 0 when it gets power, and it keeps its count
+ * when only the robot code starts again. So the start position may be written over the
+ * count after a power-up, and never after a deploy: the arm would call wherever it is
+ * parked START_ANGLE, and the next move would drive it through its hard stop.
  *
- * So each IO asks here first, and only seeds when the encoder still reads
- * essentially zero - true on a fresh power-up, false after a redeploy of a
- * mechanism that has moved.
+ * <p>The count alone does not tell the two apart. So the running code keeps a note about
+ * each mechanism in /tmp, which is RAM on a roboRIO: a new start of the code finds it, a
+ * new start of the roboRIO does not. <b>These are all the rules. When in doubt the
+ * mechanism stays off, and the console says why.</b> "Reads 0" means: within the range that
+ * the controller can count from after a power-up ({@link Zero#powerUpRange}).
  *
- * A mechanism can also stand at 0 degrees when new code starts, and a mechanism
- * whose zero is lost can read anything. So the running code writes down, in /tmp,
- * whether each mechanism stands near 0 and whether its zero is lost. That file is
- * gone after the roboRIO restarts, so finding it means that only the code started
- * again. One case stays open: when only the roboRIO restarts (its reset button)
- * and the motor controllers keep their power, a mechanism that stands within
- * the tolerance of 0 is taken for freshly powered. Turn the whole robot off instead.
+ * <table>
+ * <caption>What happens at the start of the code, the first row that fits</caption>
+ * <tr><th>What the code finds</th><th>What can have happened</th><th>What it does</th></tr>
+ * <tr><td>1. The controller sends no position</td><td>no power, a loose wire</td><td>stays off</td></tr>
+ * <tr><td>2. The note cannot be read</td><td>damaged, or from another version of this class</td>
+ *     <td>stays off</td></tr>
+ * <tr><td>3. No note, but other notes since the roboRIO started</td><td>a new or renamed mechanism, a deleted
+ *     note</td><td>stays off</td></tr>
+ * <tr><td>4. No note at all, reads 0</td><td>the robot was turned on</td><td><b>sets the start position</b></td></tr>
+ * <tr><td>5. No note at all, reads something else</td><td>only the roboRIO restarted, or it was moved before the code
+ *     ran</td><td>stays off</td></tr>
+ * <tr><td>6. The note says that the zero was lost</td><td>a deploy does not find it again</td><td>stays off</td></tr>
+ * <tr><td>7. The note is about other constants</td><td>START_ANGLE, the ratio, the direction, the CAN ID, or the motor
+ *     maker was changed, and the count still means the old ones</td><td>stays off</td></tr>
+ * <tr><td>8. Reads 0, and the note says that it stood elsewhere</td><td>the controller lost power while no code ran, or
+ *     it moved there</td><td>stays off</td></tr>
+ * <tr><td>9. Reads 0, and it stood there</td><td>a deploy</td><td><b>keeps the count</b></td></tr>
+ * <tr><td>10. Reads something else</td><td>a deploy; it may have been moved meanwhile, and the controller has counted
+ *     that</td><td><b>keeps the count</b></td></tr>
+ * </table>
  *
- * @see frc.robot.Constants#REDEPLOY_DETECT_DEG
+ * <p>While the code runs, {@link ZeroWatch} finds a controller that loses power, and row 6
+ * remembers it. Two things end "stays off": turning the whole robot off and on with the
+ * mechanism in its start position, or code that knows the position from a sensor and calls
+ * {@code resetEncoder()}.
+ *
+ * <p>What the code cannot see, so turn the whole robot off, and not only a part of it:
+ * <ul>
+ * <li>Only the roboRIO restarts (its reset button), and the mechanism reads 0 without being
+ *     at its start position. That looks like row 4, also when its zero was lost before.
+ * <li>The code before this one wrote no notes (an older version of this template). That
+ *     looks like row 4 or 5.
+ * <li>A controller loses power while no code runs, and the mechanism stood near 0, or is
+ *     moved out of the range of row 8 afterward. That looks like row 9 or 10.
+ * </ul>
  */
 public final class BootSeed {
     private BootSeed() {}
 
-    private static final Set<String> NO_POSITION = new HashSet<>();
+    /**
+     * What the count of a motor controller means. When one of these changes, an old count
+     * means something else.
+     *
+     * @param mechanism     its name, the same as in its {@link ZeroWatch}
+     * @param controller    "TalonFX" or "SPARK"
+     * @param canId         of the motor that counts
+     * @param inverted      its direction
+     * @param start         the position at power-up, in the mechanism's own units
+     * @param perMotorTurn  how far one turn of the motor moves it, in those units
+     * @param tolerance     how far it may sink or be pushed without having "moved", in those units
+     * @param powerUpRange  how far from 0 the controller can start to count after a power-up
+     * @param units         for the console, e.g. "deg"
+     */
+    public record Zero(String mechanism, String controller, int canId, boolean inverted, double start,
+            double perMotorTurn, double tolerance, double powerUpRange, String units) {
 
-    /** What the code that ran before this one wrote down about a mechanism. */
-    private enum Memory { NOTHING, NEAR_ZERO, AWAY, LOST }
+        /** Everything that gives the count its meaning, as one word. */
+        String meaning() {
+            return controller + "/" + canId + "/" + inverted + "/" + start + "/" + perMotorTurn;
+        }
+    }
 
-    private static final Map<String, Memory> WRITTEN = new HashMap<>();
-    private static final Map<String, Double> TOLERANCES = new HashMap<>();
-    private static boolean warnedAboutWriting = false;
+    /** A TalonFX starts to count at the angle of its rotor, so anywhere within one turn of the motor. */
+    public static Zero talonFX(String mechanism, int canId, boolean inverted, double start, double perMotorTurn,
+            double tolerance, String units) {
+        return new Zero(mechanism, "TalonFX", canId, inverted, start, perMotorTurn, tolerance,
+            tolerance + Math.abs(perMotorTurn), units);
+    }
 
-    // RAM on a roboRIO: a restart of the code keeps it, a power cycle does not. A laptop keeps nothing.
-    static Path folder = RobotBase.isReal() ? Path.of("/tmp") : null;
-    static DoubleSupplier uptime = TuningSwitch::uptimeSeconds;
+    /** A SPARK MAX with a NEO starts to count at 0. */
+    public static Zero spark(String mechanism, int canId, boolean inverted, double start, double perMotorTurn,
+            double tolerance, String units) {
+        return new Zero(mechanism, "SPARK", canId, inverted, start, perMotorTurn, tolerance, tolerance, units);
+    }
 
+    // What this run of the code knows.
+    private static final Map<String, String> STAY_OFF = new HashMap<>(); // and why
+    private static final Map<String, Zero> ZEROS = new HashMap<>();
+    private static final Map<String, String> WRITTEN = new HashMap<>();
+    private static Boolean otherNotes; // were there any when this run of the code started?
+    private static boolean warnedAboutWriting;
+
+    // Tests put their own ones here.
+    static Path folder = folderFor(RobotBase.isReal());
+    static Supplier<String> bootId = BootSeed::readBootId;
+
+    /** /tmp is RAM on a roboRIO. A simulation keeps nothing: its motors start new each time, too. */
+    static Path folderFor(boolean realRobot) { return realRobot ? Path.of("/tmp") : null; }
+
+    /** Linux makes a new one each time it starts. */
+    private static String readBootId() {
+        try {
+            return Files.readString(Path.of("/proc/sys/kernel/random/boot_id")).trim();
+        } catch (IOException ex) {
+            return "";
+        }
+    }
+
+    /** For tests: as if the code had just started. */
+    static void startOver() {
+        STAY_OFF.clear();
+        ZEROS.clear();
+        WRITTEN.clear();
+        otherNotes = null;
+        warnedAboutWriting = false;
+    }
     private static final double FIRST_FRAME_TIMEOUT_SEC = 0.5;
 
     /** A TalonFX position that really came from the device (in the signal's rotations), or NaN. */
@@ -103,108 +180,177 @@ public final class BootSeed {
         return true;
     }
 
-    /**
-     * True when this mechanism's controller sent no position at startup. If it gets
-     * power later it counts from 0 wherever it stands, so it must not move.
-     */
-    public static boolean gaveNoPosition(String mechanism) { return NO_POSITION.contains(mechanism); }
+    /** True when nobody knows where this mechanism is, so it must not move. The console said why. */
+    public static boolean gaveNoPosition(String mechanism) { return STAY_OFF.containsKey(key(mechanism)); }
+
+    /** For tests: the reason, or null. */
+    static String whyOff(String mechanism) { return STAY_OFF.get(key(mechanism)); }
 
     /**
-     * True when {@code reading} is close to zero, and nothing says that the mechanism
-     * was moved there or lost its zero, so seeding the encoder is safe.
+     * Follows the table above. True when the robot was just turned on, so the caller has to
+     * write the start position into the motor controller. False when its count stays as it is.
+     * Then {@link #gaveNoPosition} says whether the mechanism has to stay off.
      *
-     * <p>Prints on the SKIP path only, because that is the surprising one: a
-     * team that redeploys with the arm raised should see a line saying the boot
-     * seed was declined and why, rather than wondering later why the numbers
-     * look right.
-     *
-     * <p>Pass it a {@code firstReading(...)}: read too early, a position is 0
-     * before the device has sent anything, which looks like a fresh power-up.
-     *
-     * @param mechanism  name used in the console message, e.g. "Arm"
-     * @param reading    the encoder position right now, in the mechanism's own
-     *                   units (degrees, inches, rotations); NaN when the device
-     *                   gave none, and then nothing is seeded
-     * @param start      the position that the seed would write, in those same units
-     * @param tolerance  how far from zero still counts as "has not moved", in
-     *                   those same units
-     * @param units      unit name for the console message, e.g. "deg"
+     * @param reading a {@code firstReading(...)}: read too early, a position is 0 before the
+     *                device has sent anything, which looks like a power-up
      */
-    public static boolean isFreshPowerCycle(String mechanism, double reading, double start,
-            double tolerance, String units) {
-        TOLERANCES.put(key(mechanism), tolerance);
-        Memory memory = recall(mechanism);
-        boolean atZero = Math.abs(reading) <= tolerance;
-        if (memory == Memory.LOST || memory == Memory.AWAY && atZero && Math.abs(start) > tolerance) {
-            NO_POSITION.add(mechanism);
-            DriverStation.reportError("[" + mechanism + "] Boot: "
-                + (memory == Memory.LOST ? "its zero was lost before the code started again"
-                    : "it reads 0, but it did not stand there before the code started again")
-                + ", so nobody knows where it is, and it stays switched off. Put it in its start position, and turn "
-                + "the robot off and on.", false);
+    public static boolean isFreshPowerCycle(Zero zero, double reading) {
+        String name = zero.mechanism();
+        if (otherNotes == null) {
+            otherNotes = anyNotes();
+        }
+        ZEROS.put(key(name), zero);
+
+        boolean readsZero = Math.abs(reading) <= zero.powerUpRange();
+        Note note = readNote(name);
+        String doubt = doubt(zero, note, reading, readsZero);
+        if (doubt != null) {
+            STAY_OFF.put(key(name), doubt);
+            DriverStation.reportError("[" + name + "] Boot: " + doubt + ". So nobody knows where it is, and it stays "
+                + "switched off. Put it in its start position, and turn the whole robot off and on.", false);
+            remember(name, Double.NaN, true);
             return false;
         }
+        boolean turnedOn = note == null && readsZero;
+        remember(name, turnedOn ? zero.start() : reading, false);
+        if (!turnedOn) {
+            System.out.println("[" + name + "] Boot: encoder already reads " + String.format("%.2f", reading) + " "
+                + zero.units() + " - keeping it. This is a code redeploy, not a power cycle, so the"
+                + " existing position is the better information.");
+        }
+        return turnedOn;
+    }
+
+    /** Why the mechanism has to stay off, or null. */
+    private static String doubt(Zero zero, Note note, double reading, boolean readsZero) {
         if (Double.isNaN(reading)) {
-            NO_POSITION.add(mechanism);
-            DriverStation.reportError("[" + mechanism + "] Boot: the motor controller sent no position, so its zero "
-                + "was not set, and it stays switched off. Check its power and CAN wiring, put it in its start position, "
-                + "and turn the robot off and on.", false);
+            return "the motor controller sent no position. Check its power and CAN wiring";
+        }
+        if (folder == null) {
+            return null; // a simulation
+        }
+        if (note == null) {
+            return otherNotes ? "the code has run since the robot was turned on, but it knew nothing about this mechanism"
+                : readsZero ? null
+                : String.format(Locale.ROOT, "it reads %.1f %s, and nothing says that this is right. Only the roboRIO "
+                    + "restarted, or the mechanism was moved before the code ran", reading, zero.units());
+        }
+        if (note.damaged()) {
+            return "the note about it in " + folder + " cannot be read";
+        }
+        if (note.lost()) {
+            return "its zero was already lost before the code started again";
+        }
+        if (!note.meaning().equals(zero.meaning())) {
+            return "its start position, gear ratio, direction, CAN ID, or motor in Constants was changed while its motor "
+                + "controller had power";
+        }
+        // "Away" has no number, and a comparison with NaN is false.
+        boolean stoodThere = Math.abs(reading - note.position()) <= 2.0 * zero.tolerance();
+        if (readsZero && !stoodThere) {
+            return "it did not stand here before the code started again. Its motor controller lost power meanwhile, or "
+                + "it moved";
+        }
+        return null;
+    }
+
+    /** What the code before this one wrote down. The position is NaN when it was far from 0. */
+    private record Note(boolean damaged, boolean lost, double position, String meaning) {}
+
+    /** The note about this mechanism since the roboRIO started, or null. */
+    private static Note readNote(String mechanism) {
+        if (folder == null || !Files.exists(folder.resolve(file(mechanism)))) {
+            return null;
+        }
+        Note damaged = new Note(true, false, Double.NaN, "");
+        try {
+            String[] parts = Files.readString(folder.resolve(file(mechanism))).trim().split(" ");
+            if (parts.length != 4 || !parts[0].equals(VERSION)) {
+                return damaged;
+            }
+            if (!parts[1].equals(bootId.get())) {
+                return null; // from before the roboRIO restarted
+            }
+            boolean number = !parts[2].equals(LOST) && !parts[2].equals(AWAY);
+            return new Note(false, parts[2].equals(LOST), number ? Double.parseDouble(parts[2]) : Double.NaN, parts[3]);
+        } catch (IOException | RuntimeException ex) {
+            return damaged;
+        }
+    }
+
+    private static final String VERSION = "v2";
+    private static final String LOST = "LOST";
+    private static final String AWAY = "AWAY";
+
+    /** Whether code has written any note since the roboRIO started. */
+    private static boolean anyNotes() {
+        if (folder == null) {
             return false;
         }
-        if (atZero && memory != Memory.NEAR_ZERO) {
-            return true;
+        try (var files = Files.list(folder)) {
+            List<Path> notes = files.filter(f -> f.getFileName().toString().startsWith(PREFIX)).toList();
+            for (Path note : notes) {
+                if (readNote(note.getFileName().toString().substring(PREFIX.length())) != null) {
+                    return true;
+                }
+            }
+            return false;
+        } catch (IOException ex) {
+            return false;
         }
-        System.out.println("[" + mechanism + "] Boot: encoder already reads "
-            + String.format("%.2f", reading) + " " + units
-            + " - keeping it. This is a code redeploy, not a power cycle, so the"
-            + " existing position is the better information.");
-        return false;
     }
 
     /**
-     * Writes down what the next start of the code has to know. {@link ZeroWatch} calls
-     * this in every loop; the file is written only when something changes.
+     * Writes down what the next start of the code has to know. {@link ZeroWatch} calls this in
+     * every loop. Far from 0 the place does not matter, so the file is written only near 0,
+     * when the mechanism has moved, and when its zero is lost or set again.
      */
     static void remember(String mechanism, double position, boolean lost) {
-        Double tolerance = TOLERANCES.get(key(mechanism));
-        if (folder == null || tolerance == null || !lost && Double.isNaN(position)) {
+        Zero zero = ZEROS.get(key(mechanism));
+        if (folder == null || zero == null || !lost && Double.isNaN(position)) {
             return;
         }
-        Memory before = WRITTEN.getOrDefault(key(mechanism), Memory.NOTHING);
-        // Wider than the tolerance of the boot, because it can sink a little while no code runs.
-        double near = tolerance * (before == Memory.NEAR_ZERO ? 3.0 : 2.0);
-        Memory now = lost ? Memory.LOST : Math.abs(position) <= near ? Memory.NEAR_ZERO : Memory.AWAY;
-        if (now == before) {
+        String before = WRITTEN.get(key(mechanism));
+        String now = lost ? LOST
+            : Math.abs(position) > zero.powerUpRange() + 2.0 * zero.tolerance() ? AWAY
+            : Double.toString(position);
+        boolean bothNumbers = before != null && !before.equals(LOST) && !before.equals(AWAY)
+            && !now.equals(LOST) && !now.equals(AWAY);
+        if (now.equals(before)
+                || bothNumbers && Math.abs(position - Double.parseDouble(before)) <= zero.tolerance()) {
             return;
         }
         WRITTEN.put(key(mechanism), now);
+        Path file = folder.resolve(file(mechanism));
         try {
-            Path unfinished = folder.resolve(file(mechanism) + ".new");
-            Files.writeString(unfinished, uptime.getAsDouble() + " " + now);
-            Files.move(unfinished, folder.resolve(file(mechanism)), StandardCopyOption.REPLACE_EXISTING);
-        } catch (Exception ex) {
-            if (!warnedAboutWriting) {
-                warnedAboutWriting = true;
-                DriverStation.reportWarning("[BootSeed] Could not write to " + folder + " (" + ex.getMessage()
-                    + "). Do not deploy while a mechanism stands at 0.", false);
+            String boot = bootId.get();
+            if (boot.isEmpty()) {
+                throw new IOException("this computer has no boot ID");
             }
+            Path unfinished = folder.resolve("new-" + file(mechanism));
+            Files.writeString(unfinished, String.join(" ", VERSION, boot, now, zero.meaning()));
+            Files.move(unfinished, file, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException | RuntimeException ex) {
+            cannotWrite(file, ex);
         }
     }
 
-    private static Memory recall(String mechanism) {
-        WRITTEN.remove(key(mechanism));
-        if (folder == null) {
-            return Memory.NOTHING;
-        }
+    /** An old note would be worse than none. */
+    private static void cannotWrite(Path file, Exception why) {
         try {
-            String[] parts = Files.readString(folder.resolve(file(mechanism))).trim().split(" ");
-            // Written later than this roboRIO has been on: it is from before a restart.
-            return Double.parseDouble(parts[0]) <= uptime.getAsDouble() ? Memory.valueOf(parts[1]) : Memory.NOTHING;
-        } catch (Exception ex) {
-            return Memory.NOTHING; // there is none, as after every power-up
+            Files.deleteIfExists(file);
+        } catch (IOException | RuntimeException ex) {
+            why.addSuppressed(ex);
+        }
+        if (!warnedAboutWriting) {
+            warnedAboutWriting = true;
+            DriverStation.reportWarning("[BootSeed] Could not write to " + folder + " (" + why.getMessage()
+                + "). After each deploy, put every mechanism in its start position, and turn the robot off and on.", false);
         }
     }
+
+    private static final String PREFIX = "frc-zero-";
 
     private static String key(String mechanism) { return mechanism.toLowerCase(Locale.ROOT); }
-    private static String file(String mechanism) { return "frc-zero-" + key(mechanism).replace(' ', '-'); }
+    private static String file(String mechanism) { return PREFIX + key(mechanism); }
 }

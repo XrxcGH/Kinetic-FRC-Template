@@ -81,9 +81,9 @@ public class WristIOTalonFX implements WristIO {
         appliedSlot0 = config.Slot0;
         // Seed ONLY on a real power-up - a redeploy keeps the old position, and
         // overwriting it would move the whole coordinate system. See BootSeed.
-        if (BootSeed.isFreshPowerCycle("Wrist",
-                BootSeed.firstReading(motor.getPosition()) * 360.0,
-                WristConstants.START_ANGLE, Constants.REDEPLOY_DETECT_DEG, "deg")) {
+        BootSeed.Zero zero = BootSeed.talonFX("Wrist", motor.getDeviceID(), WristConstants.INVERTED,
+            WristConstants.START_ANGLE, 360.0 / WristConstants.GEAR_RATIO, Constants.REDEPLOY_DETECT_DEG, "deg");
+        if (BootSeed.isFreshPowerCycle(zero, BootSeed.firstReading(motor.getPosition()) * 360.0)) {
             motor.setPosition(WristConstants.START_ANGLE / 360.0);
             System.out.println("[Wrist] Boot: encoder seeded to START_ANGLE ("
                 + WristConstants.START_ANGLE + " deg) - the wrist must be resting on its hard stop.");

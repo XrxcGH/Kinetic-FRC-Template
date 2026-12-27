@@ -59,8 +59,9 @@ public final class ZeroWatch {
 
     public ZeroWatch(String mechanism) {
         this.mechanism = mechanism;
-        alert = new Alert("The " + mechanism + " is switched off: its motor controller lost power, or sent nothing at "
-            + "startup, so nobody knows where the " + mechanism + " is. Check its power and CAN wires. Then put the "
+        alert = new Alert("The " + mechanism + " is switched off: its motor controller lost power, or the robot code "
+            + "could not trust its position at startup (the console says why), so nobody knows where the " + mechanism
+            + " is. Check its power and CAN wires. Then put the "
             + mechanism + " in its start position, and turn the robot off and on.", AlertType.kError);
     }
 
@@ -69,7 +70,7 @@ public final class ZeroWatch {
      *
      * @param connected    whether the controller answers; its position counts only then
      * @param restarted    true in the one loop in which it reports that it restarted
-     * @param noZeroAtBoot true when it sent no position at startup, so its zero was never set
+     * @param noZeroAtBoot true when {@link BootSeed} could not trust its position at startup
      * @param position     where it says the mechanism is
      * @param velocity     how fast its motor turns it now, in the same units per second
      * @param travel       the whole travel, in the same units
