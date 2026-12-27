@@ -25,6 +25,7 @@ import frc.robot.subsystems.elevator.ElevatorIO;
 class ElevatorSysIdTest {
 
     private double volts;
+    private boolean neutral; // told to let go, and not only to push with 0 volts
     private double inches;
     private Elevator elevator;
 
@@ -37,8 +38,8 @@ class ElevatorSysIdTest {
         DriverStationSim.setEnabled(true);
         DriverStationSim.notifyNewData();
         elevator = new Elevator(new ElevatorIO() {
-            @Override public void setVolts(double v) { volts = v; }
-            @Override public void setNeutral() { volts = 0.0; }
+            @Override public void setVolts(double v) { volts = v; neutral = false; }
+            @Override public void setNeutral() { volts = 0.0; neutral = true; }
 
             @Override
             public void updateInputs(ElevatorIOInputs in) {
@@ -89,5 +90,6 @@ class ElevatorSysIdTest {
         test.cancel();
         run(0.04);
         assertEquals(0.0, volts);
+        assertTrue(neutral, "the test is over, so the elevator is stopped");
     }
 }

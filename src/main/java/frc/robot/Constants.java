@@ -190,7 +190,7 @@ public final class Constants {
     // Motion Magic speed. Each IO therefore only seeds when its encoder still
     // reads within one of these of zero, which is true on a fresh power-up and
     // false after a redeploy of a mechanism that has moved. The guard itself is
-    // in util/BootSeed.java.
+    // in util/BootSeed.java, and it also remembers a mechanism that stood near zero.
     //
     // Skipping the seed is always the safe branch: the number it would have
     // written is only correct if the mechanism has not moved since the last boot,

@@ -87,7 +87,7 @@ public class IntakeIONeo implements IntakeIO {
         // BootSeed. Redeploying with the intake deployed would call "down" the
         // retracted angle.
         if (BootSeed.isFreshPowerCycle("Intake", BootSeed.firstReading(pivot, pivotEncoder),
-                Constants.REDEPLOY_DETECT_DEG, "deg")) {
+                IntakeConstants.PIVOT_START_ANGLE, Constants.REDEPLOY_DETECT_DEG, "deg")) {
             pivotEncoder.setPosition(IntakeConstants.PIVOT_START_ANGLE);
             System.out.println("[Intake] Boot: pivot encoder seeded to PIVOT_START_ANGLE ("
                 + IntakeConstants.PIVOT_START_ANGLE + " deg) - the intake must be resting on its hard stop.");

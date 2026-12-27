@@ -132,7 +132,7 @@ class DashboardAlertsTest {
             }
             String name = mechanism.getName().toLowerCase(Locale.ROOT);
             ZeroWatch zero = field(mechanism, "zero");
-            zero.update(true, false, true, 0.0, 1.0); // as after a start without an answer
+            zero.update(true, false, true, 0.0, 0.0, 1.0, 0.0); // as after a start without an answer
             h.run(0.04);
             assertFalse(ready(), name + " does not know where it is");
             assertTrue(alerts().contains("The " + name + " is switched off"), alerts());

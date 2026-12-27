@@ -74,7 +74,7 @@ public class TurretIONeo implements TurretIO {
         // redeploying while aimed sideways would call that direction "straight
         // ahead" for the rest of the power cycle. See BootSeed.
         if (BootSeed.isFreshPowerCycle("Turret", BootSeed.firstReading(motor, encoder),
-                Constants.REDEPLOY_DETECT_DEG, "deg")) {
+                0.0, Constants.REDEPLOY_DETECT_DEG, "deg")) {
             encoder.setPosition(0);
             System.out.println("[Turret] Boot: encoder seeded to 0 deg - the turret must be pointing straight ahead.");
         }
@@ -118,7 +118,7 @@ public class TurretIONeo implements TurretIO {
         // Chassis-omega counter-rotation FF in volts (kV is V per mechanism
         // rot/s) - keeps the turret field-locked while the chassis spins, same
         // as the Kraken path.
-        double ffVolts = kSVolts * Math.signum(velocityRps) + kVVoltsPerRps * velocityRps;
+        double ffVolts = kSVolts * TurretIO.frictionShare(velocityRps) + kVVoltsPerRps * velocityRps;
         controller.setSetpoint(degrees, ControlType.kPosition,
             ClosedLoopSlot.kSlot0, ffVolts, ArbFFUnits.kVoltage);
     }

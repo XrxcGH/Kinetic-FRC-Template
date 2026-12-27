@@ -146,6 +146,24 @@ class HardwareValidationTest {
         assertTrue(neo.limitText("Intake/RollerSupplyCurrentLimit", "").contains("Intake/StallCurrent"));
     }
 
+    /** Every mechanism has to use that text for its own two limits. */
+    @Test
+    void everyCurrentLimitUsesThatText() throws java.io.IOException {
+        var key = java.util.regex.Pattern.compile("TunableSpec\\.number\\(\"((?!Swerve/)\\w+/\\w*CurrentLimit)\"");
+        int limits = 0;
+        try (var files = java.nio.file.Files.walk(java.nio.file.Path.of("src", "main", "java", "frc", "robot", "subsystems"))) {
+            for (var file : files.filter(f -> f.toString().endsWith(".java")).toList()) {
+                String source = java.nio.file.Files.readString(file);
+                var m = key.matcher(source);
+                while (m.find()) {
+                    limits++;
+                    assertTrue(source.contains("Resolved.currentLimitText(\"" + m.group(1) + "\""), m.group(1));
+                }
+            }
+        }
+        assertTrue(limits >= 2, "found only " + limits);
+    }
+
     @Test
     void aRobotWithoutLightsIsAllowed() {
         HardwareSelection.Builder b = base();

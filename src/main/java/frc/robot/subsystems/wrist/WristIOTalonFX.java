@@ -83,7 +83,7 @@ public class WristIOTalonFX implements WristIO {
         // overwriting it would move the whole coordinate system. See BootSeed.
         if (BootSeed.isFreshPowerCycle("Wrist",
                 BootSeed.firstReading(motor.getPosition()) * 360.0,
-                Constants.REDEPLOY_DETECT_DEG, "deg")) {
+                WristConstants.START_ANGLE, Constants.REDEPLOY_DETECT_DEG, "deg")) {
             motor.setPosition(WristConstants.START_ANGLE / 360.0);
             System.out.println("[Wrist] Boot: encoder seeded to START_ANGLE ("
                 + WristConstants.START_ANGLE + " deg) - the wrist must be resting on its hard stop.");
@@ -117,7 +117,9 @@ public class WristIOTalonFX implements WristIO {
             simState.setSupplyVoltage(RobotController.getBatteryVoltage());
             sim.setInputVoltage(simState.getMotorVoltage());
             sim.update(Constants.LOOP_PERIOD_SECS);
-            simState.setRawRotorPosition(Units.radiansToRotations(sim.getAngleRads()) * WristConstants.GEAR_RATIO);
+            // The rotor counts from where it stood at power-up. The seed adds START_ANGLE.
+            simState.setRawRotorPosition((Units.radiansToRotations(sim.getAngleRads())
+                - WristConstants.START_ANGLE / 360.0) * WristConstants.GEAR_RATIO);
             simState.setRotorVelocity(Units.radiansToRotations(sim.getVelocityRadPerSec()) * WristConstants.GEAR_RATIO);
         }
         inputs.connected = BaseStatusSignal.refreshAll(position, velocity, appliedVolts, supplyCurrent).isOK();

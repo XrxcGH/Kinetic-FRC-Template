@@ -80,7 +80,7 @@ public class TurretIOTalonFX implements TurretIO {
         // BootSeed.
         if (BootSeed.isFreshPowerCycle("Turret",
                 BootSeed.firstReading(motor.getPosition()) * 360.0,
-                Constants.REDEPLOY_DETECT_DEG, "deg")) {
+                0.0, Constants.REDEPLOY_DETECT_DEG, "deg")) {
             motor.setPosition(0);
             System.out.println("[Turret] Boot: encoder seeded to 0 deg - the turret must be pointing straight ahead.");
         }
@@ -128,7 +128,7 @@ public class TurretIOTalonFX implements TurretIO {
         // The speed goes along as volts, not in the request's Velocity field: that field has
         // steps of 1/16 rotation per second, and for a turret that is 22 degrees per second.
         // With Velocity at 0 the controller's kD brakes every movement, so that is added back.
-        double feedforwardVolts = appliedSlot0.kS * Math.signum(velocityRps)
+        double feedforwardVolts = appliedSlot0.kS * TurretIO.frictionShare(velocityRps)
             + (appliedSlot0.kV + appliedSlot0.kD) * velocityRps;
         motor.setControl(positionRequest.withPosition(degrees / 360.0).withFeedForward(feedforwardVolts));
     }

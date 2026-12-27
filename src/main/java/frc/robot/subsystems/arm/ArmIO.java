@@ -24,7 +24,8 @@ public interface ArmIO {
     class ArmIOInputs {
         public boolean connected = false;
         public boolean restarted = false; // it lost power and came back
-        public boolean noZeroAtBoot = false; // it sent no position at startup
+        public boolean noZeroAtBoot = false; // it sent no position at startup, or its zero was lost before that
+        public double readTimeSec = 0.0; // when these values were read; the subsystem sets it
         public double positionDeg = 0.0;
         public double velocityDegPerSec = 0.0;
         public double appliedVolts = 0.0;

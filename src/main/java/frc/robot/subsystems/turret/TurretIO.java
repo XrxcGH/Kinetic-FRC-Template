@@ -2,6 +2,8 @@ package frc.robot.subsystems.turret;
 
 import org.littletonrobotics.junction.AutoLog;
 
+import edu.wpi.first.math.MathUtil;
+
 /** Hardware-abstraction layer for the {@link Turret}. See {@code arm.ArmIO} for the pattern. */
 public interface TurretIO {
 
@@ -9,7 +11,8 @@ public interface TurretIO {
     class TurretIOInputs {
         public boolean connected = false;
         public boolean restarted = false; // it lost power and came back
-        public boolean noZeroAtBoot = false; // it sent no position at startup
+        public boolean noZeroAtBoot = false; // it sent no position at startup, or its zero was lost before that
+        public double readTimeSec = 0.0; // when these values were read; the subsystem sets it
         public double positionDeg = 0.0;
         public double velocityDegPerSec = 0.0;
         public double appliedVolts = 0.0;
@@ -23,6 +26,15 @@ public interface TurretIO {
      *  feedforward (rotations/sec) so the turret can stay field-locked while the
      *  chassis spins. */
     default void setAngle(double degrees, double velocityRps) {}
+
+    /**
+     * Which part of kS a speed gets, with its sign. An aim that stands still still trembles
+     * around a speed of 0, and the whole kS would then jump from one side to the other in
+     * every loop. So kS grows with the speed, up to 2 degrees per second.
+     */
+    static double frictionShare(double velocityRps) {
+        return MathUtil.clamp(velocityRps * 360.0 / 2.0, -1.0, 1.0);
+    }
 
     default void setDutyCycle(double output) {}
 

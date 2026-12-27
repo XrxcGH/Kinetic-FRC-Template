@@ -52,7 +52,7 @@ class ShootingGateTest {
     private static Superstructure superstructure;
 
     @BeforeAll
-    static void build() {
+    static void build() throws ReflectiveOperationException {
         assertTrue(HAL.initialize(500, 0));
         SimHooks.pauseTiming();
         TurretIO turretIO = new TurretIO() {
@@ -99,6 +99,7 @@ class ShootingGateTest {
         });
         swerve = robot.swerve;
         turret = robot.turret;
+        FakeMechanisms.setTravel(turret, -180.0, 180.0);
         shooter = robot.shooter;
         indexer = robot.indexer;
         superstructure = robot.superstructure;

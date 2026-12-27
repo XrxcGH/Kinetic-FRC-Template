@@ -99,7 +99,8 @@ class TuningKeySnapshotTest {
         return keys;
     }
 
-    static Set<String> keysIn(String source) {
+    static Set<String> keysIn(String file) {
+        String source = TunableConstantPointerTest.withoutComments(file);
         Set<String> keys = new TreeSet<>();
         for (Pattern p : new Pattern[] {SPEC, DIRECT}) {
             Matcher m = p.matcher(source);

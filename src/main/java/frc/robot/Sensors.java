@@ -80,13 +80,26 @@ package frc.robot;
  * ---------------------------------------------------------------------------
  *  2) LIMIT SWITCH  (digital, DIO) - hard-stop / home detection
  * ---------------------------------------------------------------------------
- *  Integration: detect an arm/elevator at a hard stop to zero its encoder.
- *  Change: DIO_PORT; NORMALLY_OPEN (get()==true when pressed?) per your switch.
+ *  Integration: detect an arm/wrist/elevator at a hard stop to zero its encoder.
+ *  Change: DIO_PORT; NORMALLY_OPEN per your switch. Wired between signal and
+ *  ground, an open switch reads true. So a normally OPEN switch reads false when
+ *  pressed, and a normally CLOSED one reads true. Prefer normally closed: a broken
+ *  wire then reads "pressed" all the time, and the edge below never comes again. A
+ *  broken wire on a normally open switch just looks like "not pressed" for ever.
  *
  *    import edu.wpi.first.wpilibj.DigitalInput;
  *    private final DigitalInput limit = new DigitalInput(DIO_PORT);
- *    public boolean atHardStop() { return NORMALLY_OPEN ? limit.get() : !limit.get(); }
- *    // On the rising edge, re-seed the mechanism: if (atHardStop()) io.resetPosition(0);
+ *    public boolean atHardStop() { return NORMALLY_OPEN ? !limit.get() : limit.get(); }
+ *    // Set the zero once, when the switch goes from not pressed to pressed. Every
+ *    // loop would also reset the target, so the mechanism could never leave:
+ *    private boolean wasAtHardStop = true; // pressed at startup is no edge
+ *    // in Superstructure.periodic(), after the mechanisms:
+ *    //   boolean at = atHardStop();
+ *    //   if (at && !wasAtHardStop) { elevator.resetEncoder(); } // or arm, wrist
+ *    //   wasAtHardStop = at;
+ *    // resetEncoder() sets the ELEVATOR to 0, and the ARM and WRIST to START_ANGLE, so
+ *    // the switch must be where the mechanism rests at power-up. Never call only
+ *    // io.resetPosition(): the zero check then takes the jump for a lost zero.
  *    // Tip: a Kraken can also use a hardware reverse/forward limit via
  *    // HardwareLimitSwitchConfigs (config.HardwareLimitSwitch.*), no DIO needed.
  *
@@ -172,9 +185,17 @@ package frc.robot;
  *    import edu.wpi.first.wpilibj.DutyCycleEncoder;
  *    private final DutyCycleEncoder throughBore = new DutyCycleEncoder(DIO_PORT);
  *    public double angleDegrees() {
- *        return (throughBore.get() - OFFSET_ROTATIONS) * 360.0; // 1:1 on the mechanism
+ *        // get() is 0 to 1 and jumps where it wraps around. This puts the jump on the far
+ *        // side of the travel, so no angle that the mechanism can reach is one turn off.
+ *        double middle = (MIN_ANGLE + MAX_ANGLE) / 2.0;
+ *        return edu.wpi.first.math.MathUtil.inputModulus( // 1:1 on the mechanism
+ *            (throughBore.get() - OFFSET_ROTATIONS) * 360.0, middle - 180.0, middle + 180.0);
  *    }
- *    // Seed at boot:  motor.setPosition(angleDegrees() / 360.0);
+ *    // Seed at boot, but only from a real reading. It needs a moment after power-up, and
+ *    // an encoder that is not there reads a number, too:
+ *    //   if (throughBore.isConnected()) { motor.setPosition(angleDegrees() / 360.0); }
+ *    //   else { DriverStation.reportError("No through-bore encoder", false); }
+ *    // Without a seed the mechanism must not move: let noZeroAtBoot be true in its inputs.
  *
  * ---------------------------------------------------------------------------
  *  7) CTRE CANcoder  (CAN absolute encoder)

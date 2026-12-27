@@ -4,7 +4,6 @@ import java.util.Arrays;
 
 import edu.wpi.first.wpilibj.Alert;
 import edu.wpi.first.wpilibj.Alert.AlertType;
-import edu.wpi.first.wpilibj.Timer;
 
 import frc.robot.Constants;
 
@@ -41,19 +40,25 @@ public final class ZeroWatch {
     private static final double LONGEST_JUDGED_LOOPS = 10.0;
 
     private final Alert alert;
+    private final String mechanism;
     private double last = Double.NaN;
     private double lastTime;
     private boolean wasConnected;
     private boolean lost;
     private double beforeJump = Double.NaN; // set while a jump is the only reason for "lost"
     private boolean zeroedByCode;
+    // The new position arrives a little after the code set it, and that one jump is no lost zero.
+    private static final int LOOPS_AFTER_ZEROED = 5;
+    private int loopsToSettle = 0;
 
     private int loopsToJudge = 0;
     private double beforeRestart; // the last position before the report
+    private double lastGapAt = Double.NEGATIVE_INFINITY; // when it did not answer the last time
     private double suspectStepAt = Double.NEGATIVE_INFINITY; // a step that only a restart report explains
     private final double[] recentSpeeds = new double[3]; // travel per 20 ms, in the last three loops
 
     public ZeroWatch(String mechanism) {
+        this.mechanism = mechanism;
         alert = new Alert("The " + mechanism + " is switched off: its motor controller lost power, or sent nothing at "
             + "startup, so nobody knows where the " + mechanism + " is. Check its power and CAN wires. Then put the "
             + mechanism + " in its start position, and turn the robot off and on.", AlertType.kError);
@@ -66,13 +71,19 @@ public final class ZeroWatch {
      * @param restarted    true in the one loop in which it reports that it restarted
      * @param noZeroAtBoot true when it sent no position at startup, so its zero was never set
      * @param position     where it says the mechanism is
+     * @param velocity     how fast its motor turns it now, in the same units per second
      * @param travel       the whole travel, in the same units
+     * @param now          when the position was read, in seconds. Not the time of the loop:
+     *                     something slow can come before the reading in the same loop.
      */
-    public void update(boolean connected, boolean restarted, boolean noZeroAtBoot, double position, double travel) {
-        double now = Timer.getTimestamp();
+    public void update(boolean connected, boolean restarted, boolean noZeroAtBoot, double position, double velocity,
+            double travel, double now) {
         if (noZeroAtBoot && !zeroedByCode) {
             lost = true;
             beforeJump = Double.NaN;
+        }
+        if (!connected) {
+            lastGapAt = now;
         }
         if (restarted && !Double.isNaN(last)) {
             if (loopsToJudge == 0) {
@@ -91,7 +102,10 @@ public final class ZeroWatch {
                 double speed = recentSpeed();
                 boolean nearZero = Math.abs(position) <= SMALL_STEP * travel;
                 // A slow loop allows a long way, but not to exactly 0 when it was not on its way there.
-                boolean onItsWayToZero = speed * last < 0.0 && 2.0 * Math.abs(speed) * loops >= Math.abs(last);
+                // It can also have started in this loop. Then the motor turns fast enough now.
+                double motorSpeed = velocity * Constants.LOOP_PERIOD_SECS;
+                boolean onItsWayToZero = speed * last < 0.0 && 2.0 * Math.abs(speed) * loops >= Math.abs(last)
+                    || loops >= 1.5 && motorSpeed * last < 0.0 && Math.abs(motorSpeed) * loops >= Math.abs(last);
                 boolean fellToZero = nearZero && step > IMPOSSIBLE_STEP * travel
                     && loops <= LONGEST_JUDGED_LOOPS && !onItsWayToZero;
                 boolean impossible = step > IMPOSSIBLE_STEP * travel * loops || fellToZero;
@@ -101,6 +115,8 @@ public final class ZeroWatch {
                         lost = false;
                         beforeJump = Double.NaN;
                     }
+                } else if (impossible && loopsToSettle > 0) {
+                    loopsToSettle = 0;
                 } else if (impossible) {
                     lost = true;
                     beforeJump = last;
@@ -109,7 +125,8 @@ public final class ZeroWatch {
                 // toward 0 that its speed does not explain counts too, if a report follows.
                 boolean sudden = Math.abs(position) < Math.abs(last)
                     && step > Math.abs(speed) * loops + SMALL_STEP * travel;
-                if (step > SMALL_STEP * travel && nearZero || sudden) {
+                // Nobody saw how it got through a gap in the answers.
+                if (step > SMALL_STEP * travel && (nearZero || !wasConnected) || sudden) {
                     suspectStepAt = now;
                 }
                 System.arraycopy(recentSpeeds, 1, recentSpeeds, 0, recentSpeeds.length - 1);
@@ -121,14 +138,17 @@ public final class ZeroWatch {
                 // its zero is suddenly near 0.
                 if (Math.abs(position - beforeRestart) > SMALL_STEP * travel
                         && (Math.abs(position) <= SMALL_STEP * travel
+                            || now - lastGapAt <= STEP_BEFORE_REPORT_SEC // it had no power in the gap
                             || Math.abs(position - last) > SMALL_STEP * travel * 2.0)) {
                     lost = true;
                     beforeJump = Double.NaN;
                 }
             }
+            loopsToSettle = Math.max(0, loopsToSettle - 1);
             last = position;
             alert.set(lost); // a motor that is not there at all has its own alert
         }
+        BootSeed.remember(mechanism, connected ? position : Double.NaN, lost);
         wasConnected = connected;
         lastTime = now;
     }
@@ -150,6 +170,7 @@ public final class ZeroWatch {
         lost = false;
         beforeJump = Double.NaN;
         zeroedByCode = true;
+        loopsToSettle = LOOPS_AFTER_ZEROED;
         loopsToJudge = 0;
         suspectStepAt = Double.NEGATIVE_INFINITY;
         Arrays.fill(recentSpeeds, 0.0);

@@ -2,7 +2,12 @@ package frc.robot.subsystems.swerve;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.Arrays;
+import java.util.List;
+import java.util.Queue;
 
 import org.junit.jupiter.api.Test;
 
@@ -147,6 +152,59 @@ class SwerveDeviceTest {
         seeded.setBoolean(module, false);
         module.updateInputs(in);
         assertTrue(in.problem.contains("steering angle is not known"), "never told its angle: Swerve must not drive");
+    }
+
+    /** Swerve takes the wrong step out of the pose only when it hears of the restart. */
+    @Test
+    void aNeoDriveMotorReportsARestart() throws ReflectiveOperationException {
+        assertTrue(HAL.initialize(500, 0));
+        ModuleIONeo module = new ModuleIONeo(new SwerveConstants.ModuleConfig(47, 48, 49),
+            SwerveCalibration.boot().module(Corner.FRONT_LEFT));
+        var warnings = new SparkSimFaultManager((SparkMax) part(module, "driveMotor"));
+        ModuleIO.ModuleIOInputs in = new ModuleIO.ModuleIOInputs();
+        module.updateInputs(in);
+        assertFalse(in.driveRestarted);
+        warnings.setStickyWarnings(new Warnings(1 << 6));
+        module.updateInputs(in);
+        assertTrue(in.driveRestarted);
+        warnings.setStickyWarnings(new Warnings(0));
+        module.updateInputs(in);
+        assertFalse(in.driveRestarted, "one restart is one report");
+    }
+
+    /** The samples of the drive motor must not end up as steering angles. */
+    @Test
+    void theOdometrySamplesAreNotMixedUp() throws ReflectiveOperationException {
+        assertTrue(HAL.initialize(500, 0));
+        ModuleIOTalonFX module = new ModuleIOTalonFX(new SwerveConstants.ModuleConfig(51, 52, 53),
+            SwerveCalibration.boot().module(Corner.FRONT_LEFT));
+        var thread = PhoenixOdometryThread.getInstance();
+        var signals = (Object[]) part(thread, "signals");
+        var queues = (List<?>) part(thread, "queues");
+        for (String what : new String[] {"drivePosition", "turnPosition"}) {
+            int index = Arrays.asList(signals).indexOf(part(module, what));
+            assertSame(part(module, what + "Queue"), queues.get(index), what);
+        }
+        ModuleIO.ModuleIOInputs in = new ModuleIO.ModuleIOInputs();
+        PhoenixOdometryThread.odometryLock.lock(); // the thread may run already, and adds its own samples
+        try {
+            for (Object[] sample : new Object[][] {
+                    {"timestampQueue", 1.0}, {"drivePositionQueue", 0.5}, {"turnPositionQueue", 0.25}}) {
+                queue(module, (String) sample[0]).clear();
+                queue(module, (String) sample[0]).add((Double) sample[1]);
+            }
+            module.updateInputs(in);
+        } finally {
+            PhoenixOdometryThread.odometryLock.unlock();
+        }
+        assertEquals(Math.PI, in.odometryDrivePositionsRad[0], 1e-9);
+        assertEquals(90.0, in.odometryTurnPositions[0].getDegrees(), 1e-9);
+        assertEquals(1.0, in.odometryTimestamps[0], 1e-9);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Queue<Double> queue(ModuleIOTalonFX module, String name) throws ReflectiveOperationException {
+        return (Queue<Double>) part(module, name);
     }
 
     /** A SPARK forgets the steering angle when it loses power, so it must be told again. */

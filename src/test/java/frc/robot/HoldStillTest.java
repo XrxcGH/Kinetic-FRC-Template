@@ -21,6 +21,8 @@ import edu.wpi.first.wpilibj2.command.CommandScheduler;
 
 import frc.robot.FakeMechanisms.Part;
 import frc.robot.Superstructure.SuperState;
+import frc.robot.subsystems.intake.Intake;
+import frc.robot.subsystems.intake.IntakeIO;
 
 /**
  * Enabling the robot moves no mechanism, in teleop and in Test mode, wherever
@@ -164,6 +166,33 @@ class HoldStillTest {
                 assertEquals(p.stowed, p.target.getAsDouble(), 1e-9, name + " in " + state);
             }
         }
+    }
+
+    /** While enabled: disabling would stop them anyway. */
+    @Test
+    void holdStillStopsWhatSpins() {
+        enable(true);
+        double[] roller = {Double.NaN};
+        Intake intake = new Intake(new IntakeIO() {
+            @Override public void updateInputs(IntakeIOInputs in) { in.pivotConnected = in.rollerConnected = true; }
+            @Override public void setRoller(double output) { roller[0] = output; }
+        });
+        intake.setRollerSpeed(0.5);
+        intake.periodic();
+        assertEquals(0.5, roller[0], 1e-9);
+        intake.holdStill();
+        intake.periodic();
+        assertEquals(0.0, roller[0], 1e-9);
+
+        robot.shooter.setSpeed(30.0);
+        robot.shooter.holdStill();
+        assertEquals(0.0, robot.shooter.getTargetTopRps(), 1e-9);
+        robot.indexer.setSpeed(0.5);
+        robot.indexer.holdStill();
+        assertEquals(0.0, robot.indexer.getCommandedSpeed(), 1e-9);
+        robot.endEffector.setSpeed(0.5);
+        robot.endEffector.holdStill();
+        assertEquals(0.0, robot.endEffector.getCommandedSpeed(), 1e-9);
     }
 
     /** Test mode straight after a state that left other targets behind. */

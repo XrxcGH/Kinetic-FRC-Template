@@ -3,6 +3,8 @@ package frc.robot.subsystems.arm;
 import org.littletonrobotics.junction.AutoLogOutput;
 import org.littletonrobotics.junction.Logger;
 
+import edu.wpi.first.wpilibj.Timer;
+
 import frc.robot.Constants.ArmConstants;
 import frc.robot.hardware.LiveRanges;
 import frc.robot.hardware.Resolved;
@@ -282,15 +284,17 @@ public class Arm implements Mechanism {
         this.io = io;
     }
 
-    /** Reads logged inputs and re-applies the current setpoint. Call once per loop. */
     @Override public String getName() { return "Arm"; }
     @Override public void holdStill() { holdCurrentAngle(); }
 
+    /** Reads logged inputs and re-applies the current setpoint. Call once per loop. */
     @Override
     public void periodic() {
         io.updateInputs(inputs);
+        inputs.readTimeSec = Timer.getFPGATimestamp();
         Logger.processInputs("Arm", inputs);
-        zero.update(inputs.connected, inputs.restarted, inputs.noZeroAtBoot, inputs.positionDeg, travel.length());
+        zero.update(inputs.connected, inputs.restarted, inputs.noZeroAtBoot, inputs.positionDeg,
+            inputs.velocityDegPerSec, travel.length(), inputs.readTimeSec);
 
         // Non-short-circuit OR so every tunable's change edge is consumed each loop.
         // A SPARK that lost power has forgotten the live values, so "restarted" sends them all again.
@@ -381,6 +385,13 @@ public class Arm implements Mechanism {
     public double getCurrent() { return inputs.supplyCurrentAmps; }
     @Override
     public boolean isConnected() { return inputs.connected; }
+    /** Call this when a sensor says that the arm is at START_ANGLE (Sensors.java, entry 2). */
+    public void resetEncoder() {
+        io.resetPosition(ArmConstants.START_ANGLE);
+        targetDegrees = ArmConstants.START_ANGLE;
+        zero.zeroed();
+    }
+
     /** True after its motor controller restarted and forgot the position. */
     @Override
     public boolean isZeroLost() { return zero.isLost(); }

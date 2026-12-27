@@ -2,6 +2,7 @@ package frc.robot.subsystems.turret;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -16,6 +17,7 @@ import edu.wpi.first.wpilibj.simulation.DriverStationSim;
 
 import frc.robot.Constants;
 import frc.robot.Constants.TurretConstants;
+import frc.robot.hardware.Motor;
 import frc.robot.hardware.Resolved;
 
 /**
@@ -39,6 +41,7 @@ class TurretDeviceTest {
         field.setAccessible(true);
         motor = (TalonFX) field.get(io);
         motor.getClosedLoopFeedForward().setUpdateFrequency(100.0);
+        io.setSoftLimits(-180.0, 180.0); // these tests aim to both sides, whatever travel the team typed
     }
 
     /** One loop of the robot, as far as the turret needs it. */
@@ -54,11 +57,12 @@ class TurretDeviceTest {
     /** Every speed must reach the motor. A request carries volts in steps of 0.02, less than 3 degrees per second. */
     @Test
     void theFeedforwardFitsEverySpeed() throws InterruptedException {
-        io.setGains(TurretConstants.kP, TurretConstants.kI, TurretConstants.kD, TurretConstants.kS, Resolved.Turret.kV());
+        // Not the numbers from Constants: they must come from here, as when somebody tunes them live.
+        io.setGains(0.0, 0.0, 0.3, 0.2, 3.0);
         TurretIO.TurretIOInputs in = new TurretIO.TurretIOInputs();
-        for (double degPerSec : new double[] {5.0, 12.0, -18.0, 24.0, 40.0}) {
+        for (double degPerSec : new double[] {1.0, 5.0, 12.0, -18.0, 24.0, 40.0, -1.0}) {
             double rps = degPerSec / 360.0;
-            double expected = TurretConstants.kS * Math.signum(rps) + (Resolved.Turret.kV() + TurretConstants.kD) * rps;
+            double expected = 0.2 * Math.max(-1.0, Math.min(1.0, degPerSec / 2.0)) + (3.0 + 0.3) * rps;
             double sent = Double.NaN;
             for (int i = 0; i < 100 && !(Math.abs(sent - expected) < 0.021); i++) {
                 loop(in, 0.0, rps);
@@ -67,6 +71,25 @@ class TurretDeviceTest {
             }
             assertEquals(expected, sent, 0.021, degPerSec + " degrees per second");
         }
+    }
+
+    /** Without it the turret stays behind the aim, and SHOOT holds the piece. */
+    @Test
+    void theTurretOfTheTemplateHasAFittingKv() {
+        assumeTrue(TurretConstants.MOTOR == Motor.KRAKEN_X60 && TurretConstants.GEAR_RATIO == 20.0,
+            "another motor or ratio needs another kV, and the boot check says which");
+        double derived = Resolved.shipped().mechanism("Turret").kV().derived();
+        assertEquals(derived, Resolved.Turret.kV(), 0.15 * derived, "TurretConstants.kV");
+    }
+
+    /** An aim that stands still trembles a little, and kS must not shake the turret then. */
+    @Test
+    void frictionHelpDoesNotJumpAroundAStandstill() {
+        assertEquals(0.0, TurretIO.frictionShare(0.0), 1e-9);
+        assertEquals(0.05, TurretIO.frictionShare(0.1 / 360.0), 1e-9);
+        assertEquals(-0.05, TurretIO.frictionShare(-0.1 / 360.0), 1e-9);
+        assertEquals(1.0, TurretIO.frictionShare(2.0 / 360.0), 1e-9);
+        assertEquals(-1.0, TurretIO.frictionShare(-30.0 / 360.0), 1e-9);
     }
 
     /** With the gains of the template, scaled to this robot's motor and ratio, so that it holds for every robot. */

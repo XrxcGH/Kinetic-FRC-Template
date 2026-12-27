@@ -3,6 +3,8 @@ package frc.robot.subsystems.climber;
 import org.littletonrobotics.junction.AutoLogOutput;
 import org.littletonrobotics.junction.Logger;
 
+import edu.wpi.first.wpilibj.Timer;
+
 import frc.robot.Constants.ClimberConstants;
 import frc.robot.hardware.LiveRanges;
 import frc.robot.hardware.Resolved;
@@ -221,8 +223,10 @@ public class Climber implements Mechanism {
     @Override
     public void periodic() {
         io.updateInputs(inputs);
+        inputs.readTimeSec = Timer.getFPGATimestamp();
         Logger.processInputs("Climber", inputs);
-        zero.update(inputs.connected, inputs.restarted, inputs.noZeroAtBoot, inputs.positionRotations, travel.length());
+        zero.update(inputs.connected, inputs.restarted, inputs.noZeroAtBoot, inputs.positionRotations,
+            inputs.velocityRps, travel.length(), inputs.readTimeSec);
 
         // Non-short-circuit OR so every tunable's change edge is consumed each loop.
         // A SPARK that lost power has forgotten the live values, so "restarted" sends them all again.

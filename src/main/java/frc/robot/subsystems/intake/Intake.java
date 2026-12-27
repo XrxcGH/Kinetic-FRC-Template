@@ -361,8 +361,10 @@ public class Intake implements Mechanism {
     @Override
     public void periodic() {
         io.updateInputs(inputs);
+        inputs.readTimeSec = Timer.getFPGATimestamp();
         Logger.processInputs("Intake", inputs);
-        zero.update(inputs.pivotConnected, inputs.pivotRestarted, inputs.noZeroAtBoot, inputs.pivotPositionDeg, travel.length());
+        zero.update(inputs.pivotConnected, inputs.pivotRestarted, inputs.noZeroAtBoot, inputs.pivotPositionDeg,
+            inputs.pivotVelocityDegPerSec, travel.length(), inputs.readTimeSec);
 
         // Non-short-circuit OR so every tunable's change edge is consumed each loop.
         // A SPARK that lost power has forgotten the live values, so "restarted" sends them all again.

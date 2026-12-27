@@ -6,7 +6,6 @@ import static edu.wpi.first.units.Units.Volts;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Deque;
 import java.util.List;
 
@@ -24,6 +23,7 @@ import org.littletonrobotics.junction.networktables.LoggedNetworkBoolean;
 
 import edu.wpi.first.math.MathUtil;
 import edu.wpi.first.math.Matrix;
+import edu.wpi.first.math.VecBuilder;
 import edu.wpi.first.math.estimator.SwerveDrivePoseEstimator;
 import edu.wpi.first.math.geometry.Pose2d;
 import edu.wpi.first.math.geometry.Rotation2d;
@@ -101,6 +101,7 @@ public class Swerve implements Subsystem {
     private final Module[] modules = new Module[4]; // FL, FR, BL, BR
 
     private final SwerveDriveKinematics kinematics = SwerveConstants.KINEMATICS;
+    private static final double ODOMETRY_STD_DEV = 0.1; // WPILib's own number, in meters and radians
     private final SwerveDrivePoseEstimator poseEstimator;
     // Wheel-odometry-only twin of the estimator (never sees vision). Logged so
     // "is vision helping or hurting?" is answerable from any log.
@@ -120,6 +121,8 @@ public class Swerve implements Subsystem {
     // heading from before the restart.
     private static final int LOOPS_TO_REMEMBER = 25;
     private final Deque<Rotation2d> headingOverWheels = new ArrayDeque<>();
+    private final OdometryReplay odometryReplay = new OdometryReplay(kinematics, LOOPS_TO_REMEMBER);
+    private double[] doubtfulMeters = new double[4]; // of samples that are not in the pose yet
     private boolean wheelsKnow = true; // all wheels have answered since the gyro was used last
     private final Alert gyroCameBackAlert = new Alert("", AlertType.kWarning);
     private final Alert forwardNotSetAlert = new Alert(
@@ -339,7 +342,8 @@ public class Swerve implements Subsystem {
         }
 
         poseEstimator = new SwerveDrivePoseEstimator(
-            kinematics, rawGyroRotation, getModulePositions(), new Pose2d());
+            kinematics, rawGyroRotation, getModulePositions(), new Pose2d(),
+            VecBuilder.fill(ODOMETRY_STD_DEV, ODOMETRY_STD_DEV, ODOMETRY_STD_DEV), VecBuilder.fill(0.9, 0.9, 0.9));
         odometryOnly = new SwerveDriveOdometry(kinematics, rawGyroRotation, getModulePositions());
 
         configureAutoBuilder();
@@ -447,6 +451,12 @@ public class Swerve implements Subsystem {
         for (int m = 1; m < 4; m++) {
             sampleCount = Math.min(sampleCount, modules[m].getOdometryTimestamps().length);
         }
+        odometryReplay.nextLoop();
+        for (int m = 0; m < 4; m++) {
+            if (modules[m].hasDriveRestarted()) {
+                takeBackStep(m);
+            }
+        }
         boolean gyroAnswers = gyroInputs.connected && gyroInputs.odometryYawPositions.length > 0;
         if (gyroInputs.restarted && gyroSeen) {
             noteGyroRestart();
@@ -470,9 +480,17 @@ public class Swerve implements Subsystem {
             }
             // What the wheels alone say about the turn since the last sample.
             SwerveModulePosition[] deltas = new SwerveModulePosition[4];
+            double[] doubtful = doubtfulMeters;
+            doubtfulMeters = new double[4];
+            boolean inDoubt = false;
             for (int m = 0; m < 4; m++) {
                 deltas[m] = new SwerveModulePosition(
                     positions[m].distanceMeters - lastModulePositions[m].distanceMeters, positions[m].angle);
+                doubtful[m] += modules[m].getOdometryDoubtfulMeters()[i];
+                inDoubt |= doubtful[m] != 0.0;
+            }
+            if (inDoubt) {
+                odometryReplay.doubt(odometryState());
             }
             Rotation2d wheelTurn = new Rotation2d(kinematics.toTwist2d(deltas).dtheta);
             wheelRotation = wheelRotation.plus(wheelTurn);
@@ -482,13 +500,23 @@ public class Swerve implements Subsystem {
                 // from the NEWEST samples so current wheel positions pair with
                 // current yaw rather than a stale one.
                 int gyroCount = gyroInputs.odometryYawPositions.length;
-                rawGyroRotation = gyroInputs.odometryYawPositions[gyroCount - sampleCount + i].plus(gyroOffset);
+                Rotation2d yaw = gyroInputs.odometryYawPositions[gyroCount - sampleCount + i];
+                rawGyroRotation = yaw.plus(gyroOffset);
+                odometryReplay.step(deltas, doubtful, yaw);
             } else {
                 rawGyroRotation = rawGyroRotation.plus(wheelTurn);
+                odometryReplay.step(deltas, doubtful, null);
             }
             lastModulePositions = positions;
             poseEstimator.updateWithTime(sampleTimestamps[i], rawGyroRotation, positions);
             odometryOnly.update(rawGyroRotation, positions);
+        }
+        // A module can have more samples than the others. Their distance comes in the next loop.
+        for (int m = 0; m < 4; m++) {
+            double[] doubtful = modules[m].getOdometryDoubtfulMeters();
+            for (int i = sampleCount; i < doubtful.length; i++) {
+                doubtfulMeters[m] += doubtful[i];
+            }
         }
 
         if (gyroReturns) {
@@ -496,17 +524,17 @@ public class Swerve implements Subsystem {
             if (sampleCount > 0) { // so that the pose has the right heading in this loop already
                 poseEstimator.updateWithTime(sampleTimestamps[sampleCount - 1], rawGyroRotation, lastModulePositions);
                 odometryOnly.update(rawGyroRotation, lastModulePositions);
+                odometryReplay.headingIntoPose();
             }
         }
         if (gyroAnswers && loopsWithoutGyro > 0) {
-            // A drive motor that restarted too can say so later than the gyro, and its wrong
-            // step is in the heading of the wheels until then.
-            boolean inDoubt = Arrays.stream(modules).anyMatch(Module::isInDoubt);
-            loopsWithoutGyro = inDoubt ? Math.max(1, loopsWithoutGyro - 1) : loopsWithoutGyro - 1;
+            loopsWithoutGyro--;
             gyroOffset = rawGyroRotation.minus(newestGyroYaw()); // so it goes on from this heading
+            odometryReplay.gyroFollowsHeading(newestGyroYaw());
         }
         // One loop without a sample is no dropout: the wheels fill it, and nobody has to know.
         usingGyro = gyroInputs.connected && (usingGyro || gyroAnswers);
+        odometryReplay.rememberHeading();
         headingOverWheels.addLast(rawGyroRotation.minus(wheelRotation));
         if (headingOverWheels.size() > LOOPS_TO_REMEMBER) {
             headingOverWheels.removeFirst();
@@ -855,26 +883,50 @@ public class Swerve implements Subsystem {
      * Moves the believed position by this much, and keeps the heading. The robot itself does
      * not move. For corrections by vision, so the wheel-only pose stays as it is.
      */
-    public void shiftPose(Translation2d shift) {
-        Pose2d pose = getPose();
-        forgetDoubtfulSteps();
-        poseEstimator.resetPosition(rawGyroRotation, getModulePositions(),
-            new Pose2d(pose.getTranslation().plus(shift), pose.getRotation()));
-    }
+    public void shiftPose(Translation2d shift) { shiftPose(shift, Double.NaN); }
 
-    /** The new pose is right as it is, so a late restart report of a drive motor must not move it. */
-    private void forgetDoubtfulSteps() {
-        for (Module module : modules) {
-            module.forgetDoubtfulStep();
-        }
+    /**
+     * @param part how much of the way to the right place this is, 0 to 1. When a drive motor
+     *             reports a restart later, only the rest of its wrong step is taken out.
+     */
+    public void shiftPose(Translation2d shift, double part) {
+        Pose2d pose = getPose();
+        Pose2d shifted = new Pose2d(pose.getTranslation().plus(shift), pose.getRotation());
+        odometryReplay.shifted(pose, shifted, part, 0.0);
+        poseEstimator.resetPosition(rawGyroRotation, lastModulePositions, shifted);
     }
 
     public void resetPose(Pose2d pose) {
+        odometryReplay.forget(); // the new pose is right as it is, so a late restart report must not move it
+        setPose(pose);
+    }
+
+    private void setPose(Pose2d pose) {
         headingSet = true;
         headingOverWheels.clear(); // a gyro restart must not go back behind this
-        forgetDoubtfulSteps();
-        poseEstimator.resetPosition(rawGyroRotation, getModulePositions(), pose);
-        odometryOnly.resetPosition(rawGyroRotation, getModulePositions(), pose);
+        poseEstimator.resetPosition(rawGyroRotation, lastModulePositions, pose);
+        odometryOnly.resetPosition(rawGyroRotation, lastModulePositions, pose);
+    }
+
+    private OdometryReplay.State odometryState() {
+        return new OdometryReplay.State(rawGyroRotation, gyroOffset, wheelRotation, headingOverWheels,
+            getPose(), odometryOnly.getPoseMeters());
+    }
+
+    /** A drive motor says that it restarted. If its wrong count came earlier, that is taken out again. */
+    private void takeBackStep(int module) {
+        OdometryReplay.State state = odometryState();
+        if (!odometryReplay.takeBack(module, state)) {
+            return;
+        }
+        modules[module].noteStepTakenBack();
+        rawGyroRotation = state.heading;
+        gyroOffset = state.gyroOffset;
+        wheelRotation = state.wheelRotation;
+        headingOverWheels.clear();
+        headingOverWheels.addAll(state.headingOverWheels);
+        poseEstimator.resetPosition(rawGyroRotation, lastModulePositions, state.pose);
+        odometryOnly.resetPosition(rawGyroRotation, lastModulePositions, state.wheelOnlyPose);
     }
 
     /**
@@ -887,7 +939,8 @@ public class Swerve implements Subsystem {
         Rotation2d fieldForward = AllianceFlipUtil.apply(Rotation2d.kZero);
         // The pose estimator remembers the offset to the gyro, so the gyro itself
         // is left alone and no CAN message has to arrive for this to work.
-        resetPose(new Pose2d(getPose().getTranslation(), fieldForward));
+        odometryReplay.headingWasSet(fieldForward);
+        setPose(new Pose2d(getPose().getTranslation(), fieldForward));
         gyroCameBackAlert.set(false);
     }
 
@@ -920,8 +973,10 @@ public class Swerve implements Subsystem {
             gyroSeen = true;
             if (headingSet) {
                 gyroOffset = rawGyroRotation.minus(yaw);
+                odometryReplay.gyroFollowsHeading(yaw);
             } else {
                 rawGyroRotation = yaw;
+                odometryReplay.headingFromGyro(yaw);
             }
             return;
         }
@@ -930,10 +985,12 @@ public class Swerve implements Subsystem {
         if (freshStart && apartFromGyroDeg() > SwerveConstants.GYRO_STEP_DEG && wheelsKnow
                 && DriverStation.isEnabled()) {
             gyroOffset = rawGyroRotation.minus(yaw);
+            odometryReplay.gyroFollowsHeading(yaw);
             warnAboutGyro(true);
             return;
         }
         rawGyroRotation = yaw.plus(gyroOffset);
+        odometryReplay.headingFromGyro(yaw);
         if (!usingGyro) { // it was gone, and not only one step ahead
             warnAboutGyro(false);
         }
@@ -948,6 +1005,7 @@ public class Swerve implements Subsystem {
     private void noteGyroRestart() {
         if (loopsWithoutGyro == 0 && !headingOverWheels.isEmpty()) {
             rawGyroRotation = headingOverWheels.peekFirst().plus(wheelRotation);
+            odometryReplay.headingFromMemory();
         }
         loopsWithoutGyro = LOOPS_WITHOUT_GYRO;
         warnAboutGyro(true);
@@ -1030,6 +1088,8 @@ public class Swerve implements Subsystem {
     /** A doubt about the heading this big (radians) means: use the position only. */
     public static final double IGNORED_HEADING = 1e6;
     private static final double HEADING_AGREES_DEG = 3.0;
+    private static final int FRAMES_TO_AGREE = 10;
+    private final Deque<Double> tagsApartDeg = new ArrayDeque<>(); // tag heading minus pose heading, the newest last
 
     /**
      * Fuse a vision pose measurement (called by the Vision subsystem). WPILib's
@@ -1043,10 +1103,22 @@ public class Swerve implements Subsystem {
                 || !Double.isFinite(visionPose.getRotation().getRadians())) {
             return; // one NaN would stay in the pose for good (Vision rejects it by name)
         }
+        Pose2d before = getPose();
         poseEstimator.addVisionMeasurement(visionPose, timestampSeconds, stdDevs);
-        // One frame moves the heading only a little. "Forward" is set when the pose has arrived there.
-        headingSet |= stdDevs.get(2, 0) < IGNORED_HEADING
-            && Math.abs(visionPose.getRotation().minus(getRotation()).getDegrees()) <= HEADING_AGREES_DEG;
+        // The estimator goes this part of the way to what the camera sees.
+        odometryReplay.shifted(before, getPose(), ODOMETRY_STD_DEV / (ODOMETRY_STD_DEV + stdDevs.get(0, 0)),
+            ODOMETRY_STD_DEV / (ODOMETRY_STD_DEV + stdDevs.get(2, 0)));
+        if (stdDevs.get(2, 0) >= IGNORED_HEADING) {
+            return;
+        }
+        // One frame moves the heading only a little, and one noisy frame can agree by accident.
+        // "Forward" is set when the last frames agree with the pose on average.
+        tagsApartDeg.addLast(visionPose.getRotation().minus(getRotation()).getDegrees());
+        if (tagsApartDeg.size() > FRAMES_TO_AGREE) {
+            tagsApartDeg.removeFirst();
+        }
+        headingSet |= tagsApartDeg.size() == FRAMES_TO_AGREE
+            && Math.abs(tagsApartDeg.stream().mapToDouble(d -> d).average().orElseThrow()) <= HEADING_AGREES_DEG;
     }
 
     public void setBrakeMode(boolean enable) {

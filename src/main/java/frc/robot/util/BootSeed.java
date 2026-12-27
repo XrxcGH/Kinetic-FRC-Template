@@ -1,6 +1,12 @@
 package frc.robot.util;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.DoubleSupplier;
 
@@ -31,9 +37,13 @@ import edu.wpi.first.wpilibj.Timer;
  * essentially zero - true on a fresh power-up, false after a redeploy of a
  * mechanism that has moved.
  *
- * Skipping the seed is always the safe branch. The number the seed would write
- * is only correct if the mechanism has not moved since the last boot, and in
- * that case the encoder already holds it.
+ * A mechanism can also stand at 0 degrees when new code starts, and a mechanism
+ * whose zero is lost can read anything. So the running code writes down, in /tmp,
+ * whether each mechanism stands near 0 and whether its zero is lost. That file is
+ * gone after the roboRIO restarts, so finding it means that only the code started
+ * again. One case stays open: when only the roboRIO restarts (its reset button)
+ * and the motor controllers keep their power, a mechanism that stands within
+ * the tolerance of 0 is taken for freshly powered. Turn the whole robot off instead.
  *
  * @see frc.robot.Constants#REDEPLOY_DETECT_DEG
  */
@@ -41,6 +51,17 @@ public final class BootSeed {
     private BootSeed() {}
 
     private static final Set<String> NO_POSITION = new HashSet<>();
+
+    /** What the code that ran before this one wrote down about a mechanism. */
+    private enum Memory { NOTHING, NEAR_ZERO, AWAY, LOST }
+
+    private static final Map<String, Memory> WRITTEN = new HashMap<>();
+    private static final Map<String, Double> TOLERANCES = new HashMap<>();
+    private static boolean warnedAboutWriting = false;
+
+    // RAM on a roboRIO: a restart of the code keeps it, a power cycle does not. A laptop keeps nothing.
+    static Path folder = RobotBase.isReal() ? Path.of("/tmp") : null;
+    static DoubleSupplier uptime = TuningSwitch::uptimeSeconds;
 
     private static final double FIRST_FRAME_TIMEOUT_SEC = 0.5;
 
@@ -89,8 +110,8 @@ public final class BootSeed {
     public static boolean gaveNoPosition(String mechanism) { return NO_POSITION.contains(mechanism); }
 
     /**
-     * True when {@code reading} is close enough to zero that the controller has
-     * clearly just powered up, so seeding the encoder is safe.
+     * True when {@code reading} is close to zero, and nothing says that the mechanism
+     * was moved there or lost its zero, so seeding the encoder is safe.
      *
      * <p>Prints on the SKIP path only, because that is the surprising one: a
      * team that redeploys with the arm raised should see a line saying the boot
@@ -104,12 +125,25 @@ public final class BootSeed {
      * @param reading    the encoder position right now, in the mechanism's own
      *                   units (degrees, inches, rotations); NaN when the device
      *                   gave none, and then nothing is seeded
+     * @param start      the position that the seed would write, in those same units
      * @param tolerance  how far from zero still counts as "has not moved", in
      *                   those same units
      * @param units      unit name for the console message, e.g. "deg"
      */
-    public static boolean isFreshPowerCycle(String mechanism, double reading,
+    public static boolean isFreshPowerCycle(String mechanism, double reading, double start,
             double tolerance, String units) {
+        TOLERANCES.put(key(mechanism), tolerance);
+        Memory memory = recall(mechanism);
+        boolean atZero = Math.abs(reading) <= tolerance;
+        if (memory == Memory.LOST || memory == Memory.AWAY && atZero && Math.abs(start) > tolerance) {
+            NO_POSITION.add(mechanism);
+            DriverStation.reportError("[" + mechanism + "] Boot: "
+                + (memory == Memory.LOST ? "its zero was lost before the code started again"
+                    : "it reads 0, but it did not stand there before the code started again")
+                + ", so nobody knows where it is, and it stays switched off. Put it in its start position, and turn "
+                + "the robot off and on.", false);
+            return false;
+        }
         if (Double.isNaN(reading)) {
             NO_POSITION.add(mechanism);
             DriverStation.reportError("[" + mechanism + "] Boot: the motor controller sent no position, so its zero "
@@ -117,7 +151,7 @@ public final class BootSeed {
                 + "and turn the robot off and on.", false);
             return false;
         }
-        if (Math.abs(reading) <= tolerance) {
+        if (atZero && memory != Memory.NEAR_ZERO) {
             return true;
         }
         System.out.println("[" + mechanism + "] Boot: encoder already reads "
@@ -126,4 +160,51 @@ public final class BootSeed {
             + " existing position is the better information.");
         return false;
     }
+
+    /**
+     * Writes down what the next start of the code has to know. {@link ZeroWatch} calls
+     * this in every loop; the file is written only when something changes.
+     */
+    static void remember(String mechanism, double position, boolean lost) {
+        Double tolerance = TOLERANCES.get(key(mechanism));
+        if (folder == null || tolerance == null || !lost && Double.isNaN(position)) {
+            return;
+        }
+        Memory before = WRITTEN.getOrDefault(key(mechanism), Memory.NOTHING);
+        // Wider than the tolerance of the boot, because it can sink a little while no code runs.
+        double near = tolerance * (before == Memory.NEAR_ZERO ? 3.0 : 2.0);
+        Memory now = lost ? Memory.LOST : Math.abs(position) <= near ? Memory.NEAR_ZERO : Memory.AWAY;
+        if (now == before) {
+            return;
+        }
+        WRITTEN.put(key(mechanism), now);
+        try {
+            Path unfinished = folder.resolve(file(mechanism) + ".new");
+            Files.writeString(unfinished, uptime.getAsDouble() + " " + now);
+            Files.move(unfinished, folder.resolve(file(mechanism)), StandardCopyOption.REPLACE_EXISTING);
+        } catch (Exception ex) {
+            if (!warnedAboutWriting) {
+                warnedAboutWriting = true;
+                DriverStation.reportWarning("[BootSeed] Could not write to " + folder + " (" + ex.getMessage()
+                    + "). Do not deploy while a mechanism stands at 0.", false);
+            }
+        }
+    }
+
+    private static Memory recall(String mechanism) {
+        WRITTEN.remove(key(mechanism));
+        if (folder == null) {
+            return Memory.NOTHING;
+        }
+        try {
+            String[] parts = Files.readString(folder.resolve(file(mechanism))).trim().split(" ");
+            // Written later than this roboRIO has been on: it is from before a restart.
+            return Double.parseDouble(parts[0]) <= uptime.getAsDouble() ? Memory.valueOf(parts[1]) : Memory.NOTHING;
+        } catch (Exception ex) {
+            return Memory.NOTHING; // there is none, as after every power-up
+        }
+    }
+
+    private static String key(String mechanism) { return mechanism.toLowerCase(Locale.ROOT); }
+    private static String file(String mechanism) { return "frc-zero-" + key(mechanism).replace(' ', '-'); }
 }

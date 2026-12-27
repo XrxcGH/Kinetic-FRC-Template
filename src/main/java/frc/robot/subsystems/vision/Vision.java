@@ -374,9 +374,9 @@ public class Vision {
         if (!easing) {
             return;
         }
-        Translation2d step = lastJump.times(
-            Math.min(1.0, VisionConstants.AUTO_CORRECTION_MPS * Constants.LOOP_PERIOD_SECS / left));
-        swerve.shiftPose(step);
+        double part = Math.min(1.0, VisionConstants.AUTO_CORRECTION_MPS * Constants.LOOP_PERIOD_SECS / left);
+        Translation2d step = lastJump.times(part);
+        swerve.shiftPose(step, part);
         lastJump = lastJump.minus(step);
         firstJump = firstJump.minus(step); // later frames are compared with this
     }
@@ -451,7 +451,7 @@ public class Vision {
         if (jumpsWhileDisabled) {
             swerve.resetPose(to);
         } else {
-            swerve.shiftPose(to.getTranslation().minus(from.getTranslation()));
+            swerve.shiftPose(to.getTranslation().minus(from.getTranslation()), 1.0);
         }
         agreeingJumps = 0;
         lastFixTimestamp = Timer.getTimestamp();

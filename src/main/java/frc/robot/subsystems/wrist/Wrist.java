@@ -3,6 +3,8 @@ package frc.robot.subsystems.wrist;
 import org.littletonrobotics.junction.AutoLogOutput;
 import org.littletonrobotics.junction.Logger;
 
+import edu.wpi.first.wpilibj.Timer;
+
 import frc.robot.Constants.WristConstants;
 import frc.robot.hardware.LiveRanges;
 import frc.robot.hardware.Resolved;
@@ -286,8 +288,10 @@ public class Wrist implements Mechanism {
     @Override
     public void periodic() {
         io.updateInputs(inputs);
+        inputs.readTimeSec = Timer.getFPGATimestamp();
         Logger.processInputs("Wrist", inputs);
-        zero.update(inputs.connected, inputs.restarted, inputs.noZeroAtBoot, inputs.positionDeg, travel.length());
+        zero.update(inputs.connected, inputs.restarted, inputs.noZeroAtBoot, inputs.positionDeg,
+            inputs.velocityDegPerSec, travel.length(), inputs.readTimeSec);
 
         // Non-short-circuit OR so every tunable's change edge is consumed each loop.
         // A SPARK that lost power has forgotten the live values, so "restarted" sends them all again.
@@ -370,6 +374,13 @@ public class Wrist implements Mechanism {
     public double getAngleDegrees() { return inputs.positionDeg; }
     @Override
     public boolean isConnected() { return inputs.connected; }
+    /** Call this when a sensor says that the wrist is at START_ANGLE (Sensors.java, entry 2). */
+    public void resetEncoder() {
+        io.resetPosition(WristConstants.START_ANGLE);
+        targetDegrees = WristConstants.START_ANGLE;
+        zero.zeroed();
+    }
+
     /** True after its motor controller restarted and forgot the position. */
     @Override
     public boolean isZeroLost() { return zero.isLost(); }

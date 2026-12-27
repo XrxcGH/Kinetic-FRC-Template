@@ -96,7 +96,7 @@ public class ArmIOTalonFX implements ArmIO {
         // coordinate system - see BootSeed.
         if (BootSeed.isFreshPowerCycle("Arm",
                 BootSeed.firstReading(motor.getPosition()) * 360.0,
-                Constants.REDEPLOY_DETECT_DEG, "deg")) {
+                ArmConstants.START_ANGLE, Constants.REDEPLOY_DETECT_DEG, "deg")) {
             motor.setPosition(ArmConstants.START_ANGLE / 360.0);
             System.out.println("[Arm] Boot: encoder seeded to START_ANGLE ("
                 + ArmConstants.START_ANGLE + " deg) - the arm must be resting on its hard stop.");
@@ -133,7 +133,9 @@ public class ArmIOTalonFX implements ArmIO {
             simState.setSupplyVoltage(RobotController.getBatteryVoltage());
             sim.setInputVoltage(simState.getMotorVoltage());
             sim.update(Constants.LOOP_PERIOD_SECS);
-            simState.setRawRotorPosition(Units.radiansToRotations(sim.getAngleRads()) * ArmConstants.GEAR_RATIO);
+            // The rotor counts from where it stood at power-up. The seed adds START_ANGLE.
+            simState.setRawRotorPosition((Units.radiansToRotations(sim.getAngleRads())
+                - ArmConstants.START_ANGLE / 360.0) * ArmConstants.GEAR_RATIO);
             simState.setRotorVelocity(Units.radiansToRotations(sim.getVelocityRadPerSec()) * ArmConstants.GEAR_RATIO);
         }
         inputs.connected = BaseStatusSignal.refreshAll(position, velocity, appliedVolts, supplyCurrent).isOK();

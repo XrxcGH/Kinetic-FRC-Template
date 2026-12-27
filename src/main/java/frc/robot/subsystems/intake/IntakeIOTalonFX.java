@@ -60,7 +60,7 @@ public class IntakeIOTalonFX implements IntakeIO {
         // would otherwise call "down" the retracted angle. See BootSeed.
         if (BootSeed.isFreshPowerCycle("Intake",
                 BootSeed.firstReading(pivot.getPosition()) * 360.0,
-                Constants.REDEPLOY_DETECT_DEG, "deg")) {
+                IntakeConstants.PIVOT_START_ANGLE, Constants.REDEPLOY_DETECT_DEG, "deg")) {
             pivot.setPosition(IntakeConstants.PIVOT_START_ANGLE / 360.0);
             System.out.println("[Intake] Boot: pivot encoder seeded to PIVOT_START_ANGLE ("
                 + IntakeConstants.PIVOT_START_ANGLE + " deg) - the intake must be resting on its hard stop.");
@@ -143,7 +143,9 @@ public class IntakeIOTalonFX implements IntakeIO {
             simState.setSupplyVoltage(RobotController.getBatteryVoltage());
             pivotSim.setInputVoltage(simState.getMotorVoltage());
             pivotSim.update(Constants.LOOP_PERIOD_SECS);
-            simState.setRawRotorPosition(Units.radiansToRotations(pivotSim.getAngleRads()) * IntakeConstants.PIVOT_GEAR_RATIO);
+            // The rotor counts from where it stood at power-up. The seed adds PIVOT_START_ANGLE.
+            simState.setRawRotorPosition((Units.radiansToRotations(pivotSim.getAngleRads())
+                - IntakeConstants.PIVOT_START_ANGLE / 360.0) * IntakeConstants.PIVOT_GEAR_RATIO);
             simState.setRotorVelocity(Units.radiansToRotations(pivotSim.getVelocityRadPerSec()) * IntakeConstants.PIVOT_GEAR_RATIO);
         }
         inputs.pivotConnected = BaseStatusSignal.refreshAll(

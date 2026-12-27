@@ -300,7 +300,7 @@ public final class AutoRoutine {
      * step names something this robot has.
      *
      * <p>An EMPTY routine is deliberately not valid. A routine with no steps that
-     * "ran" would leave the robot sitting still for fifteen seconds with nothing
+     * "ran" would leave the robot sitting still for the whole autonomous with nothing
      * anywhere saying why, which is exactly the silent failure this design refuses.
      */
     public boolean isValid() {

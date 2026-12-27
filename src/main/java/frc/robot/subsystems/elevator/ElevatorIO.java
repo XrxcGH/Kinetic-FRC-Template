@@ -9,7 +9,8 @@ public interface ElevatorIO {
     class ElevatorIOInputs {
         public boolean leaderConnected = false;
         public boolean leaderRestarted = false; // it lost power and came back
-        public boolean noZeroAtBoot = false; // it sent no position at startup
+        public boolean noZeroAtBoot = false; // it sent no position at startup, or its zero was lost before that
+        public double readTimeSec = 0.0; // when these values were read; the subsystem sets it
         public boolean followerConnected = false;
         public boolean followerRestarted = false;
         public double positionInches = 0.0;          // leader

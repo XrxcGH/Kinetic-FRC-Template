@@ -34,6 +34,8 @@ import frc.robot.subsystems.turret.Turret;
 import frc.robot.subsystems.turret.TurretIO;
 import frc.robot.subsystems.wrist.Wrist;
 import frc.robot.subsystems.wrist.WristIO;
+import frc.robot.util.LoggedTunableNumber;
+import frc.robot.util.TravelLimits;
 
 /**
  * Every mechanism, with made-up motors that a test moves by hand, and the Superstructure
@@ -56,6 +58,7 @@ final class FakeMechanisms {
         final boolean stowedByIdle;
 
         double at; // where it stands, and what its motor says
+        double speed; // what its motor says about its speed, per second
         boolean restarted;
         boolean secondRestarted; // its second motor, when it has one
         String told = ""; // what its motor was told last: "position" or "neutral"
@@ -115,6 +118,14 @@ final class FakeMechanisms {
             endEffector, climber);
     }
 
+    /** Gives the turret this travel, whatever the team typed, so that a test can aim to both sides. */
+    static void setTravel(Turret turret, double min, double max) throws ReflectiveOperationException {
+        var travel = Turret.class.getDeclaredField("travel");
+        travel.setAccessible(true);
+        travel.set(turret, new TravelLimits("Test turret", new LoggedTunableNumber("TestTurret/MinAngle", min),
+            new LoggedTunableNumber("TestTurret/MaxAngle", max)));
+    }
+
     Part part(String name) {
         return parts.stream().filter(p -> p.name.equals(name)).findFirst().orElseThrow();
     }
@@ -134,6 +145,7 @@ final class FakeMechanisms {
                 in.leaderRestarted = p.restarted;
                 in.followerRestarted = p.secondRestarted;
                 in.positionInches = in.followerPositionInches = p.at;
+                in.velocityInchesPerSec = p.speed;
             }
 
             @Override public void setPosition(double inches) { p.told = "position"; }
@@ -160,6 +172,7 @@ final class FakeMechanisms {
                 in.connected = true;
                 in.restarted = p.restarted;
                 in.positionDeg = p.at;
+                in.velocityDegPerSec = p.speed;
             }
 
             @Override public void setAngle(double degrees) { p.told = "position"; }
@@ -186,6 +199,7 @@ final class FakeMechanisms {
                 in.connected = true;
                 in.restarted = p.restarted;
                 in.positionDeg = p.at;
+                in.velocityDegPerSec = p.speed;
             }
 
             @Override public void setAngle(double degrees) { p.told = "position"; }
@@ -211,6 +225,7 @@ final class FakeMechanisms {
                 in.connected = true;
                 in.restarted = p.restarted;
                 in.positionDeg = p.at;
+                in.velocityDegPerSec = p.speed;
             }
 
             @Override public void setAngle(double degrees, double velocityRps) { p.told = "position"; }
@@ -235,6 +250,7 @@ final class FakeMechanisms {
                 in.pivotConnected = in.rollerConnected = true;
                 in.pivotRestarted = p.restarted;
                 in.pivotPositionDeg = p.at;
+                in.pivotVelocityDegPerSec = p.speed;
             }
 
             @Override public void setPivotAngle(double degrees) { p.told = "position"; }
@@ -265,6 +281,7 @@ final class FakeMechanisms {
                 in.connected = true;
                 in.restarted = p.restarted;
                 in.positionRotations = p.at;
+                in.velocityRps = p.speed;
             }
 
             @Override public void setPosition(double rotations) { p.told = "position"; }
