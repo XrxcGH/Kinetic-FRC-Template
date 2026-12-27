@@ -271,9 +271,12 @@ or the REV Hardware Client (NEO), read the device IDs off the bus, and fill in
 `new ModuleConfig(driveId, steerId, cancoderId)` for each corner and `PIGEON_ID`.
 If you type the same ID twice, `./gradlew test` fails and names the field that
 clashed, so run it before you deploy. A named CANivore goes in
-`Hardware.CANIVORE_NAME`. If you correct a CAN ID or a wire of a mechanism later, put the
-mechanism in its start position, and turn the whole robot off and on. Until then it stays
-switched off, also after a new deploy.
+`Hardware.CANIVORE_NAME`.
+
+**Turn the whole robot off and on, with every mechanism in its start position, after you
+deploy** a changed start angle, gear ratio, direction, CAN ID, or motor type of a mechanism,
+a new or renamed mechanism, or a repaired wire. Until then that mechanism stays switched off, also after
+another deploy, because its motor controller still counts with the old numbers.
 
 **3. Measure the frame.** `TRACK_WIDTH_METERS` is left wheel to right wheel and
 `WHEEL_BASE_METERS` is front wheel to back wheel, both center to center of the
@@ -724,6 +727,7 @@ workflow is [Live tuning](#live-tuning) below.
 | Wheels fight each other / robot shudders | `SwerveConstants.TURN_kP`, then `TURN_kD` | kP down first, then kD up | `Swerve/ModuleStates` |
 | Path following lags behind the path | `AutoConstants.TRANSLATION_kP` | Up, 1.0 at a time | `Draggables/ActivePath` vs `Swerve/Pose` |
 | Path asks for more than the robot can do | `ROBOT_MASS_KG`, `ROBOT_MOI`, `DRIVE_CURRENT_LIMIT` | Make them the real values; the robot rebuilds its PathPlanner model from them | the boot report |
+| An alert says that a mechanism is switched off | none: read the reason in the console | put it in its start position, and turn the whole robot off and on | the alert |
 | Arm or elevator sags below its target | `kG` for that mechanism | Up until it holds still with `kP` at 0 | `Arm/TargetDeg` vs the measured angle |
 | Arm or elevator oscillates around its target | `kD` up, or `kP` down | Change one at a time | the same pair |
 | "At target" flickers true while still moving | `AT_TARGET_MAX_VELOCITY` | Down | the mechanism's velocity input |
@@ -1053,7 +1057,8 @@ somewhere nobody expects, so:
   0.3 s, the auto **stops**.
 - If a step throws an error, the auto stops, the Driver Station shows the error, and
   teleop works as usual.
-- If the auto's files cannot be read, it does not run, and an alert names the auto.
+- If the auto's files cannot be read, if PathPlanner cannot build it, or if a path is so short
+  that PathPlanner plans 0 s for it, the auto does not run, and an alert names it.
 - **The paths of an auto must join**: each one starts where the one before it ends. If
   there is more than 1 m between them (the same number), the auto does not run, and an
   alert names the two paths. A composed routine then says `WILL NOT RUN`. PathPlanner
@@ -1062,7 +1067,10 @@ somewhere nobody expects, so:
 - The robot cannot check a path that follows an action that drives, or a path that may
   be cut short (in a race group, or beside the deadline of a deadline group). Look at
   those yourself. A named command that drives, or that sets the pose, must require the
-  swerve, or the check takes it for one that does not move the robot.
+  swerve, or the check takes it for one that does not move the robot. Such a command may
+  stand **only between two paths**: not beside a path in a group, and not on an event marker.
+  PathPlanner refuses that, and the auto does not run. The check does not look at what the
+  commands on event markers do, so never set the pose there.
 - If something pushes the robot off its path, it goes back at no more than 1.5 m/s
   (`AutoConstants.MAX_PATH_CORRECTION_MPS`) on top of the speed of the path. It does not
   look for a way around anything.
@@ -1083,7 +1091,29 @@ numbers in `VisionConstants` are wrong. One camera with wrong numbers is enough 
 the pose, so check them before the first match.
 
 **The "Swerve Tests" autos are a diagnostic suite.** Run each to isolate a
-different failure and tune gains:
+different failure and tune gains.
+
+**Run them on an empty floor, never on a set-up field.** On the 2026 field most of them
+lead straight into the HUB: the front of an 0.85 m robot meets it after about 1.6 m. The check
+of the start place does not stop that, because the start is right in front of the HUB.
+
+- Look along the way the robot faces: that is "forward" below. "Left" is its left at the start.
+- Keep the room below free, and **at least 1.5 m more on every side**. These are the ways of the
+  robot's center, and a robot that is not tuned yet misses them. Behind the end of
+  **Accel Sprint** keep 4 m free.
+- Without tags in view, the robot takes the place where it stands for the start, so any empty
+  floor will do. If a camera sees field tags, the robot must stand within 1 m of the start on
+  the field, so cover the camera or set `Hardware.VISION = VisionBackend.NONE`.
+
+| Auto | Start (x, y) on blue, facing away from the blue wall (0°) | Room for the robot's center |
+|---|---|---|
+| **Straight 3m**, **Drive And Spin** | (2, 4) | 3 m forward |
+| **Strafe 2m** | (2, 4) | 2 m to the left |
+| **Rotate In Place** | (3, 4) | 0.5 m forward |
+| **Square**, **Full Suite** | (2, 4) | 3 m forward and 3 m to the left |
+| **Accel Sprint** | (2, 4) | 4 m forward, at up to 5 m/s |
+
+What each one tells you:
 
 | Auto | What it does | What a failure tells you |
 |---|---|---|
@@ -1148,7 +1178,7 @@ AdvantageScope. The drivetrain runs on `ModuleIOSim` (a WPILib `DCMotorSim` per
 module, built from the resolved motors), so the robot drives and its odometry
 tracks in simulation.
 
-`./gradlew test` (also run by `build`) runs 54 test classes. They keep passing when you
+`./gradlew test` (also run by `build`) runs every test. They keep passing when you
 type in your own hardware: the ones that need exact numbers use a fixed robot
 (`ReferenceRobot`). A failure that names one of your constants is about your robot.
 Among them:
@@ -1164,7 +1194,8 @@ Among them:
   row of the table in `BootSeed.java`.
 - **`LateDriveReportTest`**: a drive that ends at the same pose, whether a drive motor reports
   its restart on time or late.
-- **`HomeSwitchTest`**: a limit switch with a broken wire does not set the zero.
+- **`HomeSwitchTest`**: a wire of a limit switch that breaks while the mechanism is raised
+  does not set the zero.
 - **`StartAngleTest`**: a simulated arm, wrist, or intake that rests at its start angle
   reads that angle.
 - **`MechanismListTest`**: every mechanism is stopped, held, and watched like the others.
@@ -1284,10 +1315,10 @@ before you trust them:
   more than 20 degrees from what the wheels say, the robot takes that for a restart, and
   keeps "forward" where the wheels put it. Press the left bumper if it is wrong.
 - **A heading that is set while the gyro is gone.** It stays when the gyro comes back, and only
-  the wheels have counted since it was set. They slip, so after a long drive without the gyro
-  "forward" can be far off: 58 degrees on average in a simulation of 30 s of hard turning with
-  up to 5% slip. The gyro cannot correct that, because it does not know how much of its turn
-  came before the heading was set. A warning says so. Check that forward is still forward. If it
+  the wheels have counted since it was set. They slip, and they do not notice when somebody
+  turns the robot by hand while it is disabled, so "forward" can be far off. The gyro cannot
+  correct that, because it does not know how much of its turn came before the heading was
+  set. A warning says so. Check that forward is still forward. If it
   is not, point the robot away from the driver and press the left bumper.
 - **Loop time.** The overrun alert measures everything that the robot code does in a loop,
   but not the writing of the log. `LoggedRobot/FullCycleMS` in the log has both.
@@ -1355,19 +1386,17 @@ a place of its own for scoring, `applyState` must also wait for its `isAtTarget(
 the piece is let go, beside the elevator, the arm, and the wrist; `HoldStillTest` says
 `not arrived` when that is missing. Telemetry of its own goes into `Dashboard`.
 
-**Give a copy its own name in every one of these strings.** For a copy of the arm they are:
+**Give a copy its own name.** For a copy of the arm, change these strings:
 
-- `"Arm"` in `BootSeed.talonFX(...)`, `BootSeed.spark(...)`, and `BootSeed.gaveNoPosition(...)`,
-  in `ArmIOTalonFX` and `ArmIONeo`. Use the same name in all of them.
-- `"arm"` in `new ZeroWatch(...)`, in `Arm`. The same name again; capitals do not matter.
+- `NAME` in `ArmIO`. This one decides whether the robot knows where the mechanism is.
 - `"Arm"` in `getName()`, `Logger.processInputs(...)`, and `new TravelLimits(...)`, and every
   `"Arm/..."` key of a live value or a log output.
 - `"Arm"` and the `"Arm/..."` keys in its lines in `Backends`, `HardwareSelection`, and `LiveRanges`.
 - `"Arm"` in the console messages and in the names for `tryUntilOk` and `warnIfUnlicensed`.
 
-When two motors use one name in `BootSeed`, both mechanisms stay switched off, and an alert says
-so. Correct the name and deploy. The copy is new to the robot then, so put it in its start
-position, and turn the whole robot off and on.
+When two mechanisms use one `NAME`, both stay switched off, and an alert says so. Correct the
+name and deploy. **A new mechanism always stays switched off after its first deploy**: put it
+in its start position, and turn the whole robot off and on.
 
 **Remove:** delete the package, its field, IO choice, and state handling in
 `RobotContainer`, `Backends`, and `Superstructure`, its `Dashboard` lines, its entries in
