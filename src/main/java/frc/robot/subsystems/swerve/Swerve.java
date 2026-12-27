@@ -112,6 +112,7 @@ public class Swerve implements Subsystem {
     private boolean usingGyro = false;
     private boolean gyroSeen = false;
     private boolean headingSet = false; // somebody or a camera has said where the robot faces
+    private boolean headingSetWithoutGyro = false; // while the gyro was silent, so its old offset is out of date
     // After a reported restart the wheels give the heading for a moment, because the gyro's
     // wrong angle can arrive a little before the report or a little after it.
     private static final int LOOPS_WITHOUT_GYRO = 10;
@@ -529,10 +530,14 @@ public class Swerve implements Subsystem {
         }
         if (gyroAnswers && loopsWithoutGyro > 0) {
             loopsWithoutGyro--;
+            headingSetWithoutGyro = false;
             gyroOffset = rawGyroRotation.minus(newestGyroYaw()); // so it goes on from this heading
             odometryReplay.gyroFollowsHeading(newestGyroYaw());
         }
         // One loop without a sample is no dropout: the wheels fill it, and nobody has to know.
+        if (usingGyro && !gyroInputs.connected) {
+            tagsApartDeg.clear(); // what the tags said before is no news when the gyro comes back
+        }
         usingGyro = gyroInputs.connected && (usingGyro || gyroAnswers);
         odometryReplay.rememberHeading();
         headingOverWheels.addLast(rawGyroRotation.minus(wheelRotation));
@@ -903,6 +908,7 @@ public class Swerve implements Subsystem {
 
     private void setPose(Pose2d pose) {
         headingSet = true;
+        headingSetWithoutGyro |= !usingGyro;
         headingOverWheels.clear(); // a gyro restart must not go back behind this
         poseEstimator.resetPosition(rawGyroRotation, lastModulePositions, pose);
         odometryOnly.resetPosition(rawGyroRotation, lastModulePositions, pose);
@@ -960,7 +966,7 @@ public class Swerve implements Subsystem {
      * The gyro answers again, or its angle has jumped. Normally it is right: it keeps
      * its angle as long as it has power, also when the CAN bus was gone, and also when
      * people carry the robot while the wheels stand still. Only a gyro that restarted is
-     * wrong (see {@link #noteGyroRestart}).
+     * wrong (see {@link #noteGyroRestart}), and one that was gone while somebody set the heading.
      *
      * <p>A gyro that did not report its restart is only suspected: when it is near 0, far
      * from the wheels, all wheels answered the whole time, and nobody can have carried the
@@ -968,6 +974,9 @@ public class Swerve implements Subsystem {
      */
     private void takeBackGyro() {
         Rotation2d yaw = newestGyroYaw();
+        // The tags count only when the wheels missed nothing after them.
+        boolean setMeanwhile = headingSetWithoutGyro || !usingGyro && wheelsKnow && tagsAgree();
+        headingSetWithoutGyro = false;
         if (!gyroSeen) {
             // The first answer since the code started. A heading that is already set stays.
             gyroSeen = true;
@@ -987,6 +996,13 @@ public class Swerve implements Subsystem {
             gyroOffset = rawGyroRotation.minus(yaw);
             odometryReplay.gyroFollowsHeading(yaw);
             warnAboutGyro(true);
+            return;
+        }
+        if (setMeanwhile) {
+            // What the driver, an auto, or the tags said while it was gone is newer than its old angle.
+            gyroOffset = rawGyroRotation.minus(yaw);
+            odometryReplay.gyroFollowsHeading(yaw);
+            warnAboutGyro("The gyro was gone for a moment. The heading that was set meanwhile stays. Check its wires.");
             return;
         }
         rawGyroRotation = yaw.plus(gyroOffset);
@@ -1012,11 +1028,15 @@ public class Swerve implements Subsystem {
     }
 
     private void warnAboutGyro(boolean restarted) {
-        gyroCameBackAlert.setText(restarted
+        warnAboutGyro(restarted
             ? "The gyro restarted and forgot its angle. The heading now comes from the wheels and can be off: "
                 + "point the robot away from the driver and zero the heading (left bumper). Check the gyro's wires."
             : "The gyro was gone for a moment and came back with its old angle. Check its wires, and check that "
                 + "forward is still forward.");
+    }
+
+    private void warnAboutGyro(String text) {
+        gyroCameBackAlert.setText(text);
         gyroCameBackAlert.set(true);
         DriverStation.reportWarning("[Swerve] " + gyroCameBackAlert.getText(), false);
     }
@@ -1117,7 +1137,11 @@ public class Swerve implements Subsystem {
         if (tagsApartDeg.size() > FRAMES_TO_AGREE) {
             tagsApartDeg.removeFirst();
         }
-        headingSet |= tagsApartDeg.size() == FRAMES_TO_AGREE
+        headingSet |= tagsAgree();
+    }
+
+    private boolean tagsAgree() {
+        return tagsApartDeg.size() == FRAMES_TO_AGREE
             && Math.abs(tagsApartDeg.stream().mapToDouble(d -> d).average().orElseThrow()) <= HEADING_AGREES_DEG;
     }
 

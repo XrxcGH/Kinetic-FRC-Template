@@ -581,6 +581,145 @@ class ControllerRestartTest {
         assertTrue(swerve.gyroWarning().contains("old angle"));
     }
 
+    /** Somebody says where the robot faces while the gyro is silent. Its old angle must not undo that. */
+    @Test
+    void aHeadingThatIsSetWhileTheGyroIsGoneStays() {
+        for (double turnedDeg : new double[] {9.0, 45.0, 90.0, 180.0}) {
+            for (String how : new String[] {"pose", "button", "tags"}) {
+                for (boolean enabled : new boolean[] {true, false}) {
+                    String what = how + " after " + turnedDeg + " degrees, enabled: " + enabled;
+                    repair();
+                    enable(enabled);
+                    drive(0.0, 90.0, 20); // the gyro does not stand near 0
+                    gyro.connected = false;
+                    drive(0.0, 0.0, 5);
+                    gyro.yawDeg += turnedDeg; // carried: the wheels do not see it
+                    double facing = swerve.getPose().getRotation().getDegrees() + turnedDeg;
+                    if (how.equals("pose")) {
+                        swerve.resetPose(new Pose2d(2.0, 3.0, Rotation2d.fromDegrees(facing)));
+                    } else if (how.equals("button")) {
+                        swerve.zeroHeading();
+                        facing = swerve.getPose().getRotation().getDegrees();
+                    } else {
+                        for (int i = 0; i < 400; i++) {
+                            swerve.addVisionMeasurement(new Pose2d(swerve.getPose().getTranslation(),
+                                Rotation2d.fromDegrees(facing)), Timer.getTimestamp(), VecBuilder.fill(0.1, 0.1, 0.1));
+                            loop(swerve::periodic, 1);
+                        }
+                    }
+                    assertTrue(headingError(facing) < 3.0, what + ", before the gyro is back: " + heading());
+                    gyro.connected = true;
+                    drive(0.0, 0.0, 5);
+                    assertTrue(headingError(facing) < 3.0, what + ": " + heading());
+                    drive(0.0, 90.0, 20);
+                    assertTrue(headingError(facing + 36.0) < 4.0, what + ", and the gyro counts on: " + heading());
+
+                    // The next gap is an ordinary one again: the gyro is right.
+                    gyro.connected = false;
+                    drive(0.0, 0.0, 5);
+                    // Not to an angle near 0, which would look like a restart.
+                    double more = Math.abs(Math.IEEEremainder(gyro.yawDeg + 60.0, 360.0)) < 40.0 ? 120.0 : 60.0;
+                    gyro.yawDeg += more;
+                    gyro.connected = true;
+                    drive(0.0, 0.0, 5);
+                    assertTrue(headingError(facing + 36.0 + more) < 4.0, what + ", the next gap: " + heading());
+                }
+            }
+        }
+    }
+
+    /** The gyro restarts in the gap and says so. In the gap after that it is right again. */
+    @Test
+    void aRestartEndsWhatWasSetWithoutTheGyro() {
+        repair();
+        gyro.connected = false;
+        drive(0.0, 0.0, 5);
+        swerve.resetPose(new Pose2d(2.0, 3.0, Rotation2d.fromDegrees(40.0)));
+        gyro.connected = true;
+        gyro.restarted = true;
+        gyro.yawDeg = 0.0;
+        drive(0.0, 0.0, 1);
+        gyro.restarted = false;
+        drive(0.0, 0.0, 20);
+        assertTrue(headingError(40.0) < 1.0, heading());
+        gyro.connected = false;
+        drive(0.0, 0.0, 5);
+        gyro.yawDeg += 60.0;
+        gyro.connected = true;
+        drive(0.0, 0.0, 5);
+        assertTrue(headingError(100.0) < 1.0, "the next gap: " + heading());
+    }
+
+    /** A drive motor restarted in the same gap and says so late. That repairs the position, and not the heading. */
+    @Test
+    void aLateReportKeepsTheHeadingThatWasSetWithoutTheGyro() {
+        Pose2d[] ends = new Pose2d[2];
+        for (int run = 0; run < 2; run++) {
+            repair();
+            swerve.resetPose(new Pose2d());
+            double start = wheels[0].position;
+            drive(2.0, 0.0, 150);
+            drive(0.0, 0.0, 2);
+            wheels[0].connected = gyro.connected = false;
+            drive(0.0, 0.0, 50);
+            gyro.yawDeg += 90.0; // carried
+            wheels[0].connected = true;
+            wheels[0].lost += run == 1 ? wheels[0].position - start : 0.0;
+            drive(0.0, 0.0, 2);
+            swerve.zeroHeading();
+            gyro.connected = true;
+            drive(0.0, 0.0, 5);
+            wheels[0].restarted = run == 1;
+            drive(0.0, 0.0, 1);
+            wheels[0].restarted = false;
+            drive(1.0, 0.0, 20);
+            ends[run] = swerve.getPose();
+        }
+        assertSamePose(ends[0], ends[1], 0.05, 1.0, "");
+    }
+
+    /** A gyro that never was silent is believed, whatever the tags said until now. */
+    @Test
+    void tagsDoNotOverruleAGyroThatAnswers() {
+        repair();
+        for (int i = 0; i < 20; i++) {
+            swerve.addVisionMeasurement(swerve.getPose(), Timer.getTimestamp(), VecBuilder.fill(0.1, 0.1, 0.1));
+            loop(swerve::periodic, 1);
+        }
+        double more = Math.abs(Math.IEEEremainder(gyro.yawDeg + 60.0, 360.0)) < 40.0 ? 120.0 : 60.0;
+        gyro.yawDeg += more; // turned, and the wheels slipped
+        drive(0.0, 0.0, 5);
+        assertTrue(headingError(more) < 1.0, heading());
+    }
+
+    /** Tags that agreed before the gap say nothing about a turn during it. */
+    @Test
+    void tagsFromBeforeTheGapDoNotOverruleTheGyro() {
+        for (boolean wheelsToo : new boolean[] {false, true}) {
+            repair();
+            Runnable frame = () -> swerve.addVisionMeasurement(swerve.getPose(), Timer.getTimestamp(),
+                VecBuilder.fill(0.1, 0.1, 0.1));
+            for (int i = 0; i < 20; i++) {
+                frame.run();
+                loop(swerve::periodic, 1);
+            }
+            gyro.connected = false;
+            loop(swerve::periodic, 1);
+            for (int i = 0; i < (wheelsToo ? 20 : 1); i++) {
+                frame.run();
+            }
+            if (wheelsToo) {
+                wheelsAnswer(false);
+            }
+            drive(0.0, 0.0, 5);
+            gyro.yawDeg += 120.0; // carried
+            gyro.connected = true;
+            wheelsAnswer(true);
+            drive(0.0, 0.0, 5);
+            assertTrue(headingError(120.0) < 1.0, "the wheels were gone too: " + wheelsToo + ", " + heading());
+        }
+    }
+
     @Test
     void theGyroAloneRestartedAtNinetyDegrees() {
         for (boolean reported : new boolean[] {false, true}) {
