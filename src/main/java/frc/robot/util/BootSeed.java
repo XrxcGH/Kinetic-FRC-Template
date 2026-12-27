@@ -239,7 +239,7 @@ public final class BootSeed {
             return "the note about it in " + folder + " cannot be read";
         }
         if (note.lost()) {
-            return "its zero was already lost before the code started again";
+            return "its zero was lost, or its motor controller did not answer, before the code started again";
         }
         if (!note.meaning().equals(zero.meaning())) {
             return "its start position, gear ratio, direction, CAN ID, or motor in Constants was changed while its motor "

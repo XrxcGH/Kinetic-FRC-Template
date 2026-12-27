@@ -118,6 +118,16 @@ class HardwareValidationTest {
         assertWarning(HardwareValidation.check(b.build()), "TurretConstants.kV", "TurretConstants.kP by the same factor");
     }
 
+    /** With a kV that is too small the flywheel never gets to its speed, and the robot never shoots. */
+    @Test
+    void aShooterKvFromAnotherRobotWarnsToo() {
+        assertTrue(HardwareValidation.check(base().build()).warnings().stream()
+            .noneMatch(p -> p.field().equals("ShooterConstants.kV")));
+        HardwareSelection.Builder b = base();
+        b.mechanism("Shooter", s -> s.withGearRatio(1.5));
+        assertWarning(HardwareValidation.check(b.build()), "ShooterConstants.kV", "type 0.18");
+    }
+
     @Test
     void aBootErrorStopsTheRobotCode() {
         HardwareSelection.Builder b = base();

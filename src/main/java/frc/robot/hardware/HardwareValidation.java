@@ -430,6 +430,10 @@ public final class HardwareValidation {
             if (mv.name().equals("Turret")) {
                 warnAboutKv(out, mv.kV(), ", and raise or lower TurretConstants.kP by the same factor. Then tune both.");
             }
+            // The flywheel runs almost on kV alone: with a wrong one it never gets to its speed, and nothing is fed.
+            if (mv.name().equals("Shooter")) {
+                warnAboutKv(out, mv.kV(), ". Then tune it until the flywheel turns at the speed that it is asked for.");
+            }
             if (mv.has(Quantity.STALL_CURRENT)) {
                 Value stall = mv.stallCurrent();
                 Value applied = mv.appliedCurrentLimit();

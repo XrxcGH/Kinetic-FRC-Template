@@ -145,6 +145,7 @@ class DashboardAlertsTest {
         h.run(0.04);
         assertFalse(ready(), "a motor runs without its limits");
         assertTrue(alerts().contains("Test motor 99 did not take its settings"), alerts());
+        assertFalse(alerts().contains("restart the robot code"), "new code keeps a mechanism switched off: " + alerts());
         // On a robot this one stays until the code restarts. Here the other tests need a good robot.
         Map<String, Alert> problems = field(ConfigProblems.class, "ALERTS");
         problems.values().forEach(alert -> alert.set(false));

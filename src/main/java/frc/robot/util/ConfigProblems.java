@@ -18,7 +18,8 @@ public final class ConfigProblems {
     /** Raises an alert that stays until the robot code restarts. */
     static void report(String device) {
         ALERTS.computeIfAbsent(device, name -> new Alert(name + " did not take its settings, so its current limit and "
-            + "travel limits may be missing. Check its power and CAN wires, then restart the robot code.",
+            + "travel limits may be missing. Check its power and CAN wires. Then put every mechanism in its start "
+            + "position, and turn the whole robot off and on.",
             AlertType.kError)).set(true);
     }
 

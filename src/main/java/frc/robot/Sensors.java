@@ -87,15 +87,26 @@ package frc.robot;
  *  switch, also while the mechanism is raised, and like "never pressed" on a normally
  *  OPEN one. util/HomeSwitch.java therefore believes the switch only when the mechanism
  *  is moving toward it and already counts within a few inches or degrees of it.
+ *  THIS CORRECTS ONE DIRECTION ONLY. A mechanism that is nearer to the switch than it
+ *  counts reaches the switch, and is corrected. One that is farther away than it counts
+ *  stops short of the switch, and stays wrong, with every target off by as much. The code
+ *  cannot repair that, so the alert below tells you. It also finds a normally open switch
+ *  with a broken wire.
  *
+ *    import edu.wpi.first.wpilibj.Alert;
+ *    import edu.wpi.first.wpilibj.Alert.AlertType;
  *    import edu.wpi.first.wpilibj.DigitalInput;
  *    import frc.robot.util.HomeSwitch;
  *    private final DigitalInput limit = new DigitalInput(DIO_PORT);
  *    // The place of the switch, how much it may correct, and true: it is at the lower end.
  *    private final HomeSwitch home = new HomeSwitch(NORMALLY_OPEN, 0.0, 1.0, true);
+ *    private final Alert notAtSwitch = new Alert("The elevator counts that it is at its start position, but the "
+ *        + "limit switch is not pressed. Check the switch. If it is fine, the count is wrong: put the elevator in "
+ *        + "its start position, and turn the whole robot off and on.", AlertType.kWarning);
  *    // in Superstructure.periodic(), after the mechanisms:
  *    //   boolean reached = home.justReached(limit.get(), elevator.getPositionInches());
  *    //   if (reached && !elevator.isZeroLost()) { elevator.resetEncoder(); } // or arm, wrist
+ *    //   notAtSwitch.set(home.isMissingAtStart());
  *    // resetEncoder() sets the ELEVATOR to 0, and the ARM and WRIST to START_ANGLE, so
  *    // the switch must be where the mechanism rests at power-up. Never call only
  *    // io.resetPosition(): the zero check then takes the jump for a lost zero.
@@ -179,14 +190,16 @@ package frc.robot;
  *  Integration: absolute shaft angle - use it to SEED a mechanism's position at
  *  boot so an arm/turret/wrist knows its true angle without a homing move (then
  *  delete that mechanism's boot-seed to START_ANGLE). For REPLAY, log the angle.
- *  Change: DIO_PORT; OFFSET_ROTATIONS (reading with the mechanism at 0);
- *  FULL_RANGE if it rides a geared shaft (not 1:1 on the mechanism).
+ *  Change: DIO_PORT; OFFSET_ROTATIONS (reading with the mechanism at 0).
+ *  Only for an encoder that turns 1:1 with the mechanism, and for a travel well below
+ *  360 degrees: with more, two places give the same reading. The shipped turret (-180 to
+ *  180) must not start near its ends, because there the angle can be one turn off.
  *
  *    import edu.wpi.first.wpilibj.DutyCycleEncoder;
  *    private final DutyCycleEncoder throughBore = new DutyCycleEncoder(DIO_PORT);
  *    public double angleDegrees() {
  *        // get() is 0 to 1 and jumps where it wraps around. This puts the jump on the far
- *        // side of the travel, so no angle that the mechanism can reach is one turn off.
+ *        // side of the travel.
  *        double middle = (MIN_ANGLE + MAX_ANGLE) / 2.0;
  *        return edu.wpi.first.math.MathUtil.inputModulus( // 1:1 on the mechanism
  *            (throughBore.get() - OFFSET_ROTATIONS) * 360.0, middle - 180.0, middle + 180.0);

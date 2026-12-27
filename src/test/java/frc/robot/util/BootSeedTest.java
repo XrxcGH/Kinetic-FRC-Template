@@ -69,7 +69,7 @@ class BootSeedTest {
     @Test
     void row1NoPosition() {
         staysOff("sent no position", ARM, Double.NaN, "");
-        assertEquals("off", start(ARM, 0.0), "its wire is back after the next deploy, but it never had a zero");
+        staysOff("or its motor controller did not answer", ARM, 0.0, "its wire is back after the next deploy, but it never had a zero");
         BootSeed.folder = null;
         assertEquals("off", start(ARM, Double.NaN), "also without notes");
     }
@@ -136,7 +136,7 @@ class BootSeedTest {
             BootSeed.bootId = () -> "boot-" + reading;
             ran(LIFT, 30.0);
             BootSeed.remember("lift", Double.NaN, true);
-            staysOff("already lost", LIFT, reading, "");
+            staysOff("was lost", LIFT, reading, "");
             assertEquals("off", start(LIFT, reading), "nor does the deploy after that find it");
             BootSeed.remember("lift", 0.0, false); // a sensor set the zero again
             assertEquals("keeps", start(LIFT, 0.0));

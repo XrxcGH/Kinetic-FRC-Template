@@ -48,6 +48,24 @@ class HomeSwitchTest {
         assertEquals(true, home.justReached(true, 0.6));
     }
 
+    /** The elevator stands higher than it counts, so it stops above the switch and is never corrected. */
+    @Test
+    void itSaysWhenTheSwitchIsMissingAtTheStart() {
+        HomeSwitch home = new HomeSwitch(true, 0.0, 1.0, true);
+        for (int i = 0; i < 100; i++) {
+            home.justReached(true, 5.0);
+        }
+        assertEquals(false, home.isMissingAtStart(), "raised");
+        for (int i = 0; i < 49; i++) {
+            home.justReached(true, 0.2);
+            assertEquals(false, home.isMissingAtStart(), "it may still be on its way");
+        }
+        home.justReached(true, 0.2);
+        assertEquals(true, home.isMissingAtStart());
+        home.justReached(false, 0.1);
+        assertEquals(false, home.isMissingAtStart(), "pressed");
+    }
+
     @Test
     void aSwitchAtTheUpperEnd() {
         HomeSwitch home = new HomeSwitch(false, 90.0, 3.0, false);
