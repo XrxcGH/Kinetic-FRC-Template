@@ -456,10 +456,30 @@ class ControllerRestartTest {
         swerve.resetPose(new Pose2d(3, 3, Rotation2d.fromDegrees(90)));
         gyro.connected = false;
         wheelsAnswer(false);
+        double[] before = new double[4];
+        for (int i = 0; i < 4; i++) {
+            before[i] = wheels[i].position;
+        }
         drive(0.0, -90.0, 50);
+        for (int i = 0; i < 4; i++) {
+            wheels[i].lost += wheels[i].position - before[i]; // they slid, or somebody pushed the robot
+        }
         gyro.connected = true;
         wheelsAnswer(true);
         drive(0.0, 0.0, 5);
+        assertTrue(headingError(0.0) < 1.0, heading());
+    }
+
+    /** The robot is carried and turned while it is disabled, and ends where the gyro really says 0. */
+    @Test
+    void aRobotThatIsCarriedToTheGyrosZeroIsNoRestart() {
+        gyro.yawDeg = 90.0 + 360.0 * Math.round(gyro.yawDeg / 360.0);
+        drive(0.0, 0.0, 3);
+        swerve.resetPose(new Pose2d(3, 3, Rotation2d.fromDegrees(90)));
+        enable(false);
+        drive(0.0, 0.0, 5);
+        gyro.yawDeg -= 90.0;
+        drive(0.0, 0.0, 3);
         assertTrue(headingError(0.0) < 1.0, heading());
     }
 
