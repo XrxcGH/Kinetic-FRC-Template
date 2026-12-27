@@ -45,7 +45,9 @@ import edu.wpi.first.wpilibj.Timer;
  * <tr><td>3. No note, but other notes since the roboRIO started</td><td>a new or renamed mechanism, a deleted
  *     note</td><td>stays off</td></tr>
  * <tr><td>4. No note at all, reads 0</td><td>the robot was turned on</td><td><b>sets the start position</b></td></tr>
- * <tr><td>5. No note at all, reads something else</td><td>only the roboRIO restarted, or it was moved before the code
+ * <tr><td>5a. No note at all, reads its start position, and that is not 0</td><td>only the roboRIO restarted, and
+ *     the mechanism rests where it was turned on</td><td><b>keeps the count</b></td></tr>
+ * <tr><td>5b. No note at all, reads something else</td><td>only the roboRIO restarted, or it was moved before the code
  *     ran</td><td>stays off</td></tr>
  * <tr><td>6. The note says that the zero was lost</td><td>a deploy does not find it again</td><td>stays off</td></tr>
  * <tr><td>7. The note is about other constants</td><td>START_ANGLE, the ratio, the direction, the CAN ID, or the motor
@@ -67,11 +69,11 @@ import edu.wpi.first.wpilibj.Timer;
  * <li>Only the roboRIO restarts (its reset button), and the mechanism reads 0 without being
  *     at its start position. That looks like row 4, also when its zero was lost before.
  * <li>The code before this one wrote no notes (an older version of this template). That
- *     looks like row 4 or 5.
+ *     looks like row 4, 5a, or 5b.
  * <li>A controller loses power while no code runs, and the mechanism stood near 0, or is
  *     moved out of the range of row 8 afterward. That looks like row 9 or 10.
  * <li>The robot is turned on while a mechanism is away from its start position. That looks
- *     like row 4.
+ *     like row 4. When only the roboRIO restarts after that, it looks like row 5a.
  * </ul>
  *
  * <p>Two motors with one mechanism name are a mistake in the code, and no question for this
@@ -232,7 +234,7 @@ public final class BootSeed {
         remember(name, turnedOn ? zero.start() : reading, false);
         if (!turnedOn) {
             System.out.println("[" + name + "] Boot: encoder already reads " + String.format("%.2f", reading) + " "
-                + zero.units() + " - keeping it. This is a code redeploy, not a power cycle, so the"
+                + zero.units() + " - keeping it. The motor controller kept its power, so the"
                 + " existing position is the better information.");
         }
         return turnedOn;
@@ -266,8 +268,9 @@ public final class BootSeed {
             return null; // a simulation
         }
         if (note == null) {
+            boolean readsStart = Math.abs(reading - zero.start()) <= zero.tolerance();
             return otherNotes ? "the code has run since the robot was turned on, but it knew nothing about this mechanism"
-                : readsZero ? null
+                : readsZero || readsStart ? null
                 : String.format(Locale.ROOT, "it reads %.1f %s, and nothing says that this is right. Only the roboRIO "
                     + "restarted, or the mechanism was moved before the code ran", reading, zero.units());
         }

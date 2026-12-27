@@ -1254,13 +1254,14 @@ before you trust them:
   so after a deploy it knows which ones it can trust. The roboRIO forgets the notes when it
   restarts itself, also that a mechanism had lost its zero. If you press its reset button,
   or restart it after an emergency stop, while the motors keep their power, a mechanism that
-  reads something else than 0 is switched off. **One that reads about 0 but is not in its start position gets a wrong zero**, and no
-  alert says so. "About 0" is 2 degrees, 0.5 inches, or 0.1 climber turns, and with a TalonFX
+  reads neither its start position nor about 0 is switched off. **One that reads about 0 but is
+  not in its start position gets a wrong zero**, and no alert says so. "About 0" is 2 degrees, 0.5 inches, or 0.1 climber turns, and with a TalonFX
   one turn of the motor more (18 degrees for a turret at 20:1), because a TalonFX does not
   always start to count at 0. Turn the whole robot off and on instead, with every mechanism
   in its start position. All the rules are in a table at the top of `util/BootSeed.java`.
 - **A robot that is turned on with a mechanism away from its start position.** The motor
-  controller counts from 0 wherever it stands, so it gets a wrong zero, and no alert says so.
+  controller counts from 0 wherever it stands, so it gets a wrong zero, and no alert says so,
+  also not when only the roboRIO restarts after that.
 - **The first deploy of 1.0.1.** Older code wrote no notes. Put every mechanism in its start
   position, and turn the robot off and on after that deploy, before you enable.
 - **A motor controller that loses power while no robot code runs**, for example during a

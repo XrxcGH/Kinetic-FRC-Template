@@ -138,6 +138,32 @@ class BootSeedTest {
     }
 
     @Test
+    void row5AtRestOnAStartThatIsNotZero() {
+        BootSeed.Zero kraken = BootSeed.talonFX("Arm", 16, false, -60.0, 6.0, 2.0, "deg");
+        int boot = 2;
+        for (BootSeed.Zero arm : new BootSeed.Zero[] {ARM, kraken}) {
+            for (double reading : new double[] {-60.0, -58.1, -61.9}) {
+                String id = "boot-" + boot++;
+                BootSeed.bootId = () -> id;
+                assertEquals("keeps", start(arm, reading), arm.controller() + " at " + reading);
+                assertEquals("keeps", start(arm, reading), "and the deploy after that");
+            }
+            for (double reading : new double[] {-57.9, -62.1, 60.0}) {
+                String id = "boot-" + boot++;
+                BootSeed.bootId = () -> id;
+                staysOff("Only the roboRIO", arm, reading, arm.controller() + " at " + reading);
+            }
+        }
+    }
+
+    /** Then a count of about 0 is a power-up, as in row 4, and nothing changes. */
+    @Test
+    void row5AStartThatReadsLikeAPowerUp() {
+        BootSeed.Zero nearZero = BootSeed.talonFX("Arm", 16, false, -5.0, 6.0, 2.0, "deg");
+        assertEquals("sets the start", start(nearZero, -5.0));
+    }
+
+    @Test
     void row6ALostZeroStaysLost() {
         for (double reading : new double[] {0.0, 30.0}) {
             BootSeed.bootId = () -> "boot-" + reading;
