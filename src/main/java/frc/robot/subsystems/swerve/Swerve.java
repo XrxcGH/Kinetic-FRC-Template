@@ -6,6 +6,7 @@ import static edu.wpi.first.units.Units.Volts;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Deque;
 import java.util.List;
 
@@ -498,7 +499,10 @@ public class Swerve implements Subsystem {
             }
         }
         if (gyroAnswers && loopsWithoutGyro > 0) {
-            loopsWithoutGyro--;
+            // A drive motor that restarted too can say so later than the gyro, and its wrong
+            // step is in the heading of the wheels until then.
+            boolean inDoubt = Arrays.stream(modules).anyMatch(Module::isInDoubt);
+            loopsWithoutGyro = inDoubt ? Math.max(1, loopsWithoutGyro - 1) : loopsWithoutGyro - 1;
             gyroOffset = rawGyroRotation.minus(newestGyroYaw()); // so it goes on from this heading
         }
         // One loop without a sample is no dropout: the wheels fill it, and nobody has to know.
@@ -853,13 +857,22 @@ public class Swerve implements Subsystem {
      */
     public void shiftPose(Translation2d shift) {
         Pose2d pose = getPose();
+        forgetDoubtfulSteps();
         poseEstimator.resetPosition(rawGyroRotation, getModulePositions(),
             new Pose2d(pose.getTranslation().plus(shift), pose.getRotation()));
+    }
+
+    /** The new pose is right as it is, so a late restart report of a drive motor must not move it. */
+    private void forgetDoubtfulSteps() {
+        for (Module module : modules) {
+            module.forgetDoubtfulStep();
+        }
     }
 
     public void resetPose(Pose2d pose) {
         headingSet = true;
         headingOverWheels.clear(); // a gyro restart must not go back behind this
+        forgetDoubtfulSteps();
         poseEstimator.resetPosition(rawGyroRotation, getModulePositions(), pose);
         odometryOnly.resetPosition(rawGyroRotation, getModulePositions(), pose);
     }
@@ -983,6 +996,17 @@ public class Swerve implements Subsystem {
         return names;
     }
 
+    /** The names of the modules that get no power, because their steer motor restarted and has no angle yet. */
+    public List<String> modulesWithoutSteerAngle() {
+        List<String> names = new ArrayList<>();
+        for (Corner corner : Corner.values()) {
+            if (modules[corner.ordinal()].isSteerLost()) {
+                names.add(corner.name());
+            }
+        }
+        return names;
+    }
+
     /** Measured chassis speeds, cached once per loop in {@link #periodic()}. */
     @AutoLogOutput(key = "Swerve/Speeds")
     public ChassisSpeeds getRobotRelativeSpeeds() {
@@ -1005,6 +1029,7 @@ public class Swerve implements Subsystem {
 
     /** A doubt about the heading this big (radians) means: use the position only. */
     public static final double IGNORED_HEADING = 1e6;
+    private static final double HEADING_AGREES_DEG = 3.0;
 
     /**
      * Fuse a vision pose measurement (called by the Vision subsystem). WPILib's
@@ -1018,8 +1043,10 @@ public class Swerve implements Subsystem {
                 || !Double.isFinite(visionPose.getRotation().getRadians())) {
             return; // one NaN would stay in the pose for good (Vision rejects it by name)
         }
-        headingSet |= stdDevs.get(2, 0) < IGNORED_HEADING; // the tags have said where the robot faces
         poseEstimator.addVisionMeasurement(visionPose, timestampSeconds, stdDevs);
+        // One frame moves the heading only a little. "Forward" is set when the pose has arrived there.
+        headingSet |= stdDevs.get(2, 0) < IGNORED_HEADING
+            && Math.abs(visionPose.getRotation().minus(getRotation()).getDegrees()) <= HEADING_AGREES_DEG;
     }
 
     public void setBrakeMode(boolean enable) {

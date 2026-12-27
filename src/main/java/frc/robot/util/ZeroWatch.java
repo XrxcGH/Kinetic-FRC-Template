@@ -1,5 +1,7 @@
 package frc.robot.util;
 
+import java.util.Arrays;
+
 import edu.wpi.first.wpilibj.Alert;
 import edu.wpi.first.wpilibj.Alert.AlertType;
 import edu.wpi.first.wpilibj.Timer;
@@ -21,9 +23,9 @@ import frc.robot.Constants;
  *
  * <p>Once that happens the mechanism stays switched off, with an alert that names it.
  * Only a person can say where it really is. There is one exception: when the controller
- * reported no restart and the reading jumps back to where it was, only the reading was
- * wrong for a moment, and the mechanism works again. A controller that counts from a wrong
- * zero cannot jump back.
+ * reported no restart and the reading jumps back to where it was from one normal loop to the
+ * next, only the reading was wrong for a moment, and the mechanism works again. After a gap
+ * in the answers or a slow loop it stays off: the mechanism may have moved there meanwhile.
  */
 public final class ZeroWatch {
 
@@ -35,6 +37,8 @@ public final class ZeroWatch {
     // The report and the wrong position do not arrive in the same loop: watch this long.
     private static final int LOOPS_AFTER_RESTART = 10;
     private static final double STEP_BEFORE_REPORT_SEC = 0.5;
+    // In a loop longer than this, every mechanism can have reached its zero by itself.
+    private static final double LONGEST_JUDGED_LOOPS = 10.0;
 
     private final Alert alert;
     private double last = Double.NaN;
@@ -46,7 +50,8 @@ public final class ZeroWatch {
 
     private int loopsToJudge = 0;
     private double beforeRestart; // the last position before the report
-    private double steppedToZeroAt = Double.NEGATIVE_INFINITY; // a small step that ended near 0
+    private double suspectStepAt = Double.NEGATIVE_INFINITY; // a step that only a restart report explains
+    private final double[] recentSpeeds = new double[3]; // travel per 20 ms, in the last three loops
 
     public ZeroWatch(String mechanism) {
         alert = new Alert("The " + mechanism + " is switched off: its motor controller lost power, or sent nothing at "
@@ -74,7 +79,7 @@ public final class ZeroWatch {
                 beforeRestart = last;
             }
             loopsToJudge = LOOPS_AFTER_RESTART;
-            lost |= now - steppedToZeroAt <= STEP_BEFORE_REPORT_SEC; // the position was faster than the report
+            lost |= now - suspectStepAt <= STEP_BEFORE_REPORT_SEC; // the position was faster than the report
             beforeJump = Double.NaN; // it was a restart, not a wrong reading
         }
         if (connected) {
@@ -83,18 +88,32 @@ public final class ZeroWatch {
                 // After a gap in the answers nothing is known about the time between, so that
                 // counts as one loop.
                 double loops = wasConnected ? Math.max(1.0, (now - lastTime) / Constants.LOOP_PERIOD_SECS) : 1.0;
+                double speed = recentSpeed();
+                boolean nearZero = Math.abs(position) <= SMALL_STEP * travel;
+                // A slow loop allows a long way, but not to exactly 0 when it was not on its way there.
+                boolean onItsWayToZero = speed * last < 0.0 && 2.0 * Math.abs(speed) * loops >= Math.abs(last);
+                boolean fellToZero = nearZero && step > IMPOSSIBLE_STEP * travel
+                    && loops <= LONGEST_JUDGED_LOOPS && !onItsWayToZero;
+                boolean impossible = step > IMPOSSIBLE_STEP * travel * loops || fellToZero;
                 if (lost) {
-                    if (step > IMPOSSIBLE_STEP * travel && Math.abs(position - beforeJump) <= IMPOSSIBLE_STEP * travel) {
+                    if (wasConnected && loops < 1.5 && step > IMPOSSIBLE_STEP * travel
+                            && Math.abs(position - beforeJump) <= IMPOSSIBLE_STEP * travel) {
                         lost = false;
                         beforeJump = Double.NaN;
                     }
-                } else if (step > IMPOSSIBLE_STEP * travel * loops) {
+                } else if (impossible) {
                     lost = true;
                     beforeJump = last;
                 }
-                if (step > SMALL_STEP * travel && Math.abs(position) <= SMALL_STEP * travel) {
-                    steppedToZeroAt = now;
+                // One that moves is already a little past 0 when its new count arrives. So a step
+                // toward 0 that its speed does not explain counts too, if a report follows.
+                boolean sudden = Math.abs(position) < Math.abs(last)
+                    && step > Math.abs(speed) * loops + SMALL_STEP * travel;
+                if (step > SMALL_STEP * travel && nearZero || sudden) {
+                    suspectStepAt = now;
                 }
+                System.arraycopy(recentSpeeds, 1, recentSpeeds, 0, recentSpeeds.length - 1);
+                recentSpeeds[recentSpeeds.length - 1] = !wasConnected || impossible ? 0.0 : (position - last) / loops;
             }
             if (loopsToJudge > 0) {
                 loopsToJudge--;
@@ -114,6 +133,15 @@ public final class ZeroWatch {
         lastTime = now;
     }
 
+    /** The fastest of the last three loops, with its sign. One alone can be 0, because no new reading came. */
+    private double recentSpeed() {
+        double fastest = 0.0;
+        for (double speed : recentSpeeds) {
+            fastest = Math.abs(speed) > Math.abs(fastest) ? speed : fastest;
+        }
+        return fastest;
+    }
+
     /** True while nobody knows where the mechanism is: it must not get power. */
     public boolean isLost() { return lost; }
 
@@ -123,7 +151,8 @@ public final class ZeroWatch {
         beforeJump = Double.NaN;
         zeroedByCode = true;
         loopsToJudge = 0;
-        steppedToZeroAt = Double.NEGATIVE_INFINITY;
+        suspectStepAt = Double.NEGATIVE_INFINITY;
+        Arrays.fill(recentSpeeds, 0.0);
         last = Double.NaN;
         alert.set(false);
     }

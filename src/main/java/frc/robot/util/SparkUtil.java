@@ -7,8 +7,6 @@ import java.util.function.Supplier;
 import com.revrobotics.REVLibError;
 import com.revrobotics.spark.SparkBase;
 
-import edu.wpi.first.wpilibj.RobotBase;
-
 /**
  * Small REVLib helpers - the Spark twin of {@link PhoenixUtil}. Applying a
  * config can transiently fail on a busy CAN bus at boot, so retry a few times
@@ -32,9 +30,6 @@ public final class SparkUtil {
 
     /** True once after a SPARK lost power and came back. It then forgot its position. Call it every loop. */
     public static boolean restarted(SparkBase motor) {
-        if (!RobotBase.isReal()) {
-            return false;
-        }
         boolean up = motor.getStickyWarnings().hasReset;
         if (up) {
             motor.clearFaults(); // it stays up until somebody clears it, and that takes a few loops

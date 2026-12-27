@@ -131,7 +131,7 @@ class ControllerRestartTest {
         gyro.restarted = false;
         for (FakeModule wheel : wheels) {
             wheel.connected = true;
-            wheel.restarted = false;
+            wheel.stale = wheel.restarted = false;
         }
         drive(0.0, 0.0, 50);
         swerve.zeroHeading();
@@ -239,6 +239,7 @@ class ControllerRestartTest {
     /** A wheel that does what it is told at once. What it says can be spoiled. */
     private static final class FakeModule implements ModuleIO {
         boolean connected = true;
+        boolean stale; // it answers again, but with an old sample
         boolean restarted;
         double lost;
         double position;
@@ -250,7 +251,7 @@ class ControllerRestartTest {
         @Override
         public void updateInputs(ModuleIOInputs in) {
             position += velocity * Constants.LOOP_PERIOD_SECS;
-            if (connected) {
+            if (connected && !stale) {
                 saidPosition = position - lost;
                 saidAngle = angle;
             }
@@ -303,6 +304,92 @@ class ControllerRestartTest {
         wheelsAnswer(true);
         drive(2.0, 0.0, 10);
         assertEquals(before + 2.4, swerve.getPose().getX(), 0.1);
+    }
+
+    /** The first answer after a gap can still be an old sample. The distance comes one loop later. */
+    @Test
+    void anOldSampleAfterAGapDoesNotLoseTheDistance() {
+        drive(2.0, 0.0, 50);
+        double before = swerve.getPose().getX();
+        wheelsAnswer(false);
+        drive(2.0, 0.0, 50);
+        wheelsAnswer(true);
+        for (FakeModule wheel : wheels) {
+            wheel.stale = true;
+        }
+        drive(2.0, 0.0, 1);
+        for (FakeModule wheel : wheels) {
+            wheel.stale = false;
+        }
+        drive(2.0, 0.0, 9);
+        assertEquals(before + 2.4, swerve.getPose().getX(), 0.1);
+    }
+
+    /** Somebody sets the pose after the wrong count came and before the report: the new pose stays. */
+    @Test
+    void aLateReportDoesNotMoveAPoseThatWasSetMeanwhile() {
+        for (boolean shifted : new boolean[] {false, true}) {
+            for (int late : new int[] {5, 20}) {
+                repair();
+                drive(2.0, 0.0, 50);
+                wheelsAnswer(false);
+                drive(0.0, 0.0, 100);
+                wheelsAnswer(true);
+                for (FakeModule wheel : wheels) {
+                    wheel.lost = wheel.position;
+                }
+                drive(0.0, 0.0, 1);
+                if (shifted) {
+                    swerve.shiftPose(new Translation2d(5.0, 5.0).minus(swerve.getPose().getTranslation()));
+                } else {
+                    swerve.resetPose(new Pose2d(5.0, 5.0, Rotation2d.kZero));
+                }
+                for (int i = 1; i < 30; i++) {
+                    for (FakeModule wheel : wheels) {
+                        wheel.restarted = i == late;
+                    }
+                    drive(0.0, 0.0, 1);
+                }
+                String how = "report " + late + " loops late, shifted " + shifted;
+                assertEquals(5.0, swerve.getPose().getX(), 0.02, how);
+                assertEquals(5.0, swerve.getPose().getY(), 0.02, how);
+                assertTrue(headingError(0.0) < 1.0, how + ", " + heading());
+            }
+        }
+    }
+
+    /** The gyro and the drive motors lose power together, and the drive motors say so later than the gyro. */
+    @Test
+    void theHeadingStaysWhenTheDriveMotorsReportLate() {
+        for (int late : new int[] {1, 10, 20, 24}) {
+            repair();
+            double[] before = new double[wheels.length];
+            for (int i = 0; i < wheels.length; i++) {
+                before[i] = wheels[i].position;
+            }
+            drive(0.0, 90.0, 50);
+            swerve.resetPose(new Pose2d(3, 3, Rotation2d.fromDegrees(90)));
+            gyro.connected = false;
+            wheelsAnswer(false);
+            drive(0.0, 0.0, 100);
+            gyro.connected = true;
+            gyro.restarted = true;
+            gyro.yawDeg = 0.0;
+            wheelsAnswer(true);
+            for (int i = 0; i < wheels.length; i++) {
+                wheels[i].lost += wheels[i].position - before[i]; // the way of the turn, so it looks like a turn back
+            }
+            for (int i = 0; i < 40; i++) {
+                for (FakeModule wheel : wheels) {
+                    wheel.restarted = i == late;
+                }
+                drive(0.0, 0.0, 1);
+                gyro.restarted = false;
+            }
+            assertTrue(headingError(90.0) < 1.0, "report " + late + " loops late, " + heading());
+            drive(0.0, 45.0, 50);
+            assertTrue(headingError(135.0) < 1.0, "report " + late + " loops late, and the gyro is used again, " + heading());
+        }
     }
 
     /** After a long gap every step is possible, so the report has to do it. */
@@ -533,6 +620,21 @@ class ControllerRestartTest {
         }
     }
 
+    /** One frame moves the heading only a little, so "forward" is set when the pose has arrived there. */
+    @Test
+    void oneFrameWithAnotherHeadingDoesNotSetForward() {
+        FakeGyro turned = new FakeGyro();
+        turned.yawDeg = 18.0;
+        Swerve robot = new Swerve(turned, new ModuleIOSim(), new ModuleIOSim(), new ModuleIOSim(), new ModuleIOSim());
+        loop(robot::periodic, 3);
+        for (int i = 0; i < 300; i++) {
+            robot.addVisionMeasurement(new Pose2d(), Timer.getTimestamp(), VecBuilder.fill(0.5, 0.5, 0.5));
+            loop(robot::periodic, 1);
+            assertEquals(Math.abs(headingDeg(robot)) > 3.0, robot.isForwardNotSet(), "frame " + i + ", " + headingDeg(robot));
+        }
+        assertFalse(robot.isForwardNotSet(), "the frames agree with each other: " + headingDeg(robot));
+    }
+
     /** Moving the pose to the tags must not hide how far the tags moved it. */
     @Test
     void aCorrectionByTheTagsLeavesTheWheelOnlyPoseAlone() {
@@ -650,6 +752,14 @@ class ControllerRestartTest {
             assertTrue(p.settings.containsAll(List.of("gains", "current limits", "soft limits")), p.name + p.settings);
         }
 
+        FakeMechanisms.Part twoMotors = new FakeMechanisms().part("elevator");
+        loop(twoMotors.periodic, 2);
+        twoMotors.settings.clear();
+        twoMotors.secondRestarted = true;
+        loop(twoMotors.periodic, 1);
+        assertTrue(twoMotors.settings.containsAll(List.of("gains", "current limits", "soft limits")),
+            "the second motor of the elevator: " + twoMotors.settings);
+
         List<String> sent = new ArrayList<>();
         Shooter shooter = new Shooter(new ShooterIO() {
             @Override public void updateInputs(ShooterIOInputs in) { in.restarted = true; }
@@ -723,7 +833,54 @@ class ControllerRestartTest {
         lost(zero, 0.02, 150, 0);
         SimHooks.stepTiming(0.02);
         zero.update(true, true, false, 0.0, 360.0);
-        assertTrue(lost(zero, 0.02, 0, 150));
+        assertTrue(lost(zero, 0.02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 150), "also after a while");
+    }
+
+    /** 80 to 120 ms allow a long way, but not from a standstill to exactly 0. */
+    @Test
+    void aRestartInASlowLoopIsFound() {
+        for (double loopSec : new double[] {0.04, 0.08, 0.1, 0.12}) {
+            assertTrue(lost(new ZeroWatch("test turret"), loopSec, 150, 150, 0), loopSec + " s");
+            assertTrue(lost(new ZeroWatch("test turret"), loopSec, 148, 150, 152, 0), loopSec + " s, and it moved a little");
+        }
+        assertFalse(lost(new ZeroWatch("test turret"), 0.08, 170, 85, 0), "it was on its way to 0");
+    }
+
+    /** What moves during a gap or a slow loop can pass the old position, so that is no proof. */
+    @Test
+    void afterAGapOrASlowLoopNothingIsTrustedAgain() {
+        ZeroWatch zero = new ZeroWatch("test turret");
+        lost(zero, 0.02, 150, 0);
+        assertTrue(lost(zero, 0.06, 148), "a slow loop");
+        zero = new ZeroWatch("test turret");
+        lost(zero, 0.02, 150, 0);
+        SimHooks.stepTiming(0.02);
+        zero.update(false, false, false, 0.0, 360.0);
+        assertTrue(lost(zero, 0.02, 148), "a gap");
+    }
+
+    /** It moves on after the restart, so it is not at exactly 0 any more, and the report comes late. */
+    @Test
+    void aMechanismThatRestartsWhileItMovesIsFound() {
+        for (double perLoop : new double[] {1.0, 4.0, 8.0, 12.0, -8.0, -12.0}) {
+            for (int late = 0; late <= 5; late++) {
+                for (boolean restarts : perLoop > 0.0 ? new boolean[] {true, false} : new boolean[] {true}) {
+                    ZeroWatch zero = new ZeroWatch("test turret");
+                    double at = 60.0 - 5 * perLoop;
+                    for (int i = 0; i < 5; i++) {
+                        lost(zero, 0.02, at += perLoop);
+                    }
+                    at = restarts ? 0.0 : at;
+                    for (int i = 0; i < 10; i++) {
+                        at += perLoop;
+                        SimHooks.stepTiming(0.02);
+                        zero.update(true, i == late, false, at, 360.0);
+                    }
+                    assertEquals(restarts, zero.isLost(), perLoop + " degrees per loop, report " + late
+                        + " loops late, it " + (restarts ? "lost" : "kept") + " its position");
+                }
+            }
+        }
     }
 
     /** A gyro whose yaw the test sets. The wheels stand still. */

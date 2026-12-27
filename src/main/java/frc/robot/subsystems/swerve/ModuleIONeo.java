@@ -96,6 +96,7 @@ public class ModuleIONeo implements ModuleIO {
         // 12 V compensation, so divide by 12. (kS/kV feedforward is applied per-call
         // in volts - no conversion needed there.)
         driveConfig.closedLoop.p(SwerveConstants.DRIVE_kP / 12.0);
+        driveConfig.signals.warningsPeriodMs(SparkUtil.RESTART_REPORT_MS);
 
         // Steer: encoder scaled to WHEEL radians; position wrapping over [-pi, pi].
         turnConfig
@@ -231,6 +232,7 @@ public class ModuleIONeo implements ModuleIO {
         } else {
             inputs.problem = "";
         }
+        inputs.steerLost = steer.isLost();
         // A disconnected Spark reads ~0 V bus voltage (REV has no cheap explicit
         // "connected" signal) - hardcoding true would dead-wire the module-health
         // alert and the Driver/Ready check for NEO drivetrains.

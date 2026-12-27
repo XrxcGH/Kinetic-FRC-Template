@@ -119,6 +119,8 @@ class VisionPoseTest {
         h.run(3.0);
         assertEquals(0.0, error(truth), 0.05);
         assertEquals(0.0, turned(START), 1.0, "the driver's forward must not turn");
+        assertEquals(0.0, h.robot.swerve.getOdometryOnlyPose().getTranslation().getDistance(START.getTranslation()), 0.05,
+            "the pose of the wheels alone shows how far the tags moved the robot");
     }
 
     @Test

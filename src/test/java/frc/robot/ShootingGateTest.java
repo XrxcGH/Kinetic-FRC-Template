@@ -20,9 +20,7 @@ import edu.wpi.first.wpilibj.simulation.SimHooks;
 import edu.wpi.first.wpilibj2.command.CommandScheduler;
 
 import frc.robot.Constants.ShooterConstants;
-import frc.robot.Constants.TurretConstants;
 import frc.robot.Superstructure.SuperState;
-import frc.robot.hardware.Resolved;
 import frc.robot.subsystems.indexer.Indexer;
 import frc.robot.subsystems.shooter.Shooter;
 import frc.robot.subsystems.shooter.ShooterIO;
@@ -108,22 +106,27 @@ class ShootingGateTest {
     }
 
     /**
-     * The turret as it is shipped: its motor, gear ratio, inertia, gains, and current limit
-     * from Constants, and the position loop that a motor controller runs every millisecond.
+     * The turret as the template ships it, and the position loop that a motor controller runs
+     * every millisecond. The numbers are typed here and not read from Constants, because this
+     * tests the shot gate and must not fail while a team is still tuning its own turret.
      */
     private static final class ShippedTurret {
-        private final DCMotor motor = Resolved.Turret.dcMotor();
+        private static final double GEAR_RATIO = 20.0;
+        private static final double kP = 20.0;
+        private static final double kD = 0.2;
+        private static final double kV = 2.4;
+        private static final double STATOR_LIMIT = 40.0;
+        private final DCMotor motor = DCMotor.getKrakenX60(1);
         private final DCMotorSim sim = new DCMotorSim(
-            LinearSystemId.createDCMotorSystem(motor, TurretConstants.SIM_MOI_KG_M2, TurretConstants.GEAR_RATIO), motor);
+            LinearSystemId.createDCMotorSystem(motor, 0.02, GEAR_RATIO), motor);
 
         void run(double degrees, double velocityRps) {
             for (int ms = 0; ms < Math.round(Constants.LOOP_PERIOD_SECS * 1000); ms++) {
                 double rps = sim.getAngularVelocityRPM() / 60.0;
-                double volts = TurretConstants.kP * (degrees / 360.0 - sim.getAngularPositionRotations())
-                    - TurretConstants.kD * rps
-                    + TurretConstants.kS * Math.signum(velocityRps) + TurretConstants.kV * velocityRps;
-                double turning = sim.getAngularVelocityRadPerSec() * TurretConstants.GEAR_RATIO / motor.KvRadPerSecPerVolt;
-                double most = Resolved.Turret.statorCurrentLimit() * motor.rOhms;
+                double volts = kP * (degrees / 360.0 - sim.getAngularPositionRotations())
+                    - kD * rps + (kV + kD) * velocityRps; // as TurretIOTalonFX.setAngle sends it
+                double turning = sim.getAngularVelocityRadPerSec() * GEAR_RATIO / motor.KvRadPerSecPerVolt;
+                double most = STATOR_LIMIT * motor.rOhms;
                 volts = Math.max(turning - most, Math.min(turning + most, volts));
                 sim.setInputVoltage(Math.max(-12.0, Math.min(12.0, volts)));
                 sim.update(0.001);
@@ -271,7 +274,7 @@ class ShootingGateTest {
             feeds(50, new ChassisSpeeds(0.0, 0.0, Math.toRadians(turning)));
             int fed = feeds(30, new ChassisSpeeds(0.0, 0.0, Math.toRadians(turning)));
             assertTrue(fed >= 28, "turning at " + turning + " degrees per second: fed in " + fed + " of 30 loops; "
-                + "if you typed another motor or ratio, type the TurretConstants.kV of the boot report; " + held);
+                + held);
         }
     }
 }

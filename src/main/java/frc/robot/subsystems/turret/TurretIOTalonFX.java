@@ -125,7 +125,12 @@ public class TurretIOTalonFX implements TurretIO {
 
     @Override
     public void setAngle(double degrees, double velocityRps) {
-        motor.setControl(positionRequest.withPosition(degrees / 360.0).withVelocity(velocityRps));
+        // The speed goes along as volts, not in the request's Velocity field: that field has
+        // steps of 1/16 rotation per second, and for a turret that is 22 degrees per second.
+        // With Velocity at 0 the controller's kD brakes every movement, so that is added back.
+        double feedforwardVolts = appliedSlot0.kS * Math.signum(velocityRps)
+            + (appliedSlot0.kV + appliedSlot0.kD) * velocityRps;
+        motor.setControl(positionRequest.withPosition(degrees / 360.0).withFeedForward(feedforwardVolts));
     }
 
     @Override public void setDutyCycle(double output) { motor.setControl(dutyCycleRequest.withOutput(output)); }

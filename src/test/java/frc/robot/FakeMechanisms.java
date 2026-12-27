@@ -55,6 +55,7 @@ final class FakeMechanisms {
 
         double at; // where it stands, and what its motor says
         boolean restarted;
+        boolean secondRestarted; // its second motor, when it has one
         String told = ""; // what its motor was told last: "position" or "neutral"
         final List<String> settings = new ArrayList<>(); // what its motor was sent
 
@@ -125,6 +126,7 @@ final class FakeMechanisms {
             public void updateInputs(ElevatorIOInputs in) {
                 in.leaderConnected = in.followerConnected = true;
                 in.leaderRestarted = p.restarted;
+                in.followerRestarted = p.secondRestarted;
                 in.positionInches = in.followerPositionInches = p.at;
             }
 

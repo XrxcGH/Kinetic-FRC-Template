@@ -41,6 +41,8 @@ public interface ModuleIO {
         // Why this module must not drive (a setting that did not reach a device,
         // or a steering angle nobody knows), or "". Swerve refuses to drive then.
         public String problem = "";
+        // The steer motor restarted and has no angle yet. Only this module gets no power then.
+        public boolean steerLost = false;
 
         // High-frequency odometry samples for this loop (one entry per sample).
         public double[] odometryTimestamps = new double[0];

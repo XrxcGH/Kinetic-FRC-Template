@@ -155,6 +155,12 @@ public class Module {
         }
     }
 
+    /** True while a step that was believed can still turn out to be a restart. */
+    public boolean isInDoubt() { return doubtfulRad != 0.0; }
+
+    /** The pose was set, and the last step is in it already: a late report must not take it back. */
+    public void forgetDoubtfulStep() { doubtfulRad = 0.0; }
+
     /** The farthest that a wheel can roll in this time, with a margin. */
     private static double possibleRad(double seconds) {
         return MAX_STEP_MARGIN_RAD + 1.5 * seconds
@@ -242,6 +248,9 @@ public class Module {
     public void setDriveCurrentLimit(double amps) { io.setDriveCurrentLimit(amps); }
 
     public void setTurnCurrentLimit(double amps) { io.setTurnCurrentLimit(amps); }
+
+    /** True while the module gets no power because it does not know its steering angle. */
+    public boolean isSteerLost() { return inputs.steerLost; }
 
     public Rotation2d getAngle() { return inputs.turnPosition; }
     public boolean isConnected() {

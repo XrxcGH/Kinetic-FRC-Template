@@ -6,16 +6,22 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
+import com.ctre.phoenix6.hardware.CANcoder;
 import com.ctre.phoenix6.hardware.Pigeon2;
 import com.ctre.phoenix6.signals.InvertedValue;
+import com.revrobotics.sim.SparkSimFaultManager;
+import com.revrobotics.spark.SparkBase.Warnings;
+import com.revrobotics.spark.SparkMax;
 
 import edu.wpi.first.hal.HAL;
+import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.wpilibj.Timer;
 import edu.wpi.first.wpilibj.simulation.DriverStationSim;
 
 import frc.robot.Constants.SwerveConstants;
 import frc.robot.hardware.SwerveCalibration;
 import frc.robot.hardware.SwerveCalibration.Corner;
+import frc.robot.util.SparkUtil;
 
 /** The small decisions the swerve makes about real devices. */
 class SwerveDeviceTest {
@@ -67,6 +73,80 @@ class SwerveDeviceTest {
             module.updateInputs(in);
             assertEquals("drive motor 41 did not take its settings", in.problem, module.getClass().getSimpleName());
         }
+    }
+
+    private static Object part(Object owner, String name) throws ReflectiveOperationException {
+        var field = owner.getClass().getDeclaredField(name);
+        field.setAccessible(true);
+        return field.get(owner);
+    }
+
+    /** With a wrong steering angle the wheel would push the robot sideways, so the module gets no power until it knows. */
+    @Test
+    void aNeoModuleThatRestartedGetsNoPowerUntilItKnowsItsAngle() throws ReflectiveOperationException, InterruptedException {
+        assertTrue(HAL.initialize(500, 0));
+        var config = new SwerveConstants.ModuleConfig(44, 45, 46);
+        var measured = SwerveCalibration.boot().module(Corner.FRONT_LEFT);
+        double raw = 0.25 - measured.deviceOffset(); // the wheel stands at 90 degrees
+        var encoder = new CANcoder(46, SwerveConstants.CAN_BUS_HANDLE).getSimState();
+        encoder.setSupplyVoltage(12.0);
+        encoder.setRawPosition(raw);
+        Thread.sleep(300);
+        DriverStationSim.setDsAttached(true);
+        DriverStationSim.setEnabled(false);
+        DriverStationSim.notifyNewData();
+        ModuleIONeo module = new ModuleIONeo(config, measured);
+        SparkMax drive = (SparkMax) part(module, "driveMotor");
+        SparkMax turn = (SparkMax) part(module, "turnMotor");
+        for (SparkMax spark : new SparkMax[] {drive, turn}) {
+            assertEquals(SparkUtil.RESTART_REPORT_MS, spark.configAccessor.signals.getWarningsPeriodMs());
+        }
+        ModuleIO.ModuleIOInputs in = new ModuleIO.ModuleIOInputs();
+        for (int i = 0; i < 10; i++) {
+            encoder.setRawPosition(raw);
+            Thread.sleep(20);
+            module.updateInputs(in);
+        }
+        assertEquals("", in.problem);
+        assertEquals(90.0, in.turnPosition.getDegrees(), 1.0);
+        DriverStationSim.setEnabled(true);
+        DriverStationSim.notifyNewData();
+
+        // The wrong angle first, without a report. Then the report, with the angle still right.
+        for (boolean reported : new boolean[] {false, true}) {
+            String how = reported ? "reported" : "seen from the angle";
+            var warnings = new SparkSimFaultManager(turn);
+            if (reported) {
+                warnings.setStickyWarnings(new Warnings(1 << 6));
+            } else {
+                turn.getEncoder().setPosition(0.0);
+            }
+            module.updateInputs(in);
+            warnings.setStickyWarnings(new Warnings(0));
+            assertTrue(in.steerLost, how);
+            assertEquals(90.0, in.turnPosition.getDegrees(), 1.0, "the CANcoder still knows it, " + how);
+            for (Runnable command : new Runnable[] {
+                    () -> module.setDriveVelocity(20.0, 0.0), () -> module.setDriveOpenLoop(6.0)}) {
+                command.run();
+                assertEquals(0.0, drive.getClosedLoopController().getSetpoint(), 1e-6, how);
+            }
+            for (Runnable command : new Runnable[] {
+                    () -> module.setTurnPosition(Rotation2d.fromDegrees(40.0)), () -> module.setTurnOpenLoop(6.0)}) {
+                command.run();
+                assertEquals(0.0, turn.getClosedLoopController().getSetpoint(), 1e-6, how);
+            }
+            module.updateInputs(in);
+            assertFalse(in.steerLost, "it was told its angle, " + how);
+            assertEquals(90.0, Math.toDegrees(turn.getEncoder().getPosition()), 1.0, how);
+            module.setDriveVelocity(20.0, 0.0);
+            assertEquals(20.0, drive.getClosedLoopController().getSetpoint(), 1e-6, "and it drives again, " + how);
+        }
+
+        var seeded = ModuleIONeo.class.getDeclaredField("seeded");
+        seeded.setAccessible(true);
+        seeded.setBoolean(module, false);
+        module.updateInputs(in);
+        assertTrue(in.problem.contains("steering angle is not known"), "never told its angle: Swerve must not drive");
     }
 
     /** A SPARK forgets the steering angle when it loses power, so it must be told again. */
