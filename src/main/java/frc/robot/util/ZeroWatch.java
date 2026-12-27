@@ -82,6 +82,10 @@ public final class ZeroWatch {
         if (noZeroAtBoot && !zeroedByCode) {
             lost = true;
             beforeJump = Double.NaN;
+            if (BootSeed.isUsedTwice(mechanism)) {
+                alert.setText("Two mechanisms use the name \"" + mechanism + "\" in the robot code, so both are switched "
+                    + "off. Give the copy a name of its own (README, \"Adding or removing a mechanism\").");
+            }
         }
         if (!connected) {
             lastGapAt = now;

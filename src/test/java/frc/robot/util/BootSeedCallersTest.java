@@ -104,6 +104,7 @@ class BootSeedCallersTest {
         assertFalse(note(name).contains(" LOST "), what);
 
         // The code starts again and cannot trust the position.
+        BootSeed.startOver();
         BootSeed.isFreshPowerCycle(BootSeed.spark(name, 0, false, 0.0, 1.0, 1.0, ""), Double.NaN);
         mechanism.periodic();
         assertTrue(mechanism.isZeroLost(), what);

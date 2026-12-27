@@ -5,9 +5,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.DoubleSupplier;
 import java.util.function.Supplier;
 
@@ -68,7 +70,12 @@ import edu.wpi.first.wpilibj.Timer;
  *     looks like row 4 or 5.
  * <li>A controller loses power while no code runs, and the mechanism stood near 0, or is
  *     moved out of the range of row 8 afterward. That looks like row 9 or 10.
+ * <li>The robot is turned on while a mechanism is away from its start position. That looks
+ *     like row 4.
  * </ul>
+ *
+ * <p>Two motors with one mechanism name are a mistake in the code, and no question for this
+ * table: both stay off until one of them gets another name.
  */
 public final class BootSeed {
     private BootSeed() {}
@@ -113,6 +120,8 @@ public final class BootSeed {
     private static final Map<String, String> STAY_OFF = new HashMap<>(); // and why
     private static final Map<String, Zero> ZEROS = new HashMap<>();
     private static final Map<String, String> WRITTEN = new HashMap<>();
+    private static final Map<String, Note> FOUND = new HashMap<>(); // the notes from before this run
+    private static final Set<String> USED_TWICE = new HashSet<>(); // names that two mechanisms have
     private static Boolean otherNotes; // were there any when this run of the code started?
     private static boolean warnedAboutWriting;
 
@@ -137,6 +146,8 @@ public final class BootSeed {
         STAY_OFF.clear();
         ZEROS.clear();
         WRITTEN.clear();
+        FOUND.clear();
+        USED_TWICE.clear();
         otherNotes = null;
         warnedAboutWriting = false;
     }
@@ -199,10 +210,16 @@ public final class BootSeed {
         if (otherNotes == null) {
             otherNotes = anyNotes();
         }
+        Zero other = ZEROS.get(key(name));
+        if (other != null && other.canId() != zero.canId()) {
+            stopBoth(other, zero, reading);
+            return false;
+        }
         ZEROS.put(key(name), zero);
 
         boolean readsZero = Math.abs(reading) <= zero.powerUpRange();
         Note note = readNote(name);
+        FOUND.put(key(name), note);
         String doubt = doubt(zero, note, reading, readsZero);
         if (doubt != null) {
             STAY_OFF.put(key(name), doubt);
@@ -220,6 +237,25 @@ public final class BootSeed {
         }
         return turnedOn;
     }
+
+    /** Two motors use one name. The note stays with the one that it was about, so that one works when the names are right. */
+    private static void stopBoth(Zero first, Zero second, double reading) {
+        String name = second.mechanism();
+        Note found = FOUND.get(key(name));
+        if (found != null && found.meaning().equals(second.meaning())) {
+            ZEROS.put(key(name), second);
+            WRITTEN.remove(key(name));
+            remember(name, reading, doubt(second, found, reading, Math.abs(reading) <= second.powerUpRange()) != null);
+        }
+        USED_TWICE.add(key(name));
+        String why = "two mechanisms use the name " + name + ", with the CAN IDs " + first.canId() + " and " + second.canId();
+        STAY_OFF.put(key(name), why);
+        DriverStation.reportError("[" + name + "] Boot: " + why + ". This is a mistake in the code, and both stay "
+            + "switched off. Give the copy a name of its own: see \"Adding or removing a mechanism\" in the README.", false);
+    }
+
+    /** True when two mechanisms have this name, so nothing that is known under it can be trusted. */
+    static boolean isUsedTwice(String mechanism) { return USED_TWICE.contains(key(mechanism)); }
 
     /** Why the mechanism has to stay off, or null. */
     private static String doubt(Zero zero, Note note, double reading, boolean readsZero) {
@@ -307,7 +343,7 @@ public final class BootSeed {
      */
     static void remember(String mechanism, double position, boolean lost) {
         Zero zero = ZEROS.get(key(mechanism));
-        if (folder == null || zero == null || !lost && Double.isNaN(position)) {
+        if (folder == null || zero == null || isUsedTwice(mechanism) || !lost && Double.isNaN(position)) {
             return;
         }
         String before = WRITTEN.get(key(mechanism));

@@ -9,20 +9,27 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Arrays;
+import java.util.function.Supplier;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import edu.wpi.first.hal.HAL;
 import edu.wpi.first.wpilibj.RobotController;
 import edu.wpi.first.wpilibj.Timer;
+import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 
 /** When the robot may say "this mechanism is at its starting position". */
 class BootSeedTest {
     private static final BootSeed.Zero ARM = BootSeed.spark("Arm", 16, false, -60.0, 6.0, 2.0, "deg");
     private static final BootSeed.Zero LIFT = BootSeed.spark("Lift", 14, false, 0.0, 0.2, 0.5, "in");
+
+    private static final Supplier<String> REAL_BOOT_ID = BootSeed.bootId; // before a test changes it
 
     @TempDir Path folder;
 
@@ -198,6 +205,69 @@ class BootSeedTest {
         assertEquals("keeps", start(ARM, 25.0), "it sank while no code ran");
         BootSeed.remember("arm", 0.0, false);
         assertEquals("keeps", start(ARM, 25.0), "somebody lifted it");
+    }
+
+    /** Somebody copied the arm, and forgot to change its name. */
+    @Test
+    void twoMechanismsWithOneName() {
+        assertTrue(HAL.initialize(500, 0));
+        BootSeed.Zero copy = BootSeed.spark("arm", 40, false, 0.0, 6.0, 2.0, "deg");
+        BootSeed.Zero corrected = BootSeed.spark("Arm2", 40, false, 0.0, 6.0, 2.0, "deg");
+        for (BootSeed.Zero[] order : new BootSeed.Zero[][] {{ARM, copy}, {copy, ARM}}) {
+            String what = "first the one with CAN ID " + order[0].canId();
+            BootSeed.bootId = () -> "boot-" + order[0].canId();
+            ran(ARM, 30.0);
+            BootSeed.startOver(); // the deploy with the copy
+            for (BootSeed.Zero zero : order) {
+                assertFalse(BootSeed.isFreshPowerCycle(zero, zero == ARM ? 30.0 : 0.0), what);
+            }
+            assertTrue(BootSeed.gaveNoPosition("Arm"), what);
+            assertTrue(BootSeed.whyOff("Arm").contains("two mechanisms use the name"), BootSeed.whyOff("Arm"));
+            ZeroWatch watch = new ZeroWatch("arm");
+            watch.update(true, false, true, 30.0, 0.0, 180.0, 1.0);
+            assertTrue(watch.isLost(), what);
+            SmartDashboard.updateValues();
+            String[] alerts = SmartDashboard.getEntry("Alerts/errors").getStringArray(new String[0]);
+            assertTrue(Arrays.stream(alerts).anyMatch(a -> a.contains("Two mechanisms use the name \"arm\"")),
+                Arrays.toString(alerts));
+            assertFalse(Arrays.stream(alerts).anyMatch(a -> a.contains("off and on")), Arrays.toString(alerts));
+            watch.zeroed(); // takes the alert away
+
+            assertEquals("keeps", start(ARM, 30.0), "the name is corrected, " + what);
+            staysOff("knew nothing", corrected, 0.0, "nobody has said yet where the copy is");
+        }
+    }
+
+    /** The original had no power while the copy used its name. */
+    @Test
+    void aLostZeroIsNotForgottenWhenTwoUseOneName() {
+        BootSeed.Zero copy = BootSeed.spark("Arm", 40, false, 0.0, 6.0, 2.0, "deg");
+        ran(ARM, 0.0);
+        BootSeed.startOver();
+        BootSeed.isFreshPowerCycle(copy, 0.0);
+        BootSeed.isFreshPowerCycle(ARM, Double.NaN);
+        assertEquals("off", start(ARM, 0.0));
+    }
+
+    /** What a real robot uses: the folder and the boot ID of Linux. */
+    @Test
+    @EnabledOnOs(OS.LINUX)
+    void theFolderAndTheBootIdOfLinux() throws Exception {
+        String boot = REAL_BOOT_ID.get();
+        assertTrue(boot.matches("[0-9a-f-]{36}"), boot);
+        assertEquals(boot, REAL_BOOT_ID.get());
+        BootSeed.bootId = REAL_BOOT_ID;
+        BootSeed.folder = BootSeed.folderFor(true);
+        BootSeed.Zero zero = BootSeed.spark("BootSeedTest", 1, false, 0.0, 1.0, 1.0, "deg");
+        Path note = BootSeed.folder.resolve("frc-zero-bootseedtest");
+        try {
+            Files.writeString(note, "v2 " + boot + " 0.0 " + zero.meaning());
+            assertEquals("keeps", start(zero, 0.0), "the note is found");
+            BootSeed.remember("BootSeedTest", 1.5, false);
+            assertTrue(Files.readString(note).startsWith("v2 " + boot + " 1.5 "), "and written");
+        } finally {
+            Files.deleteIfExists(note);
+        }
     }
 
     /** The code can stop with an error before its first loop. */
