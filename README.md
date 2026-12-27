@@ -578,7 +578,7 @@ one line, and each has a comment in its own file explaining it:
 | **Not breaking things** | Current limits on every motor from the fitted motor, automatic intake jam clearing, and a boot seed that survives a code redeploy (it waits for the motor controller's first message, and says so if none comes) |
 | **Sensors** | A documented reference catalog of every popular FRC sensor (none wired in by default) |
 | **Simulation** | Physics sim for the drivetrain and every mechanism (runs inside each IO) |
-| **Tests** | 44 test classes: what the robot does with a button, a stick, a tag, or an error, the hardware catalogs and every combination of them, the boot check, swerve calibration, units, PathPlanner sync, the tuning contract, and more |
+| **Tests** | What the robot does with a button, a stick, a tag, or an error, the hardware catalogs and every combination of them, the boot check, swerve calibration, units, PathPlanner sync, the tuning contract, and more |
 | **Mechanisms** | Elevator, arm, wrist, turret, shooter, intake, indexer, end effector, climber, and LEDs |
 
 ---
@@ -912,9 +912,10 @@ change `kP` by the same factor; a warning at boot says so when `kV` does not fit
 tested with a simulated turret **without friction**, and up to 40 degrees per second. When
 the aim moves faster than that, `SHOOT` may hold the piece until it is slower. A real
 turret has friction, so tune yours in this order. First stand still: raise `kP` until the
-turret stops within `ALLOWED_ERROR` of every aim (`kS` and `kV` do nothing while the aim
-stands still). Then tune `kS` and `kV` until `Turret/AtTarget` stays true while you drive
-past a target.
+turret stops within `ALLOWED_ERROR` of every aim. `kS` and `kV` hardly help there: both
+follow the speed of the aim, and `kS` reaches its full size at 2 degrees per second. Then
+tune `kS` and `kV` until `Turret/AtTarget` stays true while you drive past a target. When
+you raise `kS`, stop before `Turret/AtTarget` starts to flicker.
 
 **It refuses shots it cannot make.** `SHOOT` feeds a piece only when the flywheel
 is at speed, the turret is on target, the turret aim was **not clamped** to a
@@ -1130,7 +1131,7 @@ AdvantageScope. The drivetrain runs on `ModuleIOSim` (a WPILib `DCMotorSim` per
 module, built from the resolved motors), so the robot drives and its odometry
 tracks in simulation.
 
-`./gradlew test` (also run by `build`) runs 48 test classes. They keep passing when you
+`./gradlew test` (also run by `build`) runs 49 test classes. They keep passing when you
 type in your own hardware: the ones that need exact numbers use a fixed robot
 (`ReferenceRobot`). A failure that names one of your constants is about your robot.
 Among them:
@@ -1140,8 +1141,11 @@ Among them:
 - **`DrivingDirectionTest`**, **`SwerveOutputTest`**, **`SwerveDeviceTest`**,
   **`ShootingGateTest`**: stick directions on both alliances, wheel speeds, the gyro's
   sign, and the four conditions for a shot.
-- **`ControllerRestartTest`**, **`DashboardAlertsTest`**: what happens when a motor
-  controller or the gyro loses power, and that the drive team is told.
+- **`ControllerRestartTest`**, **`BootSeedTest`**, **`DashboardAlertsTest`**: what happens
+  when a motor controller or the gyro loses power, or the code starts again, and that the
+  drive team is told.
+- **`StartAngleTest`**: a simulated arm, wrist, or intake that rests at its start angle
+  reads that angle.
 - **`MechanismListTest`**: every mechanism is stopped, held, and watched like the others.
 - **`RobotContainerTest`**: the whole robot and state machine wire up and full
   loops run.
@@ -1217,12 +1221,28 @@ before you trust them:
   5. Disable, and do the same with the other three.
 
   A restart **while driving** is not part of this check. Do not try it by pulling breakers.
+- **A drive motor that restarts and does not report it.** The robot finds a restart when
+  the motor reports it, up to half a second late, or when the jump of its count is
+  impossible. Without a report, a short dropout is enough for a possible jump: about 0.1 s
+  after 1 m of driving, and 0.7 s after 6 m. The position on the field then moves by up to a
+  quarter of the distance driven since the start, for each such motor, and no alert says so.
+  Look at the robot on the field view after a brownout. Tags correct it, or set the pose again.
+- **Only the roboRIO restarts.** After a new deploy the robot knows whether an arm, a wrist,
+  or an intake stood near 0 degrees or lost its zero. The roboRIO forgets that when it
+  restarts itself. If you press its reset button while the motors keep their power, and a
+  mechanism stands within 2 degrees of 0 but does not rest there, it gets a wrong zero. Turn
+  the whole robot off and on instead, with every mechanism in its start position.
 - **A mechanism that is switched off after a loose CAN wire.** When a motor controller
   was gone for a moment and the mechanism is more than a quarter of its travel away
   afterward, the robot cannot tell a real movement from a lost zero, so it switches the
   mechanism off. Put it in its start position, and turn the robot off and on. One wrong
-  reading while the wire is fine is different: when the next one is right again, the
-  mechanism works again by itself.
+  reading while the wire is fine is different: when the next one is right again, in a normal
+  loop, the mechanism works again by itself. After a loop of 30 ms or more it stays off, and
+  needs its start position and a new start of the robot too.
+- **A very fast mechanism in a very slow loop.** When a mechanism stands far from 0 and
+  is read at almost exactly 0 one slow loop later (60 to 200 ms), that looks like a lost
+  zero, and it is switched off. In the simulation this happened to a turret, in up to 2 of
+  100 swings with a slow loop at the start. The fix is the same.
 - **A robot that is pushed while its gyro is gone.** If the gyro comes back near 0 and
   more than 20 degrees from what the wheels say, the robot takes that for a restart, and
   keeps "forward" where the wheels put it. Press the left bumper if it is wrong.
@@ -1287,8 +1307,10 @@ with **`add(new YourMechanism(...))`**. That puts it in the one list of mechanis
 from the list come its `periodic()`, its `stop()` when the robot is disabled, "enabling
 moves nothing", its alerts, and `Driver/Ready`. Then drive it from a `SuperState`, and add
 a **safe default for it at the top of `Superstructure.applyState`**. No test can check that
-one: without it, the mechanism keeps its last command when the state changes. Telemetry of
-its own goes into `Dashboard`.
+one: without it, the mechanism keeps its last command when the state changes. If it goes to
+a place of its own for scoring, `applyState` must also wait for its `isAtTarget()` before
+the piece is let go, beside the elevator, the arm, and the wrist; `HoldStillTest` says
+`not arrived` when that is missing. Telemetry of its own goes into `Dashboard`.
 
 **Remove:** delete the package, its field, IO choice, and state handling in
 `RobotContainer`, `Backends`, and `Superstructure`, its `Dashboard` lines, its entries in
@@ -1303,9 +1325,11 @@ its own goes into `Dashboard`.
   of live tuning keys and log names. Add or delete the lines of your mechanism.
 - `SparkRestartTest` has one line for each SPARK. Add or delete yours.
 - Some tests are about one mechanism: `ElevatorSimTest`, `ElevatorSysIdTest`,
-  `IntakeJamTest`, `ShootingGateTest`, `ShotRefusalTest`, and single methods in
-  `ControllerRestartTest`, `DashboardAlertsTest`, `HoldStillTest`, and
-  `OverrideRuleTest`. When you remove it, delete them, or let them use another one.
+  `IntakeJamTest`, `ShootingGateTest`, `ShotRefusalTest`, `StartAngleTest`,
+  `TravelLimitsTest`, `TurretDeviceTest`, and single methods in `ControllerRestartTest`,
+  `DashboardAlertsTest`, `DerivedValuesTest`, `HardwareComboMatrixTest`,
+  `HardwareValidationTest`, `HoldStillTest`, `NobodyDrivesTest`, `OverrideRuleTest`, and
+  `SysIdHoldTest`. When you remove it, delete them, or let them use another one.
 
 When you **remove** a mechanism, the compiler and `./gradlew test` name every place that
 you forgot. When you **add** one, they find a mechanism that is not in the list or in
