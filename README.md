@@ -724,7 +724,7 @@ workflow is [Live tuning](#live-tuning) below.
 | Arm or elevator oscillates around its target | `kD` up, or `kP` down | Change one at a time | the same pair |
 | "At target" flickers true while still moving | `AT_TARGET_MAX_VELOCITY` | Down | the mechanism's velocity input |
 | Mechanism moves in slow motion under MAXMotion (NEO) | `MAXMOTION_PROFILE_TOLERANCE` | **Up**, because it is a lag bound, not a deadband | applied volts |
-| A mechanism gets hot or a gearbox strips | that mechanism's `STATOR_CURRENT_LIMIT` (TalonFX) or `SUPPLY_CURRENT_LIMIT` (SPARK) | Down | `.../StatorCurrentAmps` in the log |
+| A mechanism gets hot or a gearbox strips | that mechanism's `STATOR_CURRENT_LIMIT` (TalonFX) or `SUPPLY_CURRENT_LIMIT` (SPARK; the stator one does nothing there) | Down | its `...SupplyCurrentAmps` value in the log, and the temperature where one is logged |
 | Intake stops picking up and the roller sits still | `IntakeConstants.ROLLER_STALL_CURRENT_AMPS` | Down until `Intake/Jammed` fires on a real jam | `Intake/Jammed`, `Intake/Unjamming` |
 | Intake reverses when nothing is stuck | `ROLLER_STALL_CURRENT_AMPS` up, or `ROLLER_STALL_DEBOUNCE_SEC` up | Up | the same two |
 | Every shot lands the same distance to one side | `ShooterConstants.LAUNCH_LEFT_OFFSET_METERS`, or a turret offset | `offset_deg = degrees(atan2(meters_of_miss_to_the_RIGHT, distance))` | `Superstructure/ShotDistance` |
@@ -907,11 +907,14 @@ data and apply the result to the turret and flywheels.
 fast the aim itself moves, so driving past the target does not block the shot. The
 turret is also told how fast the aim moves, through `TurretConstants.kV`. Without it the
 turret stays too far behind, and `SHOOT` holds the piece. It ships as 2.4, the number for
-a Kraken at 20:1. For another motor or ratio, type the one from the boot report. This was
+a Kraken at 20:1. For another motor or ratio, type the one from the boot report, and
+change `kP` by the same factor; a warning at boot says so when `kV` does not fit. This was
 tested with a simulated turret **without friction**, and up to 40 degrees per second. When
-the aim moves faster than that, `SHOOT` may hold the piece until it is slower. On your
-turret, tune `kS` and then `kV` until `Turret/AtTarget` stays true while you drive past a
-target.
+the aim moves faster than that, `SHOOT` may hold the piece until it is slower. A real
+turret has friction, so tune yours in this order. First stand still: raise `kP` until the
+turret stops within `ALLOWED_ERROR` of every aim (`kS` and `kV` do nothing while the aim
+stands still). Then tune `kS` and `kV` until `Turret/AtTarget` stays true while you drive
+past a target.
 
 **It refuses shots it cannot make.** `SHOOT` feeds a piece only when the flywheel
 is at speed, the turret is on target, the turret aim was **not clamped** to a
@@ -1049,9 +1052,9 @@ somewhere nobody expects, so:
   they were left. A raised robot can tip. If your robot needs it, **begin the routine
   with a stow action** (`Hold`, or `Idle` without a piece). An alert names every
   mechanism that is not stowed while the robot is disabled; it is a warning, and the
-  auto still runs. The climber has its own alert, because **no button and no auto action
-  retracts it**: with the robot off, wind it in by hand, or call `Climber.retractFully()`
-  from a button or a state of your own.
+  auto still runs. The climber has its own alert, because `Hold` and `Idle` do not bring
+  it in. With **nothing on its hook and nobody near it**, enable the robot and press
+  `CLIMB` (the operator's left bumper), or turn the robot off and wind it in by hand.
 - An auto that is stopped early also stops the mechanisms (the `IDLE` state): nothing
   spins, and the elevator and the arm move to their stowed position.
 - Whenever nothing drives the robot any more (a path was interrupted, or ended while
@@ -1127,7 +1130,7 @@ AdvantageScope. The drivetrain runs on `ModuleIOSim` (a WPILib `DCMotorSim` per
 module, built from the resolved motors), so the robot drives and its odometry
 tracks in simulation.
 
-`./gradlew test` (also run by `build`) runs 44 test classes. They keep passing when you
+`./gradlew test` (also run by `build`) runs 48 test classes. They keep passing when you
 type in your own hardware: the ones that need exact numbers use a fixed robot
 (`ReferenceRobot`). A failure that names one of your constants is about your robot.
 Among them:
@@ -1139,6 +1142,7 @@ Among them:
   sign, and the four conditions for a shot.
 - **`ControllerRestartTest`**, **`DashboardAlertsTest`**: what happens when a motor
   controller or the gyro loses power, and that the drive team is told.
+- **`MechanismListTest`**: every mechanism is stopped, held, and watched like the others.
 - **`RobotContainerTest`**: the whole robot and state machine wire up and full
   loops run.
 - **`HardwareComboMatrixTest`**, **`HardwareValidationTest`**, **`CatalogDataTest`**,
@@ -1202,12 +1206,14 @@ before you trust them:
   breaker, a wire, or a wheel while the robot is enabled.**
   1. Robot on blocks, wheels off the floor, robot **disabled**, all four wheels straight.
   2. Pull the breaker of **one steer motor**. Turn that wheel about 45 degrees by hand.
-     Push the breaker in again. The console names the SPARK.
+     Push the breaker in again. The console names the SPARK. If it names nothing, the
+     restart report does not work on your robot: stop here, do not rely on this protection,
+     and tell us.
   3. Everybody steps back. One person has a finger on Enter. Enable teleop, and push the
      stick forward a little.
   4. All four wheels must point the same way. If that one is about 45 degrees off, the
      SPARK did not get its angle back: disable, and do not drive until you know why. If it
-     does not move at all, read the alert.
+     does not move at all, read the alert: it names a module without power.
   5. Disable, and do the same with the other three.
 
   A restart **while driving** is not part of this check. Do not try it by pulling breakers.
@@ -1215,8 +1221,8 @@ before you trust them:
   was gone for a moment and the mechanism is more than a quarter of its travel away
   afterward, the robot cannot tell a real movement from a lost zero, so it switches the
   mechanism off. Put it in its start position, and turn the robot off and on. One wrong
-  reading is different: when the next ones are right again, the mechanism works again by
-  itself.
+  reading while the wire is fine is different: when the next one is right again, the
+  mechanism works again by itself.
 - **A robot that is pushed while its gyro is gone.** If the gyro comes back near 0 and
   more than 20 degrees from what the wheels say, the robot takes that for a restart, and
   keeps "forward" where the wheels put it. Press the left bumper if it is wrong.
@@ -1275,29 +1281,35 @@ before you trust them:
 **Add:** copy the closest `subsystems/<name>` package (rename the class and IO,
 give it unique CAN IDs and a `Constants` section with a `MOTOR` line;
 `CanIdMapTest` fails loudly on a duplicate), add its IO choice to
-`hardware/Backends.java`, its inputs to `HardwareSelection`, its lines to `Resolved` and
-`LiveRanges`, construct it in
-`RobotContainer`, **call its `periodic()` from `RobotContainer.periodic()` and its
-`stop()` from `setDisabled()`** (forgetting either leaves a silently dead or
-never-stopped subsystem), add a safe default for it at the top of
-`Superstructure.applyState` and drive it from a `SuperState`, add it to
-`Superstructure.holdStill()` and `notStowed()` so that enabling does not move it, and add
-its telemetry and disconnect alert to `Dashboard`.
+`hardware/Backends.java`, its inputs to `HardwareSelection`, and its lines to `Resolved`
+and `LiveRanges`. The class says `implements Mechanism`, and `RobotContainer` builds it
+with **`add(new YourMechanism(...))`**. That puts it in the one list of mechanisms, and
+from the list come its `periodic()`, its `stop()` when the robot is disabled, "enabling
+moves nothing", its alerts, and `Driver/Ready`. Then drive it from a `SuperState`, and add
+a **safe default for it at the top of `Superstructure.applyState`**. No test can check that
+one: without it, the mechanism keeps its last command when the state changes. Telemetry of
+its own goes into `Dashboard`.
 
 **Remove:** delete the package, its field, IO choice, and state handling in
-`RobotContainer`, `Backends`, and `Superstructure` (also in `holdStill()` and
-`notStowed()`), its `Dashboard` lines, its entries in `HardwareSelection`, `Resolved`, and
-`LiveRanges`, and its `Constants` section.
+`RobotContainer`, `Backends`, and `Superstructure`, its `Dashboard` lines, its entries in
+`HardwareSelection`, `Resolved`, and `LiveRanges`, and its `Constants` section.
 
 **The tests, both ways:**
 
-- `FakeMechanisms` is the one test file that builds every mechanism. Add yours as a
-  `Part`, or take it out.
+- `FakeMechanisms` builds every mechanism for the other tests. Add yours to its list, and as
+  a `Part` when it counts a position, or take it out.
 - `ReferenceRobot` and `LiveRangesTest` name the motors of the fixed robot.
 - `TuningKeySnapshotTest`, `PresetsWaitForDisableTest`, and `AutoLogOutputTest` have lists
   of live tuning keys and log names. Add or delete the lines of your mechanism.
+- `SparkRestartTest` has one line for each SPARK. Add or delete yours.
+- Some tests are about one mechanism: `ElevatorSimTest`, `ElevatorSysIdTest`,
+  `IntakeJamTest`, `ShootingGateTest`, `ShotRefusalTest`, and single methods in
+  `ControllerRestartTest`, `DashboardAlertsTest`, `HoldStillTest`, and
+  `OverrideRuleTest`. When you remove it, delete them, or let them use another one.
 
-The compiler and `./gradlew test` name every place that you forgot.
+When you **remove** a mechanism, the compiler and `./gradlew test` name every place that
+you forgot. When you **add** one, they find a mechanism that is not in the list or in
+`FakeMechanisms`, but not a missing safe default in `applyState`.
 
 ---
 
