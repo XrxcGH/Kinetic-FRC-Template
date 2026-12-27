@@ -449,7 +449,7 @@ public final class Constants {
         // nothing would be worse than not having one. Tune these the old way:
         // edit, redeploy, re-run the Swerve Tests autos.
         public static final double TRANSLATION_kP = 5.0; // TUNE (m/s per meter of error)
-        public static final double TRANSLATION_kI = 0.0;
+        public static final double TRANSLATION_kI = 0.0; // what it adds comes on top of MAX_PATH_CORRECTION_MPS
         public static final double TRANSLATION_kD = 0.0;
 
         public static final double ROTATION_kP = 5.0;    // TUNE (rad/s per radian of error)

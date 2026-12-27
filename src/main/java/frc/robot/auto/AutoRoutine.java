@@ -141,10 +141,17 @@ public final class AutoRoutine {
     private static void checkJoins(List<AutoStep> steps, AutoCatalog catalog, List<String> problems) {
         PathPlannerPath last = null;
         for (AutoStep step : steps) {
+            boolean drives;
+            try { // building it runs nothing, and finds here what would stop the routine at the start of the match
+                drives = PathJoins.drives(step.path() == null ? catalog.action(step.name()).build(step.params())
+                    : AutoBuilder.isConfigured() ? AutoBuilder.followPath(step.path()) : Commands.none());
+            } catch (RuntimeException ex) {
+                problems.add("line " + step.line() + ": '" + step.name() + "' cannot be built (" + ex.getMessage() + ")");
+                last = null;
+                continue;
+            }
             if (step.path() == null) {
-                if (drives(catalog.action(step.name()), step)) {
-                    last = null;
-                }
+                last = drives ? null : last;
                 continue;
             }
             String problem = last == null ? "" : PathJoins.problem(last, step.path());
@@ -152,14 +159,6 @@ public final class AutoRoutine {
                 problems.add("line " + step.line() + ": " + problem);
             }
             last = step.path();
-        }
-    }
-
-    private static boolean drives(AutoAction action, AutoStep step) {
-        try {
-            return PathJoins.drives(action.build(step.params()));
-        } catch (RuntimeException ex) {
-            return true; // nothing is known about it, and AutoComposer.getAutonomousCommand reports the error
         }
     }
 

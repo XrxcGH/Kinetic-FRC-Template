@@ -614,8 +614,8 @@ public final class AutoComposer {
         try {
             return accepted.toCommand();
         } catch (Exception ex) {
-            // Validation proved every step resolves, so the only thing left that can
-            // throw here is the drivetrain: AutoBuilder refuses to build a path
+            // Validation built every step once, so what is left that can throw here is
+            // mostly the drivetrain: AutoBuilder refuses to build a path
             // command when it was never configured, which happens when
             // Swerve.configureAutoBuilder caught an error building the in-code
             // PathPlanner config (it no longer reads deploy/pathplanner/settings.json).

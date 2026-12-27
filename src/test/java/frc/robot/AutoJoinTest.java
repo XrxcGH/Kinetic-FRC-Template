@@ -64,12 +64,19 @@ class AutoJoinTest {
         return fastest;
     }
 
+    private static boolean shipped(String name) {
+        return name.startsWith("Test - ") || name.equals("Example Auto") || name.equals("Example Path.path");
+    }
+
     @Test
     void thePathsOfEveryShippedAutoJoin() {
         List<String> autos = AutoBuilder.getAllAutoNames();
         assertTrue(autos.contains(FULL_SUITE), "found " + autos);
         for (String auto : autos) {
-            assertEquals("", RobotContainer.autoFileProblem(auto));
+            assertEquals("", RobotContainer.autoFileProblem(auto)); // also for the autos of your team
+            if (!shipped(auto)) {
+                continue; // the robot allows more than the rest of this test
+            }
             List<PathPlannerPath> paths = RobotContainer.loadAutoPaths(auto);
             for (int i = 1; i < paths.size(); i++) {
                 PathPlannerPath from = paths.get(i - 1);
@@ -88,6 +95,9 @@ class AutoJoinTest {
         File[] files = new File(Filesystem.getDeployDirectory(), "pathplanner/paths").listFiles();
         assertTrue(files.length > 0);
         for (File file : files) {
+            if (!shipped(file.getName())) {
+                continue;
+            }
             PathPlannerPath path = PathPlannerPath.fromPathFile(file.getName().replace(".path", ""));
             double seconds = path.generateTrajectory(new ChassisSpeeds(), path.getIdealStartingState().rotation(),
                 Swerve.pathPlannerConfig()).getTotalTimeSeconds();
@@ -141,6 +151,16 @@ class AutoJoinTest {
         h.robot.autoComposer.register(AutoAction.named("DriveBack", "Drives back to the start.")
             .build(() -> Commands.runOnce(() -> { }, h.robot.swerve)));
         h.compose(GAP.replace("Wait(0.5)", "DriveBack"));
+    }
+
+    @Test
+    void aComposedRoutineThatCannotBeBuiltIsRefused() {
+        h.robot.autoComposer.register(AutoAction.named("Broken", "Has a mistake in its code.")
+            .build(() -> { throw new IllegalStateException("no target"); }));
+        h.type("path: Test - Straight 3m\naction: Broken");
+        String report = h.robot.autoComposer.report();
+        assertFalse(report.contains("READY"), report);
+        assertTrue(report.contains("line 2: 'Broken' cannot be built (no target)"), report);
     }
 
     /** A collision, or a path that was skipped: the robot goes back to its path, and does not race there. */

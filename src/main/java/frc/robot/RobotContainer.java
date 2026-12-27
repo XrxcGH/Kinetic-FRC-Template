@@ -1,6 +1,7 @@
 package frc.robot;
 
 import java.io.File;
+import java.io.FileNotFoundException;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -660,15 +661,17 @@ public class RobotContainer {
             return autoComposer.getAutonomousCommand();
         }
         try {
-            if (name.startsWith(CHOREO_PREFIX)) {
-                return AutoBuilder.followPath(
-                    PathPlannerPath.fromChoreoTrajectory(name.substring(CHOREO_PREFIX.length())));
-            }
-            return new PathPlannerAuto(name);
+            return buildFromFiles(name);
         } catch (Exception ex) {
             DriverStation.reportError("Failed to build auto '" + name + "'", ex.getStackTrace());
             return Commands.none();
         }
+    }
+
+    private static Command buildFromFiles(String name) throws Exception {
+        return name.startsWith(CHOREO_PREFIX)
+            ? AutoBuilder.followPath(PathPlannerPath.fromChoreoTrajectory(name.substring(CHOREO_PREFIX.length())))
+            : new PathPlannerAuto(name);
     }
 
     private void seedAutoStartPoseIfNeeded(String selected) {
@@ -766,29 +769,47 @@ public class RobotContainer {
     }
 
     private static List<PathPlannerPath> readAutoPaths(String optionName) throws Exception {
-        if (optionName.startsWith(CHOREO_PREFIX)) {
-            return List.of(PathPlannerPath.fromChoreoTrajectory(optionName.substring(CHOREO_PREFIX.length())));
+        List<PathPlannerPath> paths = optionName.startsWith(CHOREO_PREFIX)
+            ? Arrays.asList(PathPlannerPath.fromChoreoTrajectory(optionName.substring(CHOREO_PREFIX.length())))
+            : PathPlannerAuto.getPathGroupFromAutoFile(optionName);
+        if (paths.contains(null)) { // what PathPlanner gives for a split that Choreo no longer has
+            throw new FileNotFoundException("a Choreo split that it uses is not in the .traj file");
         }
-        return PathPlannerAuto.getPathGroupFromAutoFile(optionName);
+        return paths;
     }
 
-    /** Why this auto cannot be used, or "": its files cannot be read, or its paths do not join. Such an
-     *  auto does not run, and must not look fine. */
+    /** Why this auto cannot be used, or "": its files cannot be read, its paths do not join or take no time,
+     *  or it cannot be built. Such an auto does not run, and must not look fine. Building it runs nothing. */
     static String autoFileProblem(String optionName) {
         if (optionName == null || optionName.equals("None")) {
             return "";
         }
+        List<PathPlannerPath> paths;
         try {
-            readAutoPaths(optionName);
-            if (optionName.startsWith(CHOREO_PREFIX)) {
-                return "";
-            }
-            String gap = PathJoins.problemInAuto(Files.readString(
+            paths = readAutoPaths(optionName);
+            String gap = optionName.startsWith(CHOREO_PREFIX) ? "" : PathJoins.problemInAuto(Files.readString(
                 Filesystem.getDeployDirectory().toPath().resolve("pathplanner/autos/" + optionName + ".auto")));
-            return gap.isEmpty() ? "" : "Autonomous will not drive: in '" + optionName + "', " + gap;
+            if (!gap.isEmpty()) {
+                return "Autonomous will not drive: in '" + optionName + "', " + gap;
+            }
+            for (PathPlannerPath path : paths) {
+                var plan = path.getIdealTrajectory(Swerve.pathPlannerConfig());
+                if (plan.isPresent() && plan.get().getTotalTimeSeconds() < Constants.LOOP_PERIOD_SECS) {
+                    return "Autonomous will not drive: in '" + optionName + "', PathPlanner plans 0 s for the path '"
+                        + path.name + "', so the robot would skip it. Make the path longer.";
+                }
+            }
         } catch (Exception ex) {
             return "Autonomous will not drive: the files of '" + optionName + "' cannot be read (" + ex
                 + "). Open it in PathPlanner or Choreo, save it, and deploy again.";
+        }
+        try {
+            // PathPlanner reports some errors only in the console, and gives an auto that does nothing.
+            return !paths.isEmpty() && buildFromFiles(optionName).getRequirements().isEmpty()
+                ? "Autonomous will not drive: PathPlanner cannot build '" + optionName + "'. The console says why." : "";
+        } catch (Exception ex) {
+            return "Autonomous will not drive: '" + optionName + "' cannot be built (" + ex.getMessage()
+                + "). A command that requires the swerve cannot run during a path.";
         }
     }
 
