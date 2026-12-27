@@ -8,6 +8,7 @@ import edu.wpi.first.wpilibj.Timer;
 import frc.robot.Constants.IntakeConstants;
 import frc.robot.hardware.LiveRanges;
 import frc.robot.hardware.Resolved;
+import frc.robot.subsystems.Mechanism;
 import frc.robot.util.LoggedTunableNumber;
 import frc.robot.util.TravelLimits;
 import frc.robot.util.TunableSpec;
@@ -19,7 +20,7 @@ import frc.robot.util.ZeroWatch;
  * detection is NOT owned here - wire a sensor from the {@link frc.robot.Sensors}
  * catalog into the {@link frc.robot.Superstructure}.
  */
-public class Intake {
+public class Intake implements Mechanism {
 
     private final IntakeIO io;
     private final IntakeIOInputsAutoLogged inputs = new IntakeIOInputsAutoLogged();
@@ -349,6 +350,15 @@ public class Intake {
         this.io = io;
     }
 
+    @Override public String getName() { return "Intake"; }
+
+    @Override
+    public void holdStill() {
+        holdCurrentPivotAngle();
+        setRollerSpeed(0);
+    }
+
+    @Override
     public void periodic() {
         io.updateInputs(inputs);
         Logger.processInputs("Intake", inputs);
@@ -456,6 +466,7 @@ public class Intake {
     }
 
     /** True within a tenth of its travel from the stowed position. */
+    @Override
     public boolean isNearStowed() {
         return Math.abs(getPivotAngleDegrees() - retractedAngle.get()) <= 0.1 * travel.length();
     }
@@ -472,6 +483,7 @@ public class Intake {
 
     public void setRollerSpeed(double dutyCycle) { rollerSpeed = dutyCycle; }
 
+    @Override
     public void stop() {
         pivotActive = false;
         rollerSpeed = 0.0;
@@ -486,8 +498,10 @@ public class Intake {
 
     public double getPivotAngleDegrees() { return inputs.pivotPositionDeg; }
     public double getRollerCurrent() { return inputs.rollerSupplyCurrentAmps; }
+    @Override
     public boolean isConnected() { return inputs.pivotConnected && inputs.rollerConnected; }
     /** True after its motor controller restarted and forgot the position. */
+    @Override
     public boolean isZeroLost() { return zero.isLost(); }
 
     @AutoLogOutput(key = "Intake/PivotTargetDeg")

@@ -40,6 +40,7 @@ import frc.robot.hardware.Backends;
 import frc.robot.hardware.Resolved;
 import frc.robot.util.AllianceFlipUtil;
 import frc.robot.util.TuningManifest;
+import frc.robot.subsystems.Mechanism;
 import frc.robot.subsystems.arm.Arm;
 import frc.robot.subsystems.climber.Climber;
 import frc.robot.subsystems.elevator.Elevator;
@@ -99,6 +100,8 @@ public class RobotContainer {
     private final Indexer indexer;
     private final EndEffector endEffector;
     private final Climber climber;
+    /** Every mechanism, in the order of their periodic(). {@link #add} fills it. */
+    private final List<Mechanism> mechanisms = new ArrayList<>();
     private final Superstructure superstructure;
     private final LEDs leds;
     private final Dashboard dashboard;
@@ -144,16 +147,16 @@ public class RobotContainer {
             Backends.module(mode, SwerveConstants.BACK_LEFT),
             Backends.module(mode, SwerveConstants.BACK_RIGHT));
 
-        // ---- Mechanisms ----
-        elevator = new Elevator(Backends.elevator(mode));
-        arm = new Arm(Backends.arm(mode));
-        wrist = new Wrist(Backends.wrist(mode));
-        turret = new Turret(Backends.turret(mode));
-        shooter = new Shooter(Backends.shooter(mode));
-        intake = new Intake(Backends.intake(mode));
-        indexer = new Indexer(Backends.indexer(mode));
-        endEffector = new EndEffector(Backends.endEffector(mode));
-        climber = new Climber(Backends.climber(mode));
+        // ---- Mechanisms ---- (always through add(), see there)
+        elevator = add(new Elevator(Backends.elevator(mode)));
+        arm = add(new Arm(Backends.arm(mode)));
+        wrist = add(new Wrist(Backends.wrist(mode)));
+        turret = add(new Turret(Backends.turret(mode)));
+        shooter = add(new Shooter(Backends.shooter(mode)));
+        intake = add(new Intake(Backends.intake(mode)));
+        indexer = add(new Indexer(Backends.indexer(mode)));
+        endEffector = add(new EndEffector(Backends.endEffector(mode)));
+        climber = add(new Climber(Backends.climber(mode)));
 
         // ---- Vision (Hardware.VISION) ----
         VisionIO visionIO = testVisionIO != null ? testVisionIO
@@ -161,7 +164,7 @@ public class RobotContainer {
         vision = new Vision(swerve, visionIO);
 
         superstructure = new Superstructure(
-            swerve, elevator, arm, wrist, turret, shooter, intake, indexer, endEffector, climber);
+            swerve, mechanisms, elevator, arm, wrist, turret, shooter, intake, indexer, endEffector, climber);
 
         // ADD a sensor for "has game piece" (see Sensors.java) and replace this
         // placeholder so the LEDs turn green when a piece is held.
@@ -174,9 +177,19 @@ public class RobotContainer {
             .forEach(name -> autoChooser.addOption(name, name));
         addChoreoAutos();
 
-        dashboard = new Dashboard(swerve, vision, superstructure, elevator, arm, wrist, turret,
+        dashboard = new Dashboard(swerve, vision, superstructure, mechanisms, elevator, arm, wrist, turret,
             shooter, intake, indexer, endEffector, climber, leds, autoComposer,
             this::getAutoPreviewPoses, this::getAutoStartProblem, this::getLastLoopMillis);
+    }
+
+    /**
+     * Puts a mechanism in the one list that everything asks which every mechanism needs: its
+     * periodic(), the stop when the robot is disabled, "enabling moves nothing", the alerts, and
+     * Driver/Ready. MechanismListTest fails when one was built without it.
+     */
+    private <M extends Mechanism> M add(M mechanism) {
+        mechanisms.add(mechanism);
+        return mechanism;
     }
 
     // ==================================================================
@@ -201,15 +214,7 @@ public class RobotContainer {
 
         superstructure.periodic();
 
-        elevator.periodic();
-        arm.periodic();
-        wrist.periodic();
-        turret.periodic();
-        shooter.periodic();
-        intake.periodic();
-        indexer.periodic();
-        endEffector.periodic();
-        climber.periodic();
+        mechanisms.forEach(Mechanism::periodic);
 
         swerve.periodic();
         vision.periodic();
@@ -787,20 +792,13 @@ public class RobotContainer {
         return CommandScheduler.getInstance().requiring(elevator) != null;
     }
     Vision visionForTest() { return vision; }
+    List<Mechanism> mechanismsForTest() { return mechanisms; }
 
     /** Called from Robot.disabledInit(): stop every output, and move nothing at the next enable. */
     public void setDisabled() {
         superstructure.setState(SuperState.START);
         momentaryWasHeld = false; // don't force HOLD on the first teleop loop after re-enable
         swerve.stop();
-        elevator.stop();
-        arm.stop();
-        wrist.stop();
-        turret.stop();
-        shooter.stop();
-        intake.stop();
-        indexer.stop();
-        endEffector.stop();
-        climber.stop();
+        mechanisms.forEach(Mechanism::stop);
     }
 }

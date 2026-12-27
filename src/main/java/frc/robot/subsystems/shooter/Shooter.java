@@ -8,6 +8,7 @@ import edu.wpi.first.math.filter.Debouncer;
 import frc.robot.Constants.ShooterConstants;
 import frc.robot.hardware.LiveRanges;
 import frc.robot.hardware.Resolved;
+import frc.robot.subsystems.Mechanism;
 import frc.robot.util.LoggedTunableNumber;
 import frc.robot.util.TunableSpec;
 
@@ -18,7 +19,7 @@ import frc.robot.util.TunableSpec;
  * {@link frc.robot.util.AimingCalculator} when shooting on the move) and reads
  * {@link #isAtSpeed()} to gate feeding.
  */
-public class Shooter {
+public class Shooter implements Mechanism {
 
     private final ShooterIO io;
     private final ShooterIOInputsAutoLogged inputs = new ShooterIOInputsAutoLogged();
@@ -244,6 +245,12 @@ public class Shooter {
         this.io = io;
     }
 
+    @Override public String getName() { return "Shooter"; }
+    @Override public void holdStill() { stop(); }
+    @Override public boolean isZeroLost() { return false; } // it counts no position
+    @Override public boolean isNearStowed() { return true; } // it only spins
+
+    @Override
     public void periodic() {
         io.updateInputs(inputs);
         Logger.processInputs("Shooter", inputs);
@@ -306,6 +313,7 @@ public class Shooter {
         }
     }
 
+    @Override
     public void stop() {
         targetTopRps = 0.0;
         targetBottomRps = 0.0;
@@ -314,6 +322,7 @@ public class Shooter {
 
     public double getTopRps() { return inputs.topRps; }
     public double getBottomRps() { return inputs.bottomRps; }
+    @Override
     public boolean isConnected() { return inputs.topConnected && inputs.bottomConnected; }
 
     @AutoLogOutput(key = "Shooter/TargetTopRps")

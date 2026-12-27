@@ -15,6 +15,7 @@ import edu.wpi.first.wpilibj2.command.sysid.SysIdRoutine;
 import frc.robot.Constants.ElevatorConstants;
 import frc.robot.hardware.LiveRanges;
 import frc.robot.hardware.Resolved;
+import frc.robot.subsystems.Mechanism;
 import frc.robot.util.LoggedTunableNumber;
 import frc.robot.util.TravelLimits;
 import frc.robot.util.TunableSpec;
@@ -31,7 +32,7 @@ import frc.robot.util.ZeroWatch;
  * mechanisms: run the SysId routines from Test mode, fit kS/kV/kG/kA in the
  * WPILib SysId tool, and copy the pattern to other mechanisms as needed.
  */
-public class Elevator implements Subsystem {
+public class Elevator implements Subsystem, Mechanism {
 
     private enum ControlMode { POSITION, DUTY_CYCLE, NEUTRAL, CHARACTERIZING }
 
@@ -322,6 +323,10 @@ public class Elevator implements Subsystem {
             new SysIdRoutine.Mechanism(voltage -> this.io.setVolts(voltage.in(Volts)), null, this));
     }
 
+    @Override public String getName() { return "Elevator"; }
+    @Override public void holdStill() { holdCurrentPosition(); }
+
+    @Override
     public void periodic() {
         io.updateInputs(inputs);
         Logger.processInputs("Elevator", inputs);
@@ -419,6 +424,7 @@ public class Elevator implements Subsystem {
     }
 
     /** True within a tenth of its travel from the stowed position. */
+    @Override
     public boolean isNearStowed() {
         return Math.abs(getPositionInches() - stowedHeight.get()) <= 0.1 * travel.length();
     }
@@ -432,6 +438,7 @@ public class Elevator implements Subsystem {
         }
     }
 
+    @Override
     public void stop() { mode = ControlMode.NEUTRAL; }
 
     public void resetEncoder() { io.resetPosition(0); targetInches = 0.0; zero.zeroed(); }
@@ -439,8 +446,10 @@ public class Elevator implements Subsystem {
     private static double clamp(double v, double limit) { return Math.max(-limit, Math.min(limit, v)); }
 
     public double getPositionInches() { return inputs.positionInches; }
+    @Override
     public boolean isConnected() { return inputs.leaderConnected && inputs.followerConnected; }
     /** True after its motor controller restarted and forgot the position. */
+    @Override
     public boolean isZeroLost() { return zero.isLost(); }
 
     @AutoLogOutput(key = "Elevator/TargetInches")

@@ -6,6 +6,7 @@ import org.littletonrobotics.junction.Logger;
 import frc.robot.Constants.EndEffectorConstants;
 import frc.robot.hardware.LiveRanges;
 import frc.robot.hardware.Resolved;
+import frc.robot.subsystems.Mechanism;
 import frc.robot.util.LoggedTunableNumber;
 import frc.robot.util.TunableSpec;
 
@@ -15,7 +16,7 @@ import frc.robot.util.TunableSpec;
  * detection is NOT owned here - wire a sensor from the {@link frc.robot.Sensors}
  * catalog into the {@link frc.robot.Superstructure}.
  */
-public class EndEffector {
+public class EndEffector implements Mechanism {
 
     private final EndEffectorIO io;
     private final EndEffectorIOInputsAutoLogged inputs = new EndEffectorIOInputsAutoLogged();
@@ -108,6 +109,12 @@ public class EndEffector {
         this.io = io;
     }
 
+    @Override public String getName() { return "EndEffector"; }
+    @Override public void holdStill() { stop(); }
+    @Override public boolean isZeroLost() { return false; } // it counts no position
+    @Override public boolean isNearStowed() { return true; } // it only spins
+
+    @Override
     public void periodic() {
         io.updateInputs(inputs);
         Logger.processInputs("EndEffector", inputs);
@@ -123,6 +130,7 @@ public class EndEffector {
     public void intake() { setSpeed(intakeSpeed.get()); }
     public void hold() { setSpeed(holdSpeed.get()); }
     public void score() { setSpeed(scoreSpeed.get()); }
+    @Override
     public void stop() { setSpeed(0); }
 
     public void setSpeed(double dutyCycle) { commandedSpeed = dutyCycle; }
@@ -130,5 +138,6 @@ public class EndEffector {
     @AutoLogOutput(key = "EndEffector/CommandedSpeed")
     public double getCommandedSpeed() { return commandedSpeed; }
     public double getCurrent() { return inputs.supplyCurrentAmps; }
+    @Override
     public boolean isConnected() { return inputs.connected; }
 }

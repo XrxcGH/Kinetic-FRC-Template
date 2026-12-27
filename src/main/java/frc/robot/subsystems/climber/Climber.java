@@ -6,6 +6,7 @@ import org.littletonrobotics.junction.Logger;
 import frc.robot.Constants.ClimberConstants;
 import frc.robot.hardware.LiveRanges;
 import frc.robot.hardware.Resolved;
+import frc.robot.subsystems.Mechanism;
 import frc.robot.util.LoggedTunableNumber;
 import frc.robot.util.TravelLimits;
 import frc.robot.util.TunableSpec;
@@ -16,7 +17,7 @@ import frc.robot.util.ZeroWatch;
  * one Kraken X60 in brake mode with a position axis measured in MECHANISM
  * ROTATIONS and soft limits so it cannot over-travel.
  */
-public class Climber {
+public class Climber implements Mechanism {
 
     private enum ControlMode { POSITION, DUTY_CYCLE, NEUTRAL }
 
@@ -213,6 +214,11 @@ public class Climber {
         this.io = io;
     }
 
+    @Override public String getName() { return "Climber"; }
+    @Override public void holdStill() { holdCurrentPosition(); }
+    @Override public boolean isNearStowed() { return true; } // HOLD and IDLE leave it, so Dashboard has its own alert
+
+    @Override
     public void periodic() {
         io.updateInputs(inputs);
         Logger.processInputs("Climber", inputs);
@@ -280,11 +286,14 @@ public class Climber {
         }
     }
 
+    @Override
     public void stop() { mode = ControlMode.NEUTRAL; }
 
     public double getPositionRotations() { return inputs.positionRotations; }
+    @Override
     public boolean isConnected() { return inputs.connected; }
     /** True after its motor controller restarted and forgot the position. */
+    @Override
     public boolean isZeroLost() { return zero.isLost(); }
 
     @AutoLogOutput(key = "Climber/TargetRotations")

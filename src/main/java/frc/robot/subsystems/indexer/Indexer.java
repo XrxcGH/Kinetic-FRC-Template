@@ -6,6 +6,7 @@ import org.littletonrobotics.junction.Logger;
 import frc.robot.Constants.IndexerConstants;
 import frc.robot.hardware.LiveRanges;
 import frc.robot.hardware.Resolved;
+import frc.robot.subsystems.Mechanism;
 import frc.robot.util.LoggedTunableNumber;
 import frc.robot.util.TunableSpec;
 
@@ -22,7 +23,7 @@ import frc.robot.util.TunableSpec;
  * out of the template so the pattern is written once, in the place a jam most
  * often happens.
  */
-public class Indexer {
+public class Indexer implements Mechanism {
 
     private final IndexerIO io;
     private final IndexerIOInputsAutoLogged inputs = new IndexerIOInputsAutoLogged();
@@ -111,6 +112,12 @@ public class Indexer {
         this.io = io;
     }
 
+    @Override public String getName() { return "Indexer"; }
+    @Override public void holdStill() { stop(); }
+    @Override public boolean isZeroLost() { return false; } // it counts no position
+    @Override public boolean isNearStowed() { return true; } // it only spins
+
+    @Override
     public void periodic() {
         io.updateInputs(inputs);
         Logger.processInputs("Indexer", inputs);
@@ -126,6 +133,7 @@ public class Indexer {
     public void feed() { setSpeed(feedSpeed.get()); }
     public void intake() { setSpeed(intakeSpeed.get()); }
     public void eject() { setSpeed(ejectSpeed.get()); }
+    @Override
     public void stop() { setSpeed(0); }
 
     public void setSpeed(double dutyCycle) { commandedSpeed = dutyCycle; }
@@ -133,5 +141,6 @@ public class Indexer {
     @AutoLogOutput(key = "Indexer/CommandedSpeed")
     public double getCommandedSpeed() { return commandedSpeed; }
     public double getCurrent() { return inputs.supplyCurrentAmps; }
+    @Override
     public boolean isConnected() { return inputs.connected; }
 }

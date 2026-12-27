@@ -46,6 +46,7 @@ import frc.robot.util.AllianceFlipUtil;
 import frc.robot.util.ConfigProblems;
 import frc.robot.util.TuningManifest;
 import frc.robot.util.TuningSwitch;
+import frc.robot.subsystems.Mechanism;
 import frc.robot.subsystems.arm.Arm;
 import frc.robot.subsystems.climber.Climber;
 import frc.robot.subsystems.elevator.Elevator;
@@ -71,6 +72,7 @@ public class Dashboard {
     private final Swerve swerve;
     private final Vision vision;
     private final Superstructure superstructure;
+    private final List<Mechanism> mechanisms;
     private final Elevator elevator;
     private final Arm arm;
     private final Wrist wrist;
@@ -147,6 +149,7 @@ public class Dashboard {
     private final Alert gyroDisconnectedAlert = new Alert(
         "Swerve gyro disconnected - heading falls back to wheel-delta integration.", AlertType.kError);
     private final Alert modulesDisconnectedAlert = new Alert("", AlertType.kError);
+    private final Alert steerLostAlert = new Alert("", AlertType.kError);
     // A module with no encoder offset or inversion (typed or measured) refuses
     // to drive; this names it and the routine that measures it.
     private final Alert swerveUncalibratedAlert = new Alert("", AlertType.kError);
@@ -198,8 +201,8 @@ public class Dashboard {
     /** A mechanism is not stowed. Only a warning: the auto still runs. */
     private final Alert notStowedAlert = new Alert("", AlertType.kWarning);
     private final Alert climberOutAlert = new Alert(
-        "The climber is not retracted, and no button does that. Turn the robot off, and wind it in by hand. Or call "
-            + "Climber.retractFully() from a button or a state of your own.", AlertType.kWarning);
+        "The climber is still out. With nothing on its hook and nobody near it, enable the robot and press CLIMB (the "
+            + "operator's left bumper). Or turn the robot off, and wind it in by hand.", AlertType.kWarning);
     private boolean brownoutLatched = false;
     private final Debouncer canDebouncer = new Debouncer(1.0);
     private final Debouncer loopDebouncer = new Debouncer(1.0);
@@ -209,7 +212,8 @@ public class Dashboard {
     private int canPollCounter = 0;
     private double cachedCanUtilization = 0.0;
 
-    public Dashboard(Swerve swerve, Vision vision, Superstructure superstructure, Elevator elevator, Arm arm,
+    public Dashboard(Swerve swerve, Vision vision, Superstructure superstructure, List<Mechanism> mechanisms,
+            Elevator elevator, Arm arm,
             Wrist wrist, Turret turret, Shooter shooter, Intake intake, Indexer indexer, EndEffector endEffector,
             Climber climber, LEDs leds, AutoComposer autoComposer,
             Supplier<List<Pose2d>> autoPreviewSupplier, Supplier<String> autoStartProblemSupplier,
@@ -221,6 +225,7 @@ public class Dashboard {
         this.loopMillisSupplier = loopMillisSupplier;
         this.vision = vision;
         this.superstructure = superstructure;
+        this.mechanisms = mechanisms;
         this.elevator = elevator;
         this.arm = arm;
         this.wrist = wrist;
@@ -495,15 +500,13 @@ public class Dashboard {
 
         // Mechanism disconnects: one alert naming every offender.
         List<String> disconnected = new ArrayList<>();
-        if (!elevator.isConnected()) disconnected.add("Elevator");
-        if (!arm.isConnected()) disconnected.add("Arm");
-        if (!wrist.isConnected()) disconnected.add("Wrist");
-        if (!turret.isConnected()) disconnected.add("Turret");
-        if (!shooter.isConnected()) disconnected.add("Shooter");
-        if (!intake.isConnected()) disconnected.add("Intake");
-        if (!indexer.isConnected()) disconnected.add("Indexer");
-        if (!endEffector.isConnected()) disconnected.add("EndEffector");
-        if (!climber.isConnected()) disconnected.add("Climber");
+        boolean zeroLost = false;
+        for (Mechanism mechanism : mechanisms) {
+            if (!mechanism.isConnected()) {
+                disconnected.add(mechanism.getName());
+            }
+            zeroLost |= mechanism.isZeroLost(); // its own alert says so
+        }
         if (!disconnected.isEmpty()) {
             mechanismDisconnectedAlert.setText("Motor(s) not responding on CAN: " + String.join(", ", disconnected));
         }
@@ -515,6 +518,13 @@ public class Dashboard {
             modulesDisconnectedAlert.setText("Swerve module(s) not responding on CAN: " + String.join(", ", silentModules));
         }
         modulesDisconnectedAlert.set(!silentModules.isEmpty());
+        List<String> lostModules = swerve.modulesWithoutSteerAngle();
+        if (!lostModules.isEmpty()) {
+            steerLostAlert.setText("Swerve module(s) without power, because the steer motor restarted and does not know "
+                + "its angle: " + String.join(", ", lostModules) + ". The robot drives on the other wheels. If this "
+                + "stays, check the CANcoder and the steer motor's power wires, and turn the robot off and on.");
+        }
+        steerLostAlert.set(!lostModules.isEmpty());
         String refusal = swerve.getCalibrationRefusal();
         if (!refusal.isEmpty()) {
             swerveUncalibratedAlert.setText(refusal);
@@ -592,8 +602,6 @@ public class Dashboard {
         // answering, every swerve module calibrated, alliance known, controllers
         // plugged in. Vision readiness is
         // separate so a tag-less pit doesn't mask a hardware problem.
-        boolean zeroLost = elevator.isZeroLost() || arm.isZeroLost() || wrist.isZeroLost()
-            || turret.isZeroLost() || intake.isZeroLost() || climber.isZeroLost();
         boolean ready = disconnected.isEmpty()
             && !zeroLost
             && !elevator.isStoppedForSides()
@@ -601,6 +609,7 @@ public class Dashboard {
             && !gyroMissing(Hardware.GYRO, SIMULATED, swerve.isGyroConnected())
             && swerve.areModulesConnected()
             && !swerve.isDriveRefused()
+            && lostModules.isEmpty()
             && dsAttached
             && AllianceFlipUtil.isAllianceKnown()
             && DriverStation.isJoystickConnected(0)

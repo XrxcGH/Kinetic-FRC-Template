@@ -6,6 +6,7 @@ import org.littletonrobotics.junction.Logger;
 import frc.robot.Constants.ArmConstants;
 import frc.robot.hardware.LiveRanges;
 import frc.robot.hardware.Resolved;
+import frc.robot.subsystems.Mechanism;
 import frc.robot.util.LoggedTunableNumber;
 import frc.robot.util.TravelLimits;
 import frc.robot.util.TunableSpec;
@@ -24,7 +25,7 @@ import frc.robot.util.ZeroWatch;
  * Copy this whole package (ArmIO + ArmIOTalonFX + Arm) for any rotational
  * position mechanism; {@link frc.robot.subsystems.wrist} is a second copy.
  */
-public class Arm {
+public class Arm implements Mechanism {
 
     private enum ControlMode { POSITION, DUTY_CYCLE, NEUTRAL }
 
@@ -282,6 +283,10 @@ public class Arm {
     }
 
     /** Reads logged inputs and re-applies the current setpoint. Call once per loop. */
+    @Override public String getName() { return "Arm"; }
+    @Override public void holdStill() { holdCurrentAngle(); }
+
+    @Override
     public void periodic() {
         io.updateInputs(inputs);
         Logger.processInputs("Arm", inputs);
@@ -351,6 +356,7 @@ public class Arm {
     }
 
     /** True within a tenth of its travel from the stowed position. */
+    @Override
     public boolean isNearStowed() {
         return Math.abs(getAngleDegrees() - stowedAngle.get()) <= 0.1 * travel.length();
     }
@@ -365,6 +371,7 @@ public class Arm {
         }
     }
 
+    @Override
     public void stop() { mode = ControlMode.NEUTRAL; }
 
     // ------------------------------------------------------------------
@@ -372,8 +379,10 @@ public class Arm {
     // ------------------------------------------------------------------
     public double getAngleDegrees() { return inputs.positionDeg; }
     public double getCurrent() { return inputs.supplyCurrentAmps; }
+    @Override
     public boolean isConnected() { return inputs.connected; }
     /** True after its motor controller restarted and forgot the position. */
+    @Override
     public boolean isZeroLost() { return zero.isLost(); }
 
     @AutoLogOutput(key = "Arm/TargetDeg")

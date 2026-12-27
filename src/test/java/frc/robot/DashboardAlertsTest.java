@@ -4,7 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.lang.reflect.Proxy;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 
 import org.junit.jupiter.api.AfterAll;
@@ -15,12 +19,20 @@ import org.junit.jupiter.api.Test;
 import com.revrobotics.REVLibError;
 
 import edu.wpi.first.networktables.NetworkTableInstance;
+import edu.wpi.first.wpilibj.Alert;
 import edu.wpi.first.wpilibj.simulation.XboxControllerSim;
 import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 
+import frc.robot.Constants.ClimberConstants;
 import frc.robot.RobotHarness.Mode;
 import frc.robot.Superstructure.SuperState;
+import frc.robot.subsystems.Mechanism;
+import frc.robot.subsystems.arm.ArmIO;
+import frc.robot.subsystems.climber.ClimberIO;
 import frc.robot.subsystems.elevator.Elevator;
+import frc.robot.subsystems.swerve.Module;
+import frc.robot.subsystems.swerve.ModuleIO;
+import frc.robot.util.ConfigProblems;
 import frc.robot.util.SparkUtil;
 import frc.robot.util.ZeroWatch;
 
@@ -67,7 +79,7 @@ class DashboardAlertsTest {
     @SuppressWarnings("unchecked")
     private static <T> T field(Object owner, String name) {
         try {
-            var f = owner.getClass().getDeclaredField(name);
+            var f = (owner instanceof Class<?> c ? c : owner.getClass()).getDeclaredField(name);
             f.setAccessible(true);
             return (T) f.get(owner);
         } catch (ReflectiveOperationException ex) {
@@ -114,8 +126,12 @@ class DashboardAlertsTest {
         h.run(0.1);
         assertTrue(ready(), alerts());
 
-        for (String name : new String[] {"elevator", "arm", "wrist", "turret", "intake"}) {
-            ZeroWatch zero = field(field(h.robot, name), "zero");
+        for (Mechanism mechanism : h.robot.mechanismsForTest()) {
+            if (List.of(mechanism.getClass().getDeclaredFields()).stream().noneMatch(f -> f.getName().equals("zero"))) {
+                continue; // it only spins
+            }
+            String name = mechanism.getName().toLowerCase(Locale.ROOT);
+            ZeroWatch zero = field(mechanism, "zero");
             zero.update(true, false, true, 0.0, 1.0); // as after a start without an answer
             h.run(0.04);
             assertFalse(ready(), name + " does not know where it is");
@@ -125,11 +141,106 @@ class DashboardAlertsTest {
             assertTrue(ready(), name + ": " + alerts());
         }
 
-        // Last, because this one stays until the code restarts.
         SparkUtil.tryUntilOk(1, "Test motor 99", () -> REVLibError.kError);
         h.run(0.04);
         assertFalse(ready(), "a motor runs without its limits");
         assertTrue(alerts().contains("Test motor 99 did not take its settings"), alerts());
+        // On a robot this one stays until the code restarts. Here the other tests need a good robot.
+        Map<String, Alert> problems = field(ConfigProblems.class, "ALERTS");
+        problems.values().forEach(alert -> alert.set(false));
+        problems.clear();
+    }
+
+    /**
+     * Changes what the device under {@code owner} says, until the returned Runnable is run.
+     * {@code type} is its IO interface. {@code inputs} gets true while the device is spoiled.
+     */
+    @SuppressWarnings("unchecked")
+    private static <T> Runnable spoil(Object owner, Class<?> type, BiConsumer<T, Boolean> inputs) {
+        Object real = field(owner, "io");
+        boolean[] on = {true};
+        Object spoiled = Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, (proxy, method, args) -> {
+            Object result = method.invoke(real, args);
+            if (method.getName().equals("updateInputs")) {
+                inputs.accept((T) args[0], on[0]);
+            }
+            return result;
+        });
+        setIo(owner, spoiled);
+        return () -> {
+            on[0] = false;
+            h.run(Constants.LOOP_PERIOD_SECS);
+            setIo(owner, real);
+        };
+    }
+
+    private static void setIo(Object owner, Object io) {
+        try {
+            var f = owner.getClass().getDeclaredField("io");
+            f.setAccessible(true);
+            f.set(owner, io);
+        } catch (ReflectiveOperationException ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
+
+    /** With this fault Ready is off and an alert says {@code text}; without it both are fine again. */
+    private static void assertNamed(Runnable repair, String text) {
+        try {
+            h.run(0.04);
+            assertTrue(alerts().contains(text), text + " is missing in: " + alerts());
+            assertFalse(ready(), text);
+        } finally {
+            repair.run();
+        }
+        h.run(0.04);
+        assertFalse(alerts().contains(text), alerts());
+        assertTrue(ready(), alerts());
+    }
+
+    private static Module module(int index) {
+        Module[] modules = field(h.robot.swerve, "modules");
+        return modules[index];
+    }
+
+    @Test
+    void aSwerveModuleThatDoesNotWorkIsNamed() {
+        assertNamed(DashboardAlertsTest.<ModuleIO.ModuleIOInputs>spoil(module(1), ModuleIO.class,
+            (in, on) -> in.driveConnected &= !on), "Swerve module(s) not responding on CAN: FRONT_RIGHT");
+        assertNamed(DashboardAlertsTest.<ModuleIO.ModuleIOInputs>spoil(module(2), ModuleIO.class,
+            (in, on) -> in.steerLost = on), "does not know its angle: BACK_LEFT");
+        assertFalse(h.robot.swerve.isDriveRefused(), "the other three still drive");
+        assertNamed(DashboardAlertsTest.<ModuleIO.ModuleIOInputs>spoil(module(0), ModuleIO.class,
+            (in, on) -> in.problem = on ? "test device 99 did not take its settings" : ""), "test device 99 did not take its settings");
+    }
+
+    @Test
+    void aSilentMechanismIsNamed() {
+        assertNamed(DashboardAlertsTest.<ArmIO.ArmIOInputs>spoil(field(h.robot, "arm"), ArmIO.class,
+            (in, on) -> in.connected &= !on), "Motor(s) not responding on CAN: Arm");
+    }
+
+    /** HOLD and IDLE leave the climber where it is, so it has an alert of its own. */
+    @Test
+    void aClimberThatIsOutIsNamedWhileDisabled() {
+        double travel = ClimberConstants.MAX_POSITION - ClimberConstants.MIN_POSITION;
+        double limit = Math.max(ClimberConstants.RETRACTED, ClimberConstants.CLIMBED) + 0.1 * travel;
+        double[] at = {ClimberConstants.RETRACTED};
+        Runnable repair = DashboardAlertsTest.<ClimberIO.ClimberIOInputs>spoil(field(h.robot, "climber"), ClimberIO.class,
+            (in, on) -> in.positionRotations = at[0]);
+        try {
+            for (double to : new double[] {limit - 0.02 * travel, limit + 0.02 * travel, ClimberConstants.EXTENDED,
+                    ClimberConstants.CLIMBED, ClimberConstants.RETRACTED}) {
+                while (Math.abs(to - at[0]) > 1e-9) { // not in one jump, which looks like a lost zero
+                    at[0] += Math.max(-0.1 * travel, Math.min(0.1 * travel, to - at[0]));
+                    h.run(Constants.LOOP_PERIOD_SECS);
+                }
+                h.run(0.04);
+                assertEquals(to > limit, alerts().contains("The climber is still out"), "at " + to + ": " + alerts());
+            }
+        } finally {
+            repair.run();
+        }
     }
 
     @Test

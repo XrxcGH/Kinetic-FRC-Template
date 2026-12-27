@@ -2,6 +2,7 @@ package frc.robot;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import org.littletonrobotics.junction.AutoLogOutput;
 
@@ -17,6 +18,7 @@ import frc.robot.Constants.ElevatorConstants;
 import frc.robot.Constants.IntakeConstants;
 import frc.robot.Constants.ShooterConstants;
 import frc.robot.Constants.WristConstants;
+import frc.robot.subsystems.Mechanism;
 import frc.robot.subsystems.arm.Arm;
 import frc.robot.subsystems.climber.Climber;
 import frc.robot.subsystems.elevator.Elevator;
@@ -64,6 +66,7 @@ public class Superstructure {
     }
 
     private final Swerve swerve;
+    private final List<Mechanism> mechanisms;
     private final Elevator elevator;
     private final Arm arm;
     private final Wrist wrist;
@@ -107,9 +110,11 @@ public class Superstructure {
     private AimingCalculator.ShotParameters lastShot =
         new AimingCalculator.ShotParameters(0, 0, 0, 0, false);
 
-    public Superstructure(Swerve swerve, Elevator elevator, Arm arm, Wrist wrist, Turret turret,
-            Shooter shooter, Intake intake, Indexer indexer, EndEffector endEffector, Climber climber) {
+    /** @param mechanisms every mechanism, also the ones that are named one by one here */
+    public Superstructure(Swerve swerve, List<Mechanism> mechanisms, Elevator elevator, Arm arm, Wrist wrist,
+            Turret turret, Shooter shooter, Intake intake, Indexer indexer, EndEffector endEffector, Climber climber) {
         this.swerve = swerve;
+        this.mechanisms = mechanisms;
         this.elevator = elevator;
         this.arm = arm;
         this.wrist = wrist;
@@ -267,29 +272,21 @@ public class Superstructure {
 
     /**
      * The mechanisms that are not near their stowed position and that HOLD and IDLE would
-     * stow. Not the climber: no state retracts it, so the Dashboard has its own alert for it.
+     * stow. Not the climber: they leave it where it is, so the Dashboard has its own alert for it.
      */
     public List<String> notStowed() {
         List<String> names = new ArrayList<>();
-        if (!elevator.isNearStowed()) names.add("elevator");
-        if (!arm.isNearStowed()) names.add("arm");
-        if (!wrist.isNearStowed()) names.add("wrist");
-        if (!intake.isNearStowed()) names.add("intake");
+        for (Mechanism mechanism : mechanisms) {
+            if (!mechanism.isNearStowed()) {
+                names.add(mechanism.getName().toLowerCase(Locale.ROOT));
+            }
+        }
         return names;
     }
 
     /** Every mechanism stays where it is now, held against gravity, and everything that spins stops. */
     public void holdStill() {
-        elevator.holdCurrentPosition();
-        arm.holdCurrentAngle();
-        wrist.holdCurrentAngle();
-        turret.holdCurrentAngle();
-        climber.holdCurrentPosition();
-        intake.holdCurrentPivotAngle();
-        intake.setRollerSpeed(0);
-        shooter.stop();
-        indexer.stop();
-        endEffector.stop();
+        mechanisms.forEach(Mechanism::holdStill);
     }
 
     /**

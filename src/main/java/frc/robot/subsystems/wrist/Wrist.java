@@ -6,6 +6,7 @@ import org.littletonrobotics.junction.Logger;
 import frc.robot.Constants.WristConstants;
 import frc.robot.hardware.LiveRanges;
 import frc.robot.hardware.Resolved;
+import frc.robot.subsystems.Mechanism;
 import frc.robot.util.LoggedTunableNumber;
 import frc.robot.util.TravelLimits;
 import frc.robot.util.TunableSpec;
@@ -17,7 +18,7 @@ import frc.robot.util.ZeroWatch;
  * same control problem as {@link frc.robot.subsystems.arm.Arm} - coordinating an
  * arm and wrist together is a good {@link frc.robot.Superstructure} example.
  */
-public class Wrist {
+public class Wrist implements Mechanism {
 
     private enum ControlMode { POSITION, DUTY_CYCLE, NEUTRAL }
 
@@ -279,6 +280,10 @@ public class Wrist {
         this.io = io;
     }
 
+    @Override public String getName() { return "Wrist"; }
+    @Override public void holdStill() { holdCurrentAngle(); }
+
+    @Override
     public void periodic() {
         io.updateInputs(inputs);
         Logger.processInputs("Wrist", inputs);
@@ -345,6 +350,7 @@ public class Wrist {
     }
 
     /** True within a tenth of its travel from the stowed position. */
+    @Override
     public boolean isNearStowed() {
         return Math.abs(getAngleDegrees() - stowedAngle.get()) <= 0.1 * travel.length();
     }
@@ -358,11 +364,14 @@ public class Wrist {
         }
     }
 
+    @Override
     public void stop() { mode = ControlMode.NEUTRAL; }
 
     public double getAngleDegrees() { return inputs.positionDeg; }
+    @Override
     public boolean isConnected() { return inputs.connected; }
     /** True after its motor controller restarted and forgot the position. */
+    @Override
     public boolean isZeroLost() { return zero.isLost(); }
 
     @AutoLogOutput(key = "Wrist/TargetDeg")

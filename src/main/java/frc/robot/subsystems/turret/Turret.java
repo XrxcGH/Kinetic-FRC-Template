@@ -9,6 +9,7 @@ import frc.robot.Constants;
 import frc.robot.Constants.TurretConstants;
 import frc.robot.hardware.LiveRanges;
 import frc.robot.hardware.Resolved;
+import frc.robot.subsystems.Mechanism;
 import frc.robot.util.LoggedTunableNumber;
 import frc.robot.util.TravelLimits;
 import frc.robot.util.TunableSpec;
@@ -20,7 +21,7 @@ import frc.robot.util.ZeroWatch;
  * The {@link frc.robot.Superstructure} feeds it the aim angle from
  * {@link frc.robot.util.AimingCalculator} (shoot on the move).
  */
-public class Turret {
+public class Turret implements Mechanism {
 
     private enum ControlMode { POSITION, DUTY_CYCLE, NEUTRAL }
 
@@ -219,6 +220,11 @@ public class Turret {
         this.io = io;
     }
 
+    @Override public String getName() { return "Turret"; }
+    @Override public void holdStill() { holdCurrentAngle(); }
+    @Override public boolean isNearStowed() { return true; } // it turns in place, so it cannot tip the robot
+
+    @Override
     public void periodic() {
         io.updateInputs(inputs);
         Logger.processInputs("Turret", inputs);
@@ -334,6 +340,7 @@ public class Turret {
         }
     }
 
+    @Override
     public void stop() { mode = ControlMode.NEUTRAL; }
 
     /** The travel bounds, which are themselves live (and frozen while enabled). */
@@ -344,8 +351,10 @@ public class Turret {
     }
 
     public double getAngleDegrees() { return inputs.positionDeg; }
+    @Override
     public boolean isConnected() { return inputs.connected; }
     /** True after its motor controller restarted and forgot the position. */
+    @Override
     public boolean isZeroLost() { return zero.isLost(); }
 
     @AutoLogOutput(key = "Turret/TargetDeg")

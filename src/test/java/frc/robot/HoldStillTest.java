@@ -4,7 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.ToDoubleFunction;
 
 import org.junit.jupiter.api.AfterAll;
@@ -16,9 +19,6 @@ import edu.wpi.first.hal.HAL;
 import edu.wpi.first.wpilibj.simulation.DriverStationSim;
 import edu.wpi.first.wpilibj2.command.CommandScheduler;
 
-import frc.robot.Constants.ArmConstants;
-import frc.robot.Constants.ElevatorConstants;
-import frc.robot.Constants.WristConstants;
 import frc.robot.FakeMechanisms.Part;
 import frc.robot.Superstructure.SuperState;
 
@@ -179,20 +179,25 @@ class HoldStillTest {
         assertEveryTargetIsWhereItStands("50 loops in Test mode");
     }
 
-    /** Elevator, arm, and wrist must all have arrived before the piece is let go. */
+    /** Everything that goes to a place of its own for scoring must have arrived before the piece is let go. */
     @Test
     void thePieceIsReleasedOnlyWhenEveryMechanismHasArrived() {
         enable(true);
-        List<String> names = List.of("elevator", "arm", "wrist", "none");
-        double[] scoring = {ElevatorConstants.Preset.HIGH.inches(), ArmConstants.Preset.SCORE.degrees(),
-            WristConstants.Preset.SCORE.degrees()};
         robot.superstructure.setState(SuperState.SCORE_HIGH);
+        loops(2);
+        Map<String, Double> scoring = new LinkedHashMap<>();
+        for (Part p : robot.parts) {
+            if (Math.abs(p.target.getAsDouble() - p.stowed) > 1e-9) {
+                scoring.put(p.name, p.target.getAsDouble());
+            }
+        }
+        assertTrue(scoring.size() >= 2, "this is a test of several: " + scoring);
+        List<String> names = new ArrayList<>(scoring.keySet());
+        names.add("none");
         for (String late : names) {
             robot.superstructure.setScoreRelease(false);
-            moveByHand(p -> {
-                int i = names.indexOf(p.name);
-                return i < 0 ? p.stowed : scoring[i] - (p.name.equals(late) ? 0.15 * p.travel() : 0.0);
-            });
+            moveByHand(p -> scoring.containsKey(p.name)
+                ? scoring.get(p.name) - (p.name.equals(late) ? 0.15 * p.travel() : 0.0) : p.stowed);
             double holding = robot.endEffector.getCommandedSpeed();
             robot.superstructure.setScoreRelease(true);
             loops(1);

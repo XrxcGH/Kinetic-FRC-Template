@@ -12,6 +12,7 @@ import frc.robot.Constants.ElevatorConstants;
 import frc.robot.Constants.IntakeConstants;
 import frc.robot.Constants.TurretConstants;
 import frc.robot.Constants.WristConstants;
+import frc.robot.subsystems.Mechanism;
 import frc.robot.subsystems.arm.Arm;
 import frc.robot.subsystems.arm.ArmIO;
 import frc.robot.subsystems.climber.Climber;
@@ -38,9 +39,10 @@ import frc.robot.subsystems.wrist.WristIO;
  * Every mechanism, with made-up motors that a test moves by hand, and the Superstructure
  * that commands them.
  *
- * <p>The tests ask for the list of {@link #parts}, so this is the one place that names all
- * mechanisms. When you remove a mechanism, take it out of here. When you add one that counts
- * a position, add a Part for it, and the tests check it like the others.
+ * <p>The tests ask for the lists of {@link #parts} and {@link #mechanisms}, so this is the one
+ * place that names all mechanisms. When you remove a mechanism, take it out of here. When you
+ * add one, add it to mechanisms, and when it counts a position, add a Part for it too: the
+ * tests then check it like the others. MechanismListTest names one that is missing.
  */
 final class FakeMechanisms {
 
@@ -85,6 +87,7 @@ final class FakeMechanisms {
     }
 
     final List<Part> parts = new ArrayList<>();
+    final List<Mechanism> mechanisms;
     final Swerve swerve =
         new Swerve(new GyroIO() {}, new ModuleIOSim(), new ModuleIOSim(), new ModuleIOSim(), new ModuleIOSim());
     final Elevator elevator;
@@ -105,8 +108,11 @@ final class FakeMechanisms {
         wrist = wrist();
         turret = turretIO == null ? turret() : new Turret(turretIO);
         shooter = new Shooter(shooterIO);
-        superstructure = new Superstructure(swerve, elevator, arm, wrist, turret, shooter, intake(), indexer,
-            endEffector, climber());
+        Intake intake = intake();
+        Climber climber = climber();
+        mechanisms = List.of(elevator, arm, wrist, turret, shooter, intake, indexer, endEffector, climber);
+        superstructure = new Superstructure(swerve, mechanisms, elevator, arm, wrist, turret, shooter, intake, indexer,
+            endEffector, climber);
     }
 
     Part part(String name) {
