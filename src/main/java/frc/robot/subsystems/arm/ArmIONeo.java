@@ -86,7 +86,7 @@ public class ArmIONeo implements ArmIO {
         controller = motor.getClosedLoopController();
         // A Spark MAX keeps its encoder position across a code redeploy just
         // like a TalonFX does, so the same guard applies. See BootSeed.
-        BootSeed.Zero zero = BootSeed.spark("Arm", motor.getDeviceId(), ArmConstants.INVERTED,
+        BootSeed.Zero zero = BootSeed.spark(NAME, motor.getDeviceId(), ArmConstants.INVERTED,
             ArmConstants.START_ANGLE, DEGREES_PER_MOTOR_ROTATION, Constants.REDEPLOY_DETECT_DEG, "deg");
         if (BootSeed.isFreshPowerCycle(zero, BootSeed.firstReading(motor, encoder))) {
             encoder.setPosition(ArmConstants.START_ANGLE);
@@ -138,7 +138,7 @@ public class ArmIONeo implements ArmIO {
         // supplies it. (REV has no cheap explicit "connected" signal.)
         inputs.connected = sim != null || motor.getBusVoltage() > 4.0;
         inputs.restarted = SparkUtil.restarted(motor);
-        inputs.noZeroAtBoot = BootSeed.gaveNoPosition("Arm");
+        inputs.noZeroAtBoot = BootSeed.gaveNoPosition(NAME);
         inputs.positionDeg = encoder.getPosition();
         inputs.velocityDegPerSec = encoder.getVelocity();
         inputs.appliedVolts = motor.getAppliedOutput() * motor.getBusVoltage();

@@ -78,7 +78,7 @@ public class TurretIOTalonFX implements TurretIO {
         // sideways would otherwise call that direction "straight ahead", and
         // every shot for the rest of the power cycle misses the same way. See
         // BootSeed.
-        BootSeed.Zero zero = BootSeed.talonFX("Turret", motor.getDeviceID(), TurretConstants.INVERTED,
+        BootSeed.Zero zero = BootSeed.talonFX(NAME, motor.getDeviceID(), TurretConstants.INVERTED,
             0.0, 360.0 / TurretConstants.GEAR_RATIO, Constants.REDEPLOY_DETECT_DEG, "deg");
         if (BootSeed.isFreshPowerCycle(zero, BootSeed.firstReading(motor.getPosition()) * 360.0)) {
             motor.setPosition(0);
@@ -114,7 +114,7 @@ public class TurretIOTalonFX implements TurretIO {
         }
         inputs.connected = BaseStatusSignal.refreshAll(position, velocity, appliedVolts, supplyCurrent).isOK();
         inputs.restarted = PhoenixUtil.restarted(motor);
-        inputs.noZeroAtBoot = BootSeed.gaveNoPosition("Turret");
+        inputs.noZeroAtBoot = BootSeed.gaveNoPosition(NAME);
         temperature.refresh();
         inputs.positionDeg = position.getValueAsDouble() * 360.0;
         inputs.velocityDegPerSec = velocity.getValueAsDouble() * 360.0;

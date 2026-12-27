@@ -1,6 +1,7 @@
 package frc.robot.util;
 
 import java.util.Arrays;
+import java.util.Locale;
 
 import edu.wpi.first.wpilibj.Alert;
 import edu.wpi.first.wpilibj.Alert.AlertType;
@@ -57,8 +58,10 @@ public final class ZeroWatch {
     private double suspectStepAt = Double.NEGATIVE_INFINITY; // a step that only a restart report explains
     private final double[] recentSpeeds = new double[3]; // travel per 20 ms, in the last three loops
 
-    public ZeroWatch(String mechanism) {
-        this.mechanism = mechanism;
+    /** @param name the NAME in the IO interface, which {@link BootSeed} gets too */
+    public ZeroWatch(String name) {
+        mechanism = name.toLowerCase(Locale.ROOT);
+        BootSeed.watch(mechanism);
         alert = new Alert("The " + mechanism + " is switched off: its motor controller lost power, or the robot code "
             + "could not trust its position at startup (the console says why), so nobody knows where the " + mechanism
             + " is. Check its power and CAN wires. Then put the "
@@ -79,12 +82,17 @@ public final class ZeroWatch {
      */
     public void update(boolean connected, boolean restarted, boolean noZeroAtBoot, double position, double velocity,
             double travel, double now) {
-        if (noZeroAtBoot && !zeroedByCode) {
+        boolean usedTwice = BootSeed.isUsedTwice(mechanism);
+        boolean unknown = BootSeed.isUnknown(mechanism);
+        if (usedTwice || unknown || noZeroAtBoot && !zeroedByCode) { // a new zero does not repair a wrong name
             lost = true;
             beforeJump = Double.NaN;
-            if (BootSeed.isUsedTwice(mechanism)) {
+            if (usedTwice) {
                 alert.setText("Two mechanisms use the name \"" + mechanism + "\" in the robot code, so both are switched "
                     + "off. Give the copy a name of its own (README, \"Adding or removing a mechanism\").");
+            } else if (unknown) {
+                alert.setText("The " + mechanism + " is switched off: its ZeroWatch has another name than its motor has in "
+                    + "BootSeed. Use the NAME of its IO interface for both.");
             }
         }
         if (!connected) {

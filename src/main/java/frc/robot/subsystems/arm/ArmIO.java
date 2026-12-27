@@ -20,6 +20,9 @@ import org.littletonrobotics.junction.AutoLog;
  */
 public interface ArmIO {
 
+    /** Its name in BootSeed and ZeroWatch. A copy of this mechanism needs another one, here only. */
+    String NAME = "Arm";
+
     @AutoLog
     class ArmIOInputs {
         public boolean connected = false;

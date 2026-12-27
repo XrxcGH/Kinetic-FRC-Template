@@ -27,7 +27,7 @@ public class Climber implements Mechanism {
     private final ClimberIOInputsAutoLogged inputs = new ClimberIOInputsAutoLogged();
 
     private ControlMode mode = ControlMode.NEUTRAL;
-    private final ZeroWatch zero = new ZeroWatch("climber");
+    private final ZeroWatch zero = new ZeroWatch(ClimberIO.NAME);
     private double targetRotations = 0.0;
     private double manualOutput = 0.0;
 

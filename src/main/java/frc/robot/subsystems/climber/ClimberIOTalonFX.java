@@ -74,7 +74,7 @@ public class ClimberIOTalonFX implements ClimberIO {
         appliedSlot0 = config.Slot0;
         // Seed ONLY on a real power-up - see BootSeed. Zeroing a partly extended
         // winch after a redeploy moves both soft limits with it.
-        BootSeed.Zero zero = BootSeed.talonFX("Climber", motor.getDeviceID(), ClimberConstants.INVERTED,
+        BootSeed.Zero zero = BootSeed.talonFX(NAME, motor.getDeviceID(), ClimberConstants.INVERTED,
             0.0, 1.0 / ClimberConstants.GEAR_RATIO, Constants.REDEPLOY_DETECT_ROTATIONS, "rot");
         if (BootSeed.isFreshPowerCycle(zero, BootSeed.firstReading(motor.getPosition()))) {
             motor.setPosition(0);
@@ -109,7 +109,7 @@ public class ClimberIOTalonFX implements ClimberIO {
         }
         inputs.connected = BaseStatusSignal.refreshAll(position, velocity, appliedVolts, supplyCurrent).isOK();
         inputs.restarted = PhoenixUtil.restarted(motor);
-        inputs.noZeroAtBoot = BootSeed.gaveNoPosition("Climber");
+        inputs.noZeroAtBoot = BootSeed.gaveNoPosition(NAME);
         temperature.refresh();
         inputs.positionRotations = position.getValueAsDouble();
         inputs.velocityRps = velocity.getValueAsDouble();

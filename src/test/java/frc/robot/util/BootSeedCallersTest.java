@@ -11,6 +11,9 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.ToDoubleFunction;
 
+import com.ctre.phoenix6.hardware.TalonFX;
+import com.ctre.phoenix6.sim.TalonFXSimState;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -21,7 +24,9 @@ import edu.wpi.first.hal.HAL;
 import frc.robot.Constants.ArmConstants;
 import frc.robot.Constants.ClimberConstants;
 import frc.robot.Constants.ElevatorConstants;
+import frc.robot.Constants;
 import frc.robot.Constants.IntakeConstants;
+import frc.robot.Constants.SwerveConstants;
 import frc.robot.Constants.TurretConstants;
 import frc.robot.Constants.WristConstants;
 import frc.robot.subsystems.Mechanism;
@@ -73,9 +78,12 @@ class BootSeedCallersTest {
 
     /** Builds the motor side as on a robot that was just turned on, and then the mechanism on top. */
     private <T> void check(String name, String controller, int canId, boolean inverted, double start,
-            double perMotorTurn, Supplier<T> motorSide, Function<T, Mechanism> whole,
+            double perMotorTurn, double tolerance, String units, Supplier<T> motorSide, Function<T, Mechanism> whole,
             ToDoubleFunction<T> read) throws Exception {
         String what = name + " with a " + controller;
+        if (controller.equals("TalonFX")) {
+            startsAwayFromZero(name, canId, TURNS_AWAY * perMotorTurn, motorSide);
+        }
         BootSeed.folder = folder;
         BootSeed.bootId = () -> "boot-" + controller;
         BootSeed.startOver();
@@ -87,6 +95,10 @@ class BootSeedCallersTest {
         assertEquals(inverted, Boolean.parseBoolean(meaning[2]), what);
         assertEquals(start, Double.parseDouble(meaning[3]), 1e-9, what);
         assertEquals(perMotorTurn, Double.parseDouble(meaning[4]), 1e-9, what);
+        assertEquals(tolerance, BootSeed.zero(name).tolerance(), 1e-9, what);
+        assertEquals(tolerance + (controller.equals("TalonFX") ? perMotorTurn : 0.0),
+            BootSeed.zero(name).powerUpRange(), 1e-9, what);
+        assertEquals(units, BootSeed.zero(name).units(), what);
         assertFalse(BootSeed.gaveNoPosition(name), what);
         for (int i = 0; i < 25; i++) {
             read.applyAsDouble(io);
@@ -111,12 +123,34 @@ class BootSeedCallersTest {
         assertTrue(note(name).contains(" LOST "), what);
     }
 
+    private static final double TURNS_AWAY = 25.0; // of the motor
+
+    /**
+     * The motor has turned before the code starts, and there is no note. The reason names the reading, so
+     * this also finds a reading in rotations where degrees or inches are meant. (A SPARK converts by itself,
+     * and the simulation cannot build the same SPARK twice.)
+     */
+    private void startsAwayFromZero(String name, int canId, double away, Supplier<?> motorSide) throws Exception {
+        TalonFXSimState motor = new TalonFX(canId, SwerveConstants.CAN_BUS_HANDLE).getSimState();
+        motor.setRawRotorPosition(TURNS_AWAY);
+        Thread.sleep(100); // the simulated controllers answer in real time
+        BootSeed.folder = Files.createDirectories(folder.resolve("away"));
+        BootSeed.bootId = () -> "boot-away";
+        BootSeed.startOver();
+        motorSide.get();
+        String why = String.valueOf(BootSeed.whyOff(name));
+        assertTrue(why.startsWith("it reads "), name + ", " + away + ": " + why);
+        assertEquals(away, Math.abs(Double.parseDouble(why.split(" ")[2])), 0.06 + away / 100.0, name);
+        motor.setRawRotorPosition(0.0);
+        Thread.sleep(100);
+    }
+
     @Test
     void theArm() throws Exception {
         ArmIO.ArmIOInputs in = new ArmIO.ArmIOInputs();
         for (boolean spark : new boolean[] {false, true}) {
             check("arm", spark ? "SPARK" : "TalonFX", ArmConstants.MOTOR_ID, ArmConstants.INVERTED,
-                ArmConstants.START_ANGLE, 360.0 / ArmConstants.GEAR_RATIO,
+                ArmConstants.START_ANGLE, 360.0 / ArmConstants.GEAR_RATIO, Constants.REDEPLOY_DETECT_DEG, "deg",
                 () -> spark ? new ArmIONeo() : new ArmIOTalonFX(), Arm::new,
                 io -> { io.updateInputs(in); return in.positionDeg; });
         }
@@ -127,7 +161,7 @@ class BootSeedCallersTest {
         WristIO.WristIOInputs in = new WristIO.WristIOInputs();
         for (boolean spark : new boolean[] {false, true}) {
             check("wrist", spark ? "SPARK" : "TalonFX", WristConstants.MOTOR_ID, WristConstants.INVERTED,
-                WristConstants.START_ANGLE, 360.0 / WristConstants.GEAR_RATIO,
+                WristConstants.START_ANGLE, 360.0 / WristConstants.GEAR_RATIO, Constants.REDEPLOY_DETECT_DEG, "deg",
                 () -> spark ? new WristIONeo() : new WristIOTalonFX(), Wrist::new,
                 io -> { io.updateInputs(in); return in.positionDeg; });
         }
@@ -139,6 +173,7 @@ class BootSeedCallersTest {
         for (boolean spark : new boolean[] {false, true}) {
             check("intake", spark ? "SPARK" : "TalonFX", IntakeConstants.PIVOT_ID, IntakeConstants.PIVOT_INVERTED,
                 IntakeConstants.PIVOT_START_ANGLE, 360.0 / IntakeConstants.PIVOT_GEAR_RATIO,
+                Constants.REDEPLOY_DETECT_DEG, "deg",
                 () -> spark ? new IntakeIONeo() : new IntakeIOTalonFX(), Intake::new,
                 io -> { io.updateInputs(in); return in.pivotPositionDeg; });
         }
@@ -149,7 +184,7 @@ class BootSeedCallersTest {
         TurretIO.TurretIOInputs in = new TurretIO.TurretIOInputs();
         for (boolean spark : new boolean[] {false, true}) {
             check("turret", spark ? "SPARK" : "TalonFX", TurretConstants.MOTOR_ID, TurretConstants.INVERTED,
-                0.0, 360.0 / TurretConstants.GEAR_RATIO,
+                0.0, 360.0 / TurretConstants.GEAR_RATIO, Constants.REDEPLOY_DETECT_DEG, "deg",
                 () -> spark ? new TurretIONeo() : new TurretIOTalonFX(), Turret::new,
                 io -> { io.updateInputs(in); return in.positionDeg; });
         }
@@ -160,7 +195,7 @@ class BootSeedCallersTest {
         ClimberIO.ClimberIOInputs in = new ClimberIO.ClimberIOInputs();
         for (boolean spark : new boolean[] {false, true}) {
             check("climber", spark ? "SPARK" : "TalonFX", ClimberConstants.MOTOR_ID, ClimberConstants.INVERTED,
-                0.0, 1.0 / ClimberConstants.GEAR_RATIO,
+                0.0, 1.0 / ClimberConstants.GEAR_RATIO, Constants.REDEPLOY_DETECT_ROTATIONS, "rot",
                 () -> spark ? new ClimberIONeo() : new ClimberIOTalonFX(), Climber::new,
                 io -> { io.updateInputs(in); return in.positionRotations; });
         }
@@ -172,6 +207,7 @@ class BootSeedCallersTest {
         for (boolean spark : new boolean[] {false, true}) {
             check("elevator", spark ? "SPARK" : "TalonFX", ElevatorConstants.LEADER_ID, ElevatorConstants.LEADER_INVERTED,
                 0.0, ElevatorConstants.INCHES_PER_DRUM_ROTATION / ElevatorConstants.GEAR_RATIO,
+                Constants.REDEPLOY_DETECT_INCHES, "in",
                 () -> spark ? new ElevatorIONeo() : new ElevatorIOTalonFX(), Elevator::new,
                 io -> { io.updateInputs(in); return in.positionInches; });
         }

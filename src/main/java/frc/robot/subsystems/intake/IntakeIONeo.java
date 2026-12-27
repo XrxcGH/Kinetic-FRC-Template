@@ -86,7 +86,7 @@ public class IntakeIONeo implements IntakeIO {
         // A Spark MAX keeps its encoder position across a code redeploy - see
         // BootSeed. Redeploying with the intake deployed would call "down" the
         // retracted angle.
-        BootSeed.Zero zero = BootSeed.spark("Intake", pivot.getDeviceId(), IntakeConstants.PIVOT_INVERTED,
+        BootSeed.Zero zero = BootSeed.spark(NAME, pivot.getDeviceId(), IntakeConstants.PIVOT_INVERTED,
             IntakeConstants.PIVOT_START_ANGLE, DEGREES_PER_MOTOR_ROTATION, Constants.REDEPLOY_DETECT_DEG, "deg");
         if (BootSeed.isFreshPowerCycle(zero, BootSeed.firstReading(pivot, pivotEncoder))) {
             pivotEncoder.setPosition(IntakeConstants.PIVOT_START_ANGLE);
@@ -126,7 +126,7 @@ public class IntakeIONeo implements IntakeIO {
         }
         inputs.pivotConnected = pivotSim != null || pivot.getBusVoltage() > 4.0;
         inputs.pivotRestarted = SparkUtil.restarted(pivot);
-        inputs.noZeroAtBoot = BootSeed.gaveNoPosition("Intake");
+        inputs.noZeroAtBoot = BootSeed.gaveNoPosition(NAME);
         inputs.pivotPositionDeg = pivotEncoder.getPosition();
         inputs.pivotVelocityDegPerSec = pivotEncoder.getVelocity();
         inputs.pivotAppliedVolts = pivot.getAppliedOutput() * pivot.getBusVoltage();

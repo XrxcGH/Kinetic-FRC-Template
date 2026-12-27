@@ -9,7 +9,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import org.junit.jupiter.api.AfterEach;
@@ -32,17 +35,21 @@ class BootSeedTest {
     private static final Supplier<String> REAL_BOOT_ID = BootSeed.bootId; // before a test changes it
 
     @TempDir Path folder;
+    private static final List<String> CONSOLE = new ArrayList<>();
+    private static final Consumer<String> REAL_CONSOLE = BootSeed.console;
 
     @BeforeEach
     void theRobotIsTurnedOn() {
         BootSeed.folder = folder;
         BootSeed.bootId = () -> "boot-1";
+        BootSeed.console = CONSOLE::add;
         BootSeed.startOver();
     }
 
     @AfterEach
     void likeASimulation() {
         BootSeed.folder = null;
+        BootSeed.console = REAL_CONSOLE;
         BootSeed.startOver();
     }
 
@@ -58,9 +65,11 @@ class BootSeedTest {
 
     /** It stays off, and the console says this. */
     private static void staysOff(String because, BootSeed.Zero zero, double reading, String what) {
+        CONSOLE.clear();
         assertEquals("off", start(zero, reading), what);
         String why = BootSeed.whyOff(zero.mechanism());
         assertTrue(why.contains(because), what + ": " + why);
+        assertTrue(CONSOLE.size() == 1 && CONSOLE.get(0).contains(why), what + ": " + CONSOLE);
     }
 
     /** The robot was turned on, and the mechanism went there. */
@@ -128,6 +137,8 @@ class BootSeedTest {
         assertEquals("off", start(kraken, 9.0));
         BootSeed.bootId = () -> "boot-4";
         assertEquals("off", start(ARM, 5.9), "a SPARK does start at 0");
+        BootSeed.bootId = () -> "boot-5";
+        assertEquals("sets the start", start(BootSeed.talonFX("Arm", 16, false, -60.0, -6.0, 2.0, "deg"), 5.9), "counted the other way");
     }
 
     @Test
@@ -221,6 +232,10 @@ class BootSeedTest {
         assertEquals("keeps", start(ARM, 0.0), "and a little more");
         BootSeed.remember("arm", 5.0, false);
         assertEquals("off", start(ARM, 0.5), "too much for that");
+        BootSeed.Zero turret = BootSeed.talonFX("Turret", 17, false, 0.0, 18.0, 2.0, "deg");
+        BootSeed.bootId = () -> "boot-t";
+        ran(turret, 23.0);
+        assertEquals("keeps", start(turret, 19.5), "for a TalonFX, near 0 reaches one turn of the motor farther");
     }
 
     @Test
@@ -261,6 +276,29 @@ class BootSeedTest {
 
             assertEquals("keeps", start(ARM, 30.0), "the name is corrected, " + what);
             staysOff("knew nothing", corrected, 0.0, "nobody has said yet where the copy is");
+        }
+    }
+
+    /** Somebody copied the arm, and forgot one of the two names. A lost zero would then be written down for the wrong one. */
+    @Test
+    void aZeroWatchWithAWrongName() {
+        assertTrue(HAL.initialize(500, 0));
+        ran(ARM, 30.0);
+        ZeroWatch renamed = new ZeroWatch("Arm2");
+        renamed.zeroed(); // a limit switch does not repair the name
+        renamed.update(true, false, false, 30.0, 0.0, 180.0, 1.0);
+        assertTrue(renamed.isLost(), "no motor is called Arm2");
+        SmartDashboard.updateValues();
+        String[] alerts = SmartDashboard.getEntry("Alerts/errors").getStringArray(new String[0]);
+        assertTrue(Arrays.stream(alerts).anyMatch(a -> a.contains("The arm2") && a.contains("another name")),
+            Arrays.toString(alerts));
+
+        BootSeed.startOver();
+        BootSeed.isFreshPowerCycle(ARM, 30.0);
+        BootSeed.isFreshPowerCycle(BootSeed.spark("Arm2", 40, false, 0.0, 6.0, 2.0, "deg"), 0.0);
+        for (ZeroWatch watch : new ZeroWatch[] {new ZeroWatch("Arm"), new ZeroWatch("arm")}) {
+            watch.update(true, false, false, 30.0, 0.0, 180.0, 1.0);
+            assertTrue(watch.isLost(), "the arm and its copy both watch the arm");
         }
     }
 
@@ -338,8 +376,10 @@ class BootSeedTest {
     void anOldNoteDoesNotStayWhenTheNewOneCannotBeWritten() throws Exception {
         ran(LIFT);
         BootSeed.bootId = () -> ""; // not a Linux computer
+        CONSOLE.clear();
         BootSeed.remember("lift", 38.0, false);
         assertFalse(Files.exists(note("lift")));
+        assertTrue(CONSOLE.toString().contains("Could not write"), CONSOLE.toString());
     }
 
     @Test

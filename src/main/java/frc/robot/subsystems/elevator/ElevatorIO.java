@@ -5,6 +5,9 @@ import org.littletonrobotics.junction.AutoLog;
 /** Hardware-abstraction layer for the {@link Elevator}. See {@code arm.ArmIO} for the pattern. */
 public interface ElevatorIO {
 
+    /** Its name in BootSeed and ZeroWatch. A copy of this mechanism needs another one, here only. */
+    String NAME = "Elevator";
+
     @AutoLog
     class ElevatorIOInputs {
         public boolean leaderConnected = false;

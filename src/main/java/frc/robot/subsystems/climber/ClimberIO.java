@@ -5,6 +5,9 @@ import org.littletonrobotics.junction.AutoLog;
 /** Hardware-abstraction layer for the {@link Climber}. See {@code arm.ArmIO} for the pattern. */
 public interface ClimberIO {
 
+    /** Its name in BootSeed and ZeroWatch. A copy of this mechanism needs another one, here only. */
+    String NAME = "Climber";
+
     @AutoLog
     class ClimberIOInputs {
         public boolean connected = false;

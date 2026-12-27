@@ -5,6 +5,9 @@ import org.littletonrobotics.junction.AutoLog;
 /** Hardware-abstraction layer for the {@link Intake} (pivot + roller). See {@code arm.ArmIO}. */
 public interface IntakeIO {
 
+    /** Its name in BootSeed and ZeroWatch. A copy of this mechanism needs another one, here only. */
+    String NAME = "Intake";
+
     @AutoLog
     class IntakeIOInputs {
         public boolean pivotConnected = false;

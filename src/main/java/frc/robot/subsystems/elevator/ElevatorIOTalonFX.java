@@ -96,7 +96,7 @@ public class ElevatorIOTalonFX implements ElevatorIO {
         // Seed ONLY on a real power-up - see BootSeed. Zeroing a raised carriage
         // after a redeploy moves MIN_POSITION and MAX_POSITION up with it, so the
         // soft limits stop protecting the top of the travel.
-        BootSeed.Zero zero = BootSeed.talonFX("Elevator", leader.getDeviceID(), ElevatorConstants.LEADER_INVERTED,
+        BootSeed.Zero zero = BootSeed.talonFX(NAME, leader.getDeviceID(), ElevatorConstants.LEADER_INVERTED,
             0.0, rotationsToInches(1.0 / ElevatorConstants.GEAR_RATIO), Constants.REDEPLOY_DETECT_INCHES, "in");
         if (BootSeed.isFreshPowerCycle(zero, rotationsToInches(BootSeed.firstReading(leader.getPosition())))) {
             leader.setPosition(0);
@@ -153,7 +153,7 @@ public class ElevatorIOTalonFX implements ElevatorIO {
         inputs.leaderConnected = BaseStatusSignal.refreshAll(
             position, velocity, appliedVolts, leaderSupplyCurrent).isOK();
         inputs.leaderRestarted = PhoenixUtil.restarted(leader);
-        inputs.noZeroAtBoot = BootSeed.gaveNoPosition("Elevator");
+        inputs.noZeroAtBoot = BootSeed.gaveNoPosition(NAME);
         inputs.followerRestarted = PhoenixUtil.restarted(follower);
         inputs.followerConnected = BaseStatusSignal.refreshAll(
             followerPosition, followerSupplyCurrent).isOK();

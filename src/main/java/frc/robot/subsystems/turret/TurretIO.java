@@ -7,6 +7,9 @@ import edu.wpi.first.math.MathUtil;
 /** Hardware-abstraction layer for the {@link Turret}. See {@code arm.ArmIO} for the pattern. */
 public interface TurretIO {
 
+    /** Its name in BootSeed and ZeroWatch. A copy of this mechanism needs another one, here only. */
+    String NAME = "Turret";
+
     @AutoLog
     class TurretIOInputs {
         public boolean connected = false;

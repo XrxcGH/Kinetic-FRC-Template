@@ -58,7 +58,7 @@ public class IntakeIOTalonFX implements IntakeIO {
         configureRoller();
         // Seed ONLY on a real power-up - a redeploy with the intake deployed
         // would otherwise call "down" the retracted angle. See BootSeed.
-        BootSeed.Zero zero = BootSeed.talonFX("Intake", pivot.getDeviceID(), IntakeConstants.PIVOT_INVERTED,
+        BootSeed.Zero zero = BootSeed.talonFX(NAME, pivot.getDeviceID(), IntakeConstants.PIVOT_INVERTED,
             IntakeConstants.PIVOT_START_ANGLE, 360.0 / IntakeConstants.PIVOT_GEAR_RATIO, Constants.REDEPLOY_DETECT_DEG, "deg");
         if (BootSeed.isFreshPowerCycle(zero, BootSeed.firstReading(pivot.getPosition()) * 360.0)) {
             pivot.setPosition(IntakeConstants.PIVOT_START_ANGLE / 360.0);
@@ -151,7 +151,7 @@ public class IntakeIOTalonFX implements IntakeIO {
         inputs.pivotConnected = BaseStatusSignal.refreshAll(
             pivotPosition, pivotVelocity, pivotAppliedVolts, pivotSupplyCurrent).isOK();
         inputs.pivotRestarted = PhoenixUtil.restarted(pivot);
-        inputs.noZeroAtBoot = BootSeed.gaveNoPosition("Intake");
+        inputs.noZeroAtBoot = BootSeed.gaveNoPosition(NAME);
         inputs.pivotPositionDeg = pivotPosition.getValueAsDouble() * 360.0;
         inputs.pivotVelocityDegPerSec = pivotVelocity.getValueAsDouble() * 360.0;
         inputs.pivotAppliedVolts = pivotAppliedVolts.getValueAsDouble();

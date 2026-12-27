@@ -30,7 +30,7 @@ public class Turret implements Mechanism {
     private final TurretIOInputsAutoLogged inputs = new TurretIOInputsAutoLogged();
 
     private ControlMode mode = ControlMode.NEUTRAL;
-    private final ZeroWatch zero = new ZeroWatch("turret");
+    private final ZeroWatch zero = new ZeroWatch(TurretIO.NAME);
     private double targetDegrees = 0.0;
     private double targetVelocityRps = 0.0;
     private double manualOutput = 0.0;

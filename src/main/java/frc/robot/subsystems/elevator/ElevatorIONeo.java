@@ -97,7 +97,7 @@ public class ElevatorIONeo implements ElevatorIO {
         controller = leader.getClosedLoopController();
         // A Spark MAX keeps its encoder position across a code redeploy - see
         // BootSeed. Zeroing a raised carriage moves both soft limits up with it.
-        BootSeed.Zero zero = BootSeed.spark("Elevator", leader.getDeviceId(), ElevatorConstants.LEADER_INVERTED,
+        BootSeed.Zero zero = BootSeed.spark(NAME, leader.getDeviceId(), ElevatorConstants.LEADER_INVERTED,
             0.0, INCHES_PER_MOTOR_ROTATION, Constants.REDEPLOY_DETECT_INCHES, "in");
         if (BootSeed.isFreshPowerCycle(zero, BootSeed.firstReading(leader, leaderEncoder))) {
             leaderEncoder.setPosition(0);
@@ -149,7 +149,7 @@ public class ElevatorIONeo implements ElevatorIO {
         }
         inputs.leaderConnected = sim != null || leader.getBusVoltage() > 4.0;
         inputs.leaderRestarted = SparkUtil.restarted(leader);
-        inputs.noZeroAtBoot = BootSeed.gaveNoPosition("Elevator");
+        inputs.noZeroAtBoot = BootSeed.gaveNoPosition(NAME);
         inputs.followerRestarted = SparkUtil.restarted(follower);
         inputs.followerConnected = sim != null || follower.getBusVoltage() > 4.0;
         inputs.positionInches = leaderEncoder.getPosition();

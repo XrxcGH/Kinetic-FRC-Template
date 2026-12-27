@@ -94,7 +94,7 @@ public class ArmIOTalonFX implements ArmIO {
         // Seed the encoder ONLY on a real power-up. A redeploy keeps the old
         // position, and overwriting it with START_ANGLE would move the whole
         // coordinate system - see BootSeed.
-        BootSeed.Zero zero = BootSeed.talonFX("Arm", motor.getDeviceID(), ArmConstants.INVERTED,
+        BootSeed.Zero zero = BootSeed.talonFX(NAME, motor.getDeviceID(), ArmConstants.INVERTED,
             ArmConstants.START_ANGLE, 360.0 / ArmConstants.GEAR_RATIO, Constants.REDEPLOY_DETECT_DEG, "deg");
         if (BootSeed.isFreshPowerCycle(zero, BootSeed.firstReading(motor.getPosition()) * 360.0)) {
             motor.setPosition(ArmConstants.START_ANGLE / 360.0);
@@ -140,7 +140,7 @@ public class ArmIOTalonFX implements ArmIO {
         }
         inputs.connected = BaseStatusSignal.refreshAll(position, velocity, appliedVolts, supplyCurrent).isOK();
         inputs.restarted = PhoenixUtil.restarted(motor);
-        inputs.noZeroAtBoot = BootSeed.gaveNoPosition("Arm");
+        inputs.noZeroAtBoot = BootSeed.gaveNoPosition(NAME);
         temperature.refresh();
         inputs.positionDeg = position.getValueAsDouble() * 360.0;
         inputs.velocityDegPerSec = velocity.getValueAsDouble() * 360.0;

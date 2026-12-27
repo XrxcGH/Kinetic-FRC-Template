@@ -81,7 +81,7 @@ public class WristIOTalonFX implements WristIO {
         appliedSlot0 = config.Slot0;
         // Seed ONLY on a real power-up - a redeploy keeps the old position, and
         // overwriting it would move the whole coordinate system. See BootSeed.
-        BootSeed.Zero zero = BootSeed.talonFX("Wrist", motor.getDeviceID(), WristConstants.INVERTED,
+        BootSeed.Zero zero = BootSeed.talonFX(NAME, motor.getDeviceID(), WristConstants.INVERTED,
             WristConstants.START_ANGLE, 360.0 / WristConstants.GEAR_RATIO, Constants.REDEPLOY_DETECT_DEG, "deg");
         if (BootSeed.isFreshPowerCycle(zero, BootSeed.firstReading(motor.getPosition()) * 360.0)) {
             motor.setPosition(WristConstants.START_ANGLE / 360.0);
@@ -124,7 +124,7 @@ public class WristIOTalonFX implements WristIO {
         }
         inputs.connected = BaseStatusSignal.refreshAll(position, velocity, appliedVolts, supplyCurrent).isOK();
         inputs.restarted = PhoenixUtil.restarted(motor);
-        inputs.noZeroAtBoot = BootSeed.gaveNoPosition("Wrist");
+        inputs.noZeroAtBoot = BootSeed.gaveNoPosition(NAME);
         temperature.refresh();
         inputs.positionDeg = position.getValueAsDouble() * 360.0;
         inputs.velocityDegPerSec = velocity.getValueAsDouble() * 360.0;

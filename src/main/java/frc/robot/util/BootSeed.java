@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.DoubleSupplier;
 import java.util.function.Supplier;
 
@@ -74,6 +75,7 @@ import edu.wpi.first.wpilibj.Timer;
  *     moved out of the range of row 8 afterward. That looks like row 9 or 10.
  * <li>The robot is turned on while a mechanism is away from its start position. That looks
  *     like row 4. When only the roboRIO restarts after that, it looks like row 5a.
+ * <li>The notes cannot be written. The console says so. A deploy near 0 looks like row 4 then.
  * </ul>
  *
  * <p>Two motors with one mechanism name are a mistake in the code, and no question for this
@@ -86,7 +88,7 @@ public final class BootSeed {
      * What the count of a motor controller means. When one of these changes, an old count
      * means something else.
      *
-     * @param mechanism     its name, the same as in its {@link ZeroWatch}
+     * @param mechanism     its name, the same as in its {@link ZeroWatch}: the NAME in its IO interface
      * @param controller    "TalonFX" or "SPARK"
      * @param canId         of the motor that counts
      * @param inverted      its direction
@@ -124,12 +126,14 @@ public final class BootSeed {
     private static final Map<String, String> WRITTEN = new HashMap<>();
     private static final Map<String, Note> FOUND = new HashMap<>(); // the notes from before this run
     private static final Set<String> USED_TWICE = new HashSet<>(); // names that two mechanisms have
+    private static final Set<String> WATCHED = new HashSet<>(); // names that a ZeroWatch has
     private static Boolean otherNotes; // were there any when this run of the code started?
     private static boolean warnedAboutWriting;
 
     // Tests put their own ones here.
     static Path folder = folderFor(RobotBase.isReal());
     static Supplier<String> bootId = BootSeed::readBootId;
+    static Consumer<String> console = text -> DriverStation.reportError(text, false);
 
     /** /tmp is RAM on a roboRIO. A simulation keeps nothing: its motors start new each time, too. */
     static Path folderFor(boolean realRobot) { return realRobot ? Path.of("/tmp") : null; }
@@ -150,6 +154,7 @@ public final class BootSeed {
         WRITTEN.clear();
         FOUND.clear();
         USED_TWICE.clear();
+        WATCHED.clear();
         otherNotes = null;
         warnedAboutWriting = false;
     }
@@ -225,8 +230,8 @@ public final class BootSeed {
         String doubt = doubt(zero, note, reading, readsZero);
         if (doubt != null) {
             STAY_OFF.put(key(name), doubt);
-            DriverStation.reportError("[" + name + "] Boot: " + doubt + ". So nobody knows where it is, and it stays "
-                + "switched off. Put it in its start position, and turn the whole robot off and on.", false);
+            console.accept("[" + name + "] Boot: " + doubt + ". So nobody knows where it is, and it stays "
+                + "switched off. Put it in its start position, and turn the whole robot off and on.");
             remember(name, Double.NaN, true);
             return false;
         }
@@ -252,12 +257,25 @@ public final class BootSeed {
         USED_TWICE.add(key(name));
         String why = "two mechanisms use the name " + name + ", with the CAN IDs " + first.canId() + " and " + second.canId();
         STAY_OFF.put(key(name), why);
-        DriverStation.reportError("[" + name + "] Boot: " + why + ". This is a mistake in the code, and both stay "
-            + "switched off. Give the copy a name of its own: see \"Adding or removing a mechanism\" in the README.", false);
+        console.accept("[" + name + "] Boot: " + why + ". This is a mistake in the code, and both stay "
+            + "switched off. Give the copy a name of its own: see \"Adding or removing a mechanism\" in the README.");
     }
 
     /** True when two mechanisms have this name, so nothing that is known under it can be trusted. */
     static boolean isUsedTwice(String mechanism) { return USED_TWICE.contains(key(mechanism)); }
+
+    /** A {@link ZeroWatch} starts. Two with one name would write down the lost zero of one motor for the other. */
+    static void watch(String mechanism) {
+        if (folder != null && !WATCHED.add(key(mechanism))) {
+            USED_TWICE.add(key(mechanism));
+        }
+    }
+
+    /** True when no motor has this name, so a zero that is lost now would be forgotten at the next deploy. */
+    static boolean isUnknown(String mechanism) { return folder != null && !ZEROS.containsKey(key(mechanism)); }
+
+    /** For tests: what the IO class said about its motor. */
+    static Zero zero(String mechanism) { return ZEROS.get(key(mechanism)); }
 
     /** Why the mechanism has to stay off, or null. */
     private static String doubt(Zero zero, Note note, double reading, boolean readsZero) {
@@ -383,8 +401,8 @@ public final class BootSeed {
         }
         if (!warnedAboutWriting) {
             warnedAboutWriting = true;
-            DriverStation.reportWarning("[BootSeed] Could not write to " + folder + " (" + why.getMessage()
-                + "). After each deploy, put every mechanism in its start position, and turn the robot off and on.", false);
+            console.accept("[BootSeed] Could not write to " + folder + " (" + why.getMessage()
+                + "). After each deploy, put every mechanism in its start position, and turn the robot off and on.");
         }
     }
 

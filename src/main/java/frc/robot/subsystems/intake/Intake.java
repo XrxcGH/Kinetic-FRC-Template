@@ -26,7 +26,7 @@ public class Intake implements Mechanism {
     private final IntakeIOInputsAutoLogged inputs = new IntakeIOInputsAutoLogged();
 
     private boolean pivotActive = false;
-    private final ZeroWatch zero = new ZeroWatch("intake");
+    private final ZeroWatch zero = new ZeroWatch(IntakeIO.NAME);
     private double pivotTargetDegrees = IntakeConstants.PIVOT_START_ANGLE;
     private double rollerSpeed = 0.0;
 

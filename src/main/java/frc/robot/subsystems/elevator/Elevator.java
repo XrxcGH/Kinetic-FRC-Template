@@ -43,7 +43,7 @@ public class Elevator implements Subsystem, Mechanism {
     private ControlMode mode = ControlMode.NEUTRAL;
     private boolean sidesStopped = false;
     private final Debouncer apartDebouncer = new Debouncer(0.1); // one late reading is not a fault
-    private final ZeroWatch zero = new ZeroWatch("elevator");
+    private final ZeroWatch zero = new ZeroWatch(ElevatorIO.NAME);
     private double targetInches = 0.0;
     private double manualOutput = 0.0;
 

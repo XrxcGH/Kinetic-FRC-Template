@@ -35,7 +35,7 @@ public class Arm implements Mechanism {
     private final ArmIOInputsAutoLogged inputs = new ArmIOInputsAutoLogged();
 
     private ControlMode mode = ControlMode.NEUTRAL;
-    private final ZeroWatch zero = new ZeroWatch("arm");
+    private final ZeroWatch zero = new ZeroWatch(ArmIO.NAME);
     private double targetDegrees = ArmConstants.START_ANGLE;
     private double manualOutput = 0.0;
 

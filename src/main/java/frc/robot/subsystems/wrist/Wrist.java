@@ -28,7 +28,7 @@ public class Wrist implements Mechanism {
     private final WristIOInputsAutoLogged inputs = new WristIOInputsAutoLogged();
 
     private ControlMode mode = ControlMode.NEUTRAL;
-    private final ZeroWatch zero = new ZeroWatch("wrist");
+    private final ZeroWatch zero = new ZeroWatch(WristIO.NAME);
     private double targetDegrees = WristConstants.START_ANGLE;
     private double manualOutput = 0.0;
 
