@@ -682,6 +682,7 @@ src/main/java/frc/robot/
 │   ├── TuningManifest.java    # publishes the whole tunable surface (TUNING-PROTOCOL.md)
 │   ├── TuningSwitch.java      # the runtime live-tuning switch (default OFF; FMS forces it off)
 │   ├── BootSeed.java          # "is this a power cycle or a redeploy?" encoder-seed guard
+│   ├── HomeSwitch.java        # limit switch at the start position: when may it set the zero?
 │   ├── PhoenixUtil.java · SparkUtil.java  # config-retry helpers, the Pro license check
 │   └── GeomUtil.java · EqualsUtil.java · Elastic.java
 ├── auto/                      # compose an autonomous routine at an event, no redeploy
@@ -1131,7 +1132,7 @@ AdvantageScope. The drivetrain runs on `ModuleIOSim` (a WPILib `DCMotorSim` per
 module, built from the resolved motors), so the robot drives and its odometry
 tracks in simulation.
 
-`./gradlew test` (also run by `build`) runs 49 test classes. They keep passing when you
+`./gradlew test` (also run by `build`) runs 51 test classes. They keep passing when you
 type in your own hardware: the ones that need exact numbers use a fixed robot
 (`ReferenceRobot`). A failure that names one of your constants is about your robot.
 Among them:
@@ -1141,9 +1142,11 @@ Among them:
 - **`DrivingDirectionTest`**, **`SwerveOutputTest`**, **`SwerveDeviceTest`**,
   **`ShootingGateTest`**: stick directions on both alliances, wheel speeds, the gyro's
   sign, and the four conditions for a shot.
-- **`ControllerRestartTest`**, **`BootSeedTest`**, **`DashboardAlertsTest`**: what happens
-  when a motor controller or the gyro loses power, or the code starts again, and that the
-  drive team is told.
+- **`ControllerRestartTest`**, **`BootSeedTest`**, **`BootSeedCallersTest`**,
+  **`DashboardAlertsTest`**: what happens when a motor controller or the gyro loses power, or
+  the code starts again, and that the drive team is told. `BootSeedTest` has one test for each
+  row of the table in `BootSeed.java`.
+- **`HomeSwitchTest`**: a limit switch with a broken wire does not set the zero.
 - **`StartAngleTest`**: a simulated arm, wrist, or intake that rests at its start angle
   reads that angle.
 - **`MechanismListTest`**: every mechanism is stopped, held, and watched like the others.
@@ -1227,11 +1230,21 @@ before you trust them:
   after 1 m of driving, and 0.7 s after 6 m. The position on the field then moves by up to a
   quarter of the distance driven since the start, for each such motor, and no alert says so.
   Look at the robot on the field view after a brownout. Tags correct it, or set the pose again.
-- **Only the roboRIO restarts.** After a new deploy the robot knows whether an arm, a wrist,
-  or an intake stood near 0 degrees or lost its zero. The roboRIO forgets that when it
-  restarts itself. If you press its reset button while the motors keep their power, and a
-  mechanism stands within 2 degrees of 0 but does not rest there, it gets a wrong zero. Turn
-  the whole robot off and on instead, with every mechanism in its start position.
+- **Only the roboRIO restarts.** The robot code keeps notes about where each mechanism was,
+  so after a deploy it knows which ones it can trust. The roboRIO forgets the notes when it
+  restarts itself, also that a mechanism had lost its zero. If you press its reset button
+  while the motors keep their power, a mechanism that reads something else than 0 is switched
+  off. **One that reads about 0 but is not in its start position gets a wrong zero**, and no
+  alert says so. "About 0" is 2 degrees, 0.5 inches, or 0.1 climber turns, and with a TalonFX
+  one turn of the motor more (18 degrees for a turret at 20:1), because a TalonFX does not
+  always start to count at 0. Turn the whole robot off and on instead, with every mechanism
+  in its start position. All the rules are in a table at the top of `util/BootSeed.java`.
+- **The first deploy of 1.0.1.** Older code wrote no notes. Put every mechanism in its start
+  position, and turn the robot off and on after that deploy, before you enable.
+- **A motor controller that loses power while no robot code runs**, for example during a
+  deploy. The mechanism is switched off when it stood away from 0 and then reads about 0. If it
+  stood within about 6 degrees, 1.5 inches, or 0.3 climber turns of 0, or somebody moves it far
+  away before the code runs again, nobody notices.
 - **A mechanism that is switched off after a loose CAN wire.** When a motor controller
   was gone for a moment and the mechanism is more than a quarter of its travel away
   afterward, the robot cannot tell a real movement from a lost zero, so it switches the
