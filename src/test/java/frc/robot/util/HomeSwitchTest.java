@@ -15,7 +15,9 @@ class HomeSwitchTest {
         for (double position : positions) {
             broken |= Math.abs(position - wireBreaksAt) < 0.01;
             boolean closed = normallyOpen == (position <= at);
-            times += home.justReached(broken || !closed, position) ? 1 : 0; // an open circuit reads true
+            for (int loop = 0; loop < 3; loop++) {
+                times += home.justReached(broken || !closed, position) ? 1 : 0; // an open circuit reads true
+            }
         }
         return times;
     }
@@ -45,9 +47,29 @@ class HomeSwitchTest {
         HomeSwitch home = new HomeSwitch(false, 0.0, 1.0, true);
         home.justReached(false, 5.0);
         home.justReached(false, 0.6);
-        assertEquals(true, home.justReached(true, 0.6));
+        assertEquals(false, home.justReached(true, 0.6));
+        assertEquals(false, home.justReached(true, 0.6));
+        assertEquals(true, home.justReached(true, 0.6), "pressed for three loops");
+        assertEquals(false, home.justReached(true, 0.6), "only once");
     }
 
+    /** A loose contact near the start, again and again. */
+    @Test
+    void aLooseContactCannotMoveTheZeroFar() {
+        HomeSwitch home = new HomeSwitch(false, 0.0, 1.0, true);
+        double moved = 0.0;
+        for (int trip = 0; trip < 10; trip++) {
+            home.justReached(false, 5.0);
+            home.justReached(true, 0.8);
+            assertEquals(false, home.justReached(true, 0.7), "a short one");
+            home.justReached(false, 0.7);
+            for (double position : new double[] {0.6, 0.5, 0.4}) {
+                moved += home.justReached(true, position) ? position : 0.0;
+            }
+        }
+        assertEquals(0.8, moved, 1e-9);
+        assertEquals(true, home.disagrees(), "and it says so");
+    }
     /** The elevator stands higher than it counts, so it stops above the switch and is never corrected. */
     @Test
     void itSaysWhenTheSwitchAndTheCountDisagree() {
@@ -75,8 +97,12 @@ class HomeSwitchTest {
     void aSwitchAtTheUpperEnd() {
         HomeSwitch home = new HomeSwitch(false, 90.0, 3.0, false);
         home.justReached(false, 80.0);
-        assertEquals(true, home.justReached(true, 88.0));
+        home.justReached(true, 88.0);
+        home.justReached(true, 88.5);
+        assertEquals(true, home.justReached(true, 89.0));
         home.justReached(false, 89.0);
-        assertEquals(false, home.justReached(true, 88.5), "it moves away");
+        for (int loop = 0; loop < 3; loop++) {
+            assertEquals(false, home.justReached(true, 88.5), "it moves away");
+        }
     }
 }

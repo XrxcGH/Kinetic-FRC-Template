@@ -86,7 +86,8 @@ package frc.robot;
  *  signal and ground. A broken wire then looks like "pressed" on a normally CLOSED
  *  switch, also while the mechanism is raised, and like "never pressed" on a normally
  *  OPEN one. util/HomeSwitch.java therefore believes the switch only when the mechanism
- *  is moving toward it and already counts within a few inches or degrees of it.
+ *  is moving toward it, already counts within a few inches or degrees of it, and the switch
+ *  stays pressed for three loops.
  *  THIS CORRECTS ONE DIRECTION ONLY. A mechanism that is nearer to the switch than it
  *  counts reaches the switch, and is corrected. One that is farther away than it counts
  *  stops short of the switch, and stays wrong, with every target off by as much. One that is
@@ -98,7 +99,8 @@ package frc.robot;
  *    import edu.wpi.first.wpilibj.DigitalInput;
  *    import frc.robot.util.HomeSwitch;
  *    private final DigitalInput limit = new DigitalInput(DIO_PORT);
- *    // The place of the switch, how much it may correct, and true: it is at the lower end.
+ *    // The start position; the largest error of the count plus the distance at which the
+ *    // switch closes (0.6 in + 0.4 in); and true: the switch is at the lower end.
  *    private final HomeSwitch home = new HomeSwitch(NORMALLY_OPEN, 0.0, 1.0, true);
  *    private final Alert switchDisagrees = new Alert("The elevator's count and its limit switch do not agree about "
  *        + "whether it is at its start position. Check the switch. If it is fine, the count is wrong: put the "
@@ -188,8 +190,8 @@ package frc.robot;
  *  6) REV Through Bore ABSOLUTE ENCODER  (duty-cycle on a DIO)
  * ---------------------------------------------------------------------------
  *  Integration: absolute shaft angle - use it to SEED a mechanism's position at
- *  boot so an arm/turret/wrist knows its true angle without a homing move (then
- *  delete that mechanism's boot-seed to START_ANGLE). For REPLAY, log the angle.
+ *  boot so an arm/turret/wrist knows its true angle without a homing move. Keep the
+ *  BootSeed lines, and seed after them. For REPLAY, log the angle.
  *  Change: DIO_PORT; OFFSET_ROTATIONS (reading with the mechanism at 0).
  *  Only for an encoder that turns 1:1 with the mechanism, and for a travel well below
  *  360 degrees: with more, two places give the same reading. The shipped turret (-180 to
@@ -206,9 +208,13 @@ package frc.robot;
  *    }
  *    // Seed at boot, but only from a real reading. It needs a moment after power-up, and
  *    // an encoder that is not there reads a number, too:
- *    //   if (throughBore.isConnected()) { motor.setPosition(angleDegrees() / 360.0); }
+ *    //   seeded = throughBore.isConnected();
+ *    //   if (seeded) { motor.setPosition(angleDegrees() / 360.0); }
  *    //   else { DriverStation.reportError("No through-bore encoder", false); }
- *    // Without a seed the mechanism must not move: let noZeroAtBoot be true in its inputs.
+ *    // Without a seed the mechanism must not move. In updateInputs(), replace gaveNoPosition:
+ *    //   inputs.noZeroAtBoot = !seeded;
+ *    // BootSeed can still say in the console that the mechanism stays off. The encoder
+ *    // overrules it. Delete the method of this mechanism in BootSeedCallersTest.
  *
  * ---------------------------------------------------------------------------
  *  7) CTRE CANcoder  (CAN absolute encoder)
