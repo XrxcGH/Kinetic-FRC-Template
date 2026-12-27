@@ -46,7 +46,7 @@ public class Module {
     private double lastSampleTime = Double.NaN;
     // For each sample: the part of the step that is believed, but can still turn out to be a
     // restart, because the report can come later than the wrong count (see OdometryReplay).
-    private double[] doubtfulRad = new double[0];
+    private double[] doubtfulMeters = new double[0];
     private final Alert driveRestartedAlert;
 
     public Module(ModuleIO io, int index) {
@@ -107,7 +107,7 @@ public class Module {
     private void dropImpossibleSteps() {
         double[] raw = inputs.odometryDrivePositionsRad;
         drivePositionsRad = new double[raw.length];
-        doubtfulRad = new double[raw.length];
+        doubtfulMeters = new double[raw.length];
         if (inputs.driveRestarted) {
             loopsAfterRestart = LOOPS_AFTER_RESTART;
         }
@@ -127,7 +127,7 @@ public class Module {
                     driveOffsetRad -= step;
                     driveRestartedAlert.set(true);
                 } else if (Math.abs(step) > possibleRad(Constants.LOOP_PERIOD_SECS) && !explained) {
-                    doubtfulRad[i] = step;
+                    doubtfulMeters[i] = step * Resolved.Swerve.wheelRadiusMeters();
                 }
             }
             lastRawRad = raw[i];
@@ -157,9 +157,7 @@ public class Module {
     public boolean hasDriveRestarted() { return inputs.driveRestarted; }
 
     /** For each odometry sample, the meters of its step that can still turn out to be a restart. */
-    public double[] getOdometryDoubtfulMeters() {
-        return Arrays.stream(doubtfulRad).map(rad -> rad * Resolved.Swerve.wheelRadiusMeters()).toArray();
-    }
+    public double[] getOdometryDoubtfulMeters() { return doubtfulMeters; }
 
     /** A late report came, and the step was taken out of the pose. */
     public void noteStepTakenBack() { driveRestartedAlert.set(true); }

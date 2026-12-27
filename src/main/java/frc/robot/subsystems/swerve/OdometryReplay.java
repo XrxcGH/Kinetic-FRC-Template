@@ -36,18 +36,18 @@ final class OdometryReplay {
         private Rotation2d headingInPose; // the heading that the poses have seen last
 
         State(Rotation2d heading, Rotation2d gyroOffset, Rotation2d wheelRotation,
-                Collection<Rotation2d> headingOverWheels, Pose2d pose, Pose2d wheelOnlyPose) {
+                Collection<Rotation2d> headingOverWheels, Pose2d pose, Pose2d wheelOnlyPose, Rotation2d headingInPose) {
             this.heading = heading;
             this.gyroOffset = gyroOffset;
             this.wheelRotation = wheelRotation;
             this.headingOverWheels = new ArrayDeque<>(headingOverWheels);
             this.pose = pose;
             this.wheelOnlyPose = wheelOnlyPose;
-            headingInPose = heading;
+            this.headingInPose = headingInPose;
         }
 
         private State copy() {
-            return new State(heading, gyroOffset, wheelRotation, headingOverWheels, pose, wheelOnlyPose);
+            return new State(heading, gyroOffset, wheelRotation, headingOverWheels, pose, wheelOnlyPose, headingInPose);
         }
 
         private void move(Twist2d wheels) {
@@ -137,6 +137,7 @@ final class OdometryReplay {
     private State start; // everything before the first event; null while no step is in doubt
     private int loops = 0;
     private int lastDoubt = 0;
+    private double doubtSince; // when the first step that is in doubt came, in seconds
 
     OdometryReplay(SwerveDriveKinematics kinematics, int headingsToRemember) {
         this.kinematics = kinematics;
@@ -162,9 +163,10 @@ final class OdometryReplay {
     }
 
     /** A step came that can still turn out to be wrong. {@code before} is everything just before it. */
-    void doubt(State before) {
+    void doubt(State before, double time) {
         if (start == null) {
             start = before;
+            doubtSince = time;
         }
         lastDoubt = loops;
     }
@@ -174,6 +176,9 @@ final class OdometryReplay {
             events.addLast(new Noted(loops, event));
         }
     }
+
+    /** A camera frame from before the step did not see it, so it repairs nothing of it. */
+    boolean isOlderThanTheStep(double frameTime) { return start != null && frameTime < doubtSince; }
 
     void step(SwerveModulePosition[] deltas, double[] doubtfulMeters, Rotation2d gyroYaw) {
         note(new Step(deltas.clone(), doubtfulMeters.clone(), gyroYaw));

@@ -109,6 +109,7 @@ public class Swerve implements Subsystem {
     private final SwerveDriveOdometry odometryOnly;
 
     private Rotation2d rawGyroRotation = new Rotation2d(); // the gyro's yaw plus gyroOffset, or from the wheels
+    private Rotation2d headingInPose = new Rotation2d(); // the last rawGyroRotation that the pose estimator got
     private Rotation2d gyroOffset = new Rotation2d();
     private boolean usingGyro = false;
     private boolean gyroSeen = false;
@@ -125,6 +126,7 @@ public class Swerve implements Subsystem {
     private final Deque<Rotation2d> headingOverWheels = new ArrayDeque<>();
     private final OdometryReplay odometryReplay = new OdometryReplay(kinematics, LOOPS_TO_REMEMBER);
     private double[] doubtfulMeters = new double[4]; // of samples that are not in the pose yet
+    private int poseRepairs = 0;
     private boolean wheelsKnow = true; // all wheels have answered since the gyro was used last
     private final Alert gyroCameBackAlert = new Alert("", AlertType.kWarning);
     private final Alert forwardNotSetAlert = new Alert(
@@ -506,7 +508,7 @@ public class Swerve implements Subsystem {
                 inDoubt |= doubtful[m] != 0.0;
             }
             if (inDoubt) {
-                odometryReplay.doubt(odometryState());
+                odometryReplay.doubt(odometryState(), sampleTimestamps[i]);
             }
             Rotation2d wheelTurn = new Rotation2d(kinematics.toTwist2d(deltas).dtheta);
             wheelRotation = wheelRotation.plus(wheelTurn);
@@ -524,8 +526,7 @@ public class Swerve implements Subsystem {
                 odometryReplay.step(deltas, doubtful, null);
             }
             lastModulePositions = positions;
-            poseEstimator.updateWithTime(sampleTimestamps[i], rawGyroRotation, positions);
-            odometryOnly.update(rawGyroRotation, positions);
+            updatePoses(sampleTimestamps[i]);
         }
         // A module can have more samples than the others. Their distance comes in the next loop.
         for (int m = 0; m < 4; m++) {
@@ -538,8 +539,7 @@ public class Swerve implements Subsystem {
         if (gyroReturns) {
             takeBackGyro();
             if (sampleCount > 0) { // so that the pose has the right heading in this loop already
-                poseEstimator.updateWithTime(sampleTimestamps[sampleCount - 1], rawGyroRotation, lastModulePositions);
-                odometryOnly.update(rawGyroRotation, lastModulePositions);
+                updatePoses(sampleTimestamps[sampleCount - 1]);
                 odometryReplay.headingIntoPose();
             }
         }
@@ -579,6 +579,13 @@ public class Swerve implements Subsystem {
         if (commandedToMove && loopsSinceCommand >= LOOPS_WITHOUT_COMMAND) {
             stop();
         }
+    }
+
+    /** Moves both poses to the wheel positions and the heading of now. */
+    private void updatePoses(double time) {
+        poseEstimator.updateWithTime(time, rawGyroRotation, lastModulePositions);
+        odometryOnly.update(rawGyroRotation, lastModulePositions);
+        headingInPose = rawGyroRotation;
     }
 
     /** Every method that drives the wheels calls this, so periodic() knows somebody still drives. */
@@ -914,6 +921,7 @@ public class Swerve implements Subsystem {
         Pose2d shifted = new Pose2d(pose.getTranslation().plus(shift), pose.getRotation());
         odometryReplay.shifted(pose, shifted, part, 0.0);
         poseEstimator.resetPosition(rawGyroRotation, lastModulePositions, shifted);
+        headingInPose = rawGyroRotation;
     }
 
     public void resetPose(Pose2d pose) {
@@ -925,13 +933,18 @@ public class Swerve implements Subsystem {
         headingSet = true;
         headingSetWithoutGyro |= !usingGyro;
         headingOverWheels.clear(); // a gyro restart must not go back behind this
+        setPoses(pose, pose);
+    }
+
+    private void setPoses(Pose2d pose, Pose2d wheelOnlyPose) {
         poseEstimator.resetPosition(rawGyroRotation, lastModulePositions, pose);
-        odometryOnly.resetPosition(rawGyroRotation, lastModulePositions, pose);
+        odometryOnly.resetPosition(rawGyroRotation, lastModulePositions, wheelOnlyPose);
+        headingInPose = rawGyroRotation;
     }
 
     private OdometryReplay.State odometryState() {
         return new OdometryReplay.State(rawGyroRotation, gyroOffset, wheelRotation, headingOverWheels,
-            getPose(), odometryOnly.getPoseMeters());
+            getPose(), odometryOnly.getPoseMeters(), headingInPose);
     }
 
     /** A drive motor says that it restarted. If its wrong count came earlier, that is taken out again. */
@@ -946,9 +959,12 @@ public class Swerve implements Subsystem {
         wheelRotation = state.wheelRotation;
         headingOverWheels.clear();
         headingOverWheels.addAll(state.headingOverWheels);
-        poseEstimator.resetPosition(rawGyroRotation, lastModulePositions, state.pose);
-        odometryOnly.resetPosition(rawGyroRotation, lastModulePositions, state.wheelOnlyPose);
+        setPoses(state.pose, state.wheelOnlyPose);
+        poseRepairs++;
     }
+
+    /** How often a late restart report has moved the pose. What the tags said about the pose before is then out of date. */
+    public int getPoseRepairs() { return poseRepairs; }
 
     /**
      * Zero the heading so the robot's current facing becomes the DRIVER's
@@ -1141,8 +1157,9 @@ public class Swerve implements Subsystem {
         Pose2d before = getPose();
         poseEstimator.addVisionMeasurement(visionPose, timestampSeconds, stdDevs);
         // The estimator goes this part of the way to what the camera sees.
-        odometryReplay.shifted(before, getPose(), ODOMETRY_STD_DEV / (ODOMETRY_STD_DEV + stdDevs.get(0, 0)),
-            ODOMETRY_STD_DEV / (ODOMETRY_STD_DEV + stdDevs.get(2, 0)));
+        boolean old = odometryReplay.isOlderThanTheStep(timestampSeconds);
+        odometryReplay.shifted(before, getPose(), old ? 0.0 : ODOMETRY_STD_DEV / (ODOMETRY_STD_DEV + stdDevs.get(0, 0)),
+            old ? 0.0 : ODOMETRY_STD_DEV / (ODOMETRY_STD_DEV + stdDevs.get(2, 0)));
         if (stdDevs.get(2, 0) >= IGNORED_HEADING) {
             return;
         }

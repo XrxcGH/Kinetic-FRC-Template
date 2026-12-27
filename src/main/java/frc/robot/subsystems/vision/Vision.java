@@ -78,6 +78,7 @@ public class Vision {
     private Pose2d lastJumpPose = new Pose2d();
     private double lastJumpTime = Double.NEGATIVE_INFINITY;
     private boolean jumpsWhileDisabled = false;
+    private int poseRepairs = 0; // of the swerve, when the last frame was judged
     private int snapCount = 0;
 
     // ------------------------------------------------------------------
@@ -280,11 +281,13 @@ public class Vision {
         // Where the estimator already thinks the robot is, read ONCE so every
         // camera this loop is judged against the same belief.
         Pose2d currentPose = swerve.getPose();
-        if (disabled != jumpsWhileDisabled) {
+        if (disabled != jumpsWhileDisabled || poseRepairs != swerve.getPoseRepairs()) {
             // The two modes trust different things (see snapToTags), so do not mix their frames.
+            // After a repair by the swerve, the frames before it were compared with a wrong pose.
             agreeingJumps = 0;
             easing = false;
             jumpsWhileDisabled = disabled;
+            poseRepairs = swerve.getPoseRepairs();
         }
         List<Pose2d> accepted = new ArrayList<>();
         List<Pose2d> rejected = new ArrayList<>();
