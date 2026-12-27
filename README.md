@@ -1089,7 +1089,7 @@ different failure and tune gains:
 |---|---|---|
 | **Straight 3m** | drive +X 3 m, no rotation | ends off to a side: module offset, steer direction, or drift; overshoots the 3 m: translation `kP` |
 | **Strafe 2m** | pure +Y strafe | curls or under/over-shoots: module direction or offset error |
-| **Rotate In Place** | about stationary, rotate 270° | overshoot or oscillation: rotation `kP`/`kD`; wrong amount: gyro |
+| **Rotate In Place** | turn 270° counterclockwise while creeping 0.5 m forward, in about 3 s | overshoot or oscillation: rotation `kP`/`kD`; wrong amount: gyro |
 | **Drive And Spin** | drive 3 m while spinning 360° | wobble or lag: holonomic controller gains, drive feedforward, or steer response |
 | **Square** | 3 m square back to start | does not return to start: odometry error from wheel size, module positions, or gyro drift |
 | **Accel Sprint** | 4 m at high acceleration | brownouts or cannot keep up: current limits, `kA`, wheel COF, or top speed |
@@ -1188,7 +1188,7 @@ Among them:
   **`GyroAlertTest`**.
 
 A GitHub Actions workflow ([.github/workflows/build.yml](.github/workflows/build.yml))
-runs `./gradlew build` on Windows and on Linux, and the tests with two other sets of
+runs `./gradlew build` on Windows and on Linux, and the tests with three other sets of
 hardware, on every push and pull request. Tests fork one JVM per
 class because simulated CAN devices reject duplicate IDs within a process.
 
@@ -1259,6 +1259,8 @@ before you trust them:
   one turn of the motor more (18 degrees for a turret at 20:1), because a TalonFX does not
   always start to count at 0. Turn the whole robot off and on instead, with every mechanism
   in its start position. All the rules are in a table at the top of `util/BootSeed.java`.
+- **A robot that is turned on with a mechanism away from its start position.** The motor
+  controller counts from 0 wherever it stands, so it gets a wrong zero, and no alert says so.
 - **The first deploy of 1.0.1.** Older code wrote no notes. Put every mechanism in its start
   position, and turn the robot off and on after that deploy, before you enable.
 - **A motor controller that loses power while no robot code runs**, for example during a
@@ -1280,6 +1282,12 @@ before you trust them:
 - **A robot that is pushed while its gyro is gone.** If the gyro comes back near 0 and
   more than 20 degrees from what the wheels say, the robot takes that for a restart, and
   keeps "forward" where the wheels put it. Press the left bumper if it is wrong.
+- **A heading that is set while the gyro is gone.** It stays when the gyro comes back, and only
+  the wheels have counted since it was set. They slip, so after a long drive without the gyro
+  "forward" can be far off: 58 degrees on average in a simulation of 30 s of hard turning with
+  up to 5% slip. The gyro cannot correct that, because it does not know how much of its turn
+  came before the heading was set. A warning says so. Check that forward is still forward. If it
+  is not, point the robot away from the driver and press the left bumper.
 - **Loop time.** The overrun alert measures everything that the robot code does in a loop,
   but not the writing of the log. `LoggedRobot/FullCycleMS` in the log has both.
 - **How far the robot rolls after an auto was stopped.** The simulated numbers are next to
@@ -1346,6 +1354,20 @@ a place of its own for scoring, `applyState` must also wait for its `isAtTarget(
 the piece is let go, beside the elevator, the arm, and the wrist; `HoldStillTest` says
 `not arrived` when that is missing. Telemetry of its own goes into `Dashboard`.
 
+**Give a copy its own name in every one of these strings.** For a copy of the arm they are:
+
+- `"Arm"` in `BootSeed.talonFX(...)`, `BootSeed.spark(...)`, and `BootSeed.gaveNoPosition(...)`,
+  in `ArmIOTalonFX` and `ArmIONeo`. Use the same name in all of them.
+- `"arm"` in `new ZeroWatch(...)`, in `Arm`. The same name again; capitals do not matter.
+- `"Arm"` in `getName()`, `Logger.processInputs(...)`, and `new TravelLimits(...)`, and every
+  `"Arm/..."` key of a live value or a log output.
+- `"Arm"` and the `"Arm/..."` keys in its lines in `Backends`, `HardwareSelection`, and `LiveRanges`.
+- `"Arm"` in the console messages and in the names for `tryUntilOk` and `warnIfUnlicensed`.
+
+When two motors use one name in `BootSeed`, both mechanisms stay switched off, and an alert says
+so. Correct the name and deploy. The copy is new to the robot then, so put it in its start
+position, and turn the whole robot off and on.
+
 **Remove:** delete the package, its field, IO choice, and state handling in
 `RobotContainer`, `Backends`, and `Superstructure`, its `Dashboard` lines, its entries in
 `HardwareSelection`, `Resolved`, and `LiveRanges`, and its `Constants` section.
@@ -1360,7 +1382,8 @@ the piece is let go, beside the elevator, the arm, and the wrist; `HoldStillTest
 - `SparkRestartTest` has one line for each SPARK. Add or delete yours.
 - Some tests are about one mechanism: `ElevatorSimTest`, `ElevatorSysIdTest`,
   `IntakeJamTest`, `ShootingGateTest`, `ShotRefusalTest`, `StartAngleTest`,
-  `TravelLimitsTest`, `TurretDeviceTest`, and single methods in `ControllerRestartTest`,
+  `TravelLimitsTest`, `TurretDeviceTest`, and single methods in `BootSeedCallersTest`,
+  `ControllerRestartTest`,
   `DashboardAlertsTest`, `DerivedValuesTest`, `HardwareComboMatrixTest`,
   `HardwareValidationTest`, `HoldStillTest`, `NobodyDrivesTest`, `OverrideRuleTest`, and
   `SysIdHoldTest`. When you remove it, delete them, or let them use another one.
