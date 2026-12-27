@@ -1011,8 +1011,9 @@ path: Example Path
 action: Aim
 action: Shoot
 action: Wait(0.5)
-choreo: Demo
 ```
+
+A Choreo trajectory is `choreo: <name>`.
 
 The robot publishes what it actually has to pick from (`/Auto/_Available/Paths`,
 `/Auto/_Available/Choreo`, `/Auto/_Available/Actions`) and, in
@@ -1050,6 +1051,18 @@ somewhere nobody expects, so:
 - If a step throws an error, the auto stops, the Driver Station shows the error, and
   teleop works as usual.
 - If the auto's files cannot be read, it does not run, and an alert names the auto.
+- **The paths of an auto must join**: each one starts where the one before it ends. If
+  there is more than 1 m between them (the same number), the auto does not run, and an
+  alert names the two paths. A composed routine then says `WILL NOT RUN`. PathPlanner
+  does not warn you, and the robot would drive the gap in a straight line, whatever is
+  in the way. Make them face the same way too, or the next path begins with a turn.
+- The robot cannot check a path that follows an action that drives, or a path that may
+  be cut short (in a race group, or beside the deadline of a deadline group). Look at
+  those yourself. A named command that drives, or that sets the pose, must require the
+  swerve, or the check takes it for one that does not move the robot.
+- If something pushes the robot off its path, it goes back at no more than 1.5 m/s
+  (`AutoConstants.MAX_PATH_CORRECTION_MPS`) on top of the speed of the path. It does not
+  look for a way around anything.
 - Enabling moves no mechanism, so an auto drives with the elevator and the arm where
   they were left. A raised robot can tip. If your robot needs it, **begin the routine
   with a stow action** (`Hold`, or `Idle` without a piece). An alert names every
@@ -1077,7 +1090,7 @@ different failure and tune gains:
 | **Drive And Spin** | drive 3 m while spinning 360° | wobble or lag: holonomic controller gains, drive feedforward, or steer response |
 | **Square** | 3 m square back to start | does not return to start: odometry error from wheel size, module positions, or gyro drift |
 | **Accel Sprint** | 4 m at high acceleration | brownouts or cannot keep up: current limits, `kA`, wheel COF, or top speed |
-| **Full Suite** | straight, strafe, rotate, square, with pauses | a quick end-to-end sanity sweep |
+| **Full Suite** | straight, strafe, rotate, square, with pauses, and a drive back to the start of the next one | a quick end-to-end sanity sweep |
 
 Run **Straight 3m** and **Rotate In Place** first to dial translation and rotation
 `kP` in `AutoConstants`, then **Square** to validate odometry, then the rest.
