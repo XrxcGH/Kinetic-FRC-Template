@@ -50,20 +50,25 @@ class HomeSwitchTest {
 
     /** The elevator stands higher than it counts, so it stops above the switch and is never corrected. */
     @Test
-    void itSaysWhenTheSwitchIsMissingAtTheStart() {
+    void itSaysWhenTheSwitchAndTheCountDisagree() {
         HomeSwitch home = new HomeSwitch(true, 0.0, 1.0, true);
         for (int i = 0; i < 100; i++) {
             home.justReached(true, 5.0);
         }
-        assertEquals(false, home.isMissingAtStart(), "raised");
+        assertEquals(false, home.disagrees(), "raised");
         for (int i = 0; i < 49; i++) {
             home.justReached(true, 0.2);
-            assertEquals(false, home.isMissingAtStart(), "it may still be on its way");
+            assertEquals(false, home.disagrees(), "it may still be on its way");
         }
         home.justReached(true, 0.2);
-        assertEquals(true, home.isMissingAtStart());
+        assertEquals(true, home.disagrees());
         home.justReached(false, 0.1);
-        assertEquals(false, home.isMissingAtStart(), "pressed");
+        assertEquals(false, home.disagrees(), "pressed");
+        // It counts too far away to be corrected, so it would push on its hard stop.
+        for (int i = 0; i < 50; i++) {
+            assertEquals(false, home.justReached(false, 5.0));
+        }
+        assertEquals(true, home.disagrees(), "pressed, and it counts 5");
     }
 
     @Test

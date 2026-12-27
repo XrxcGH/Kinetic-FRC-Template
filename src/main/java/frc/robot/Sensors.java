@@ -89,9 +89,9 @@ package frc.robot;
  *  is moving toward it and already counts within a few inches or degrees of it.
  *  THIS CORRECTS ONE DIRECTION ONLY. A mechanism that is nearer to the switch than it
  *  counts reaches the switch, and is corrected. One that is farther away than it counts
- *  stops short of the switch, and stays wrong, with every target off by as much. The code
- *  cannot repair that, so the alert below tells you. It also finds a normally open switch
- *  with a broken wire.
+ *  stops short of the switch, and stays wrong, with every target off by as much. One that is
+ *  off by more than HomeSwitch may correct stays wrong too, and can push on its hard stop. The
+ *  code cannot repair that, so the alert below tells you. It also finds a broken wire.
  *
  *    import edu.wpi.first.wpilibj.Alert;
  *    import edu.wpi.first.wpilibj.Alert.AlertType;
@@ -100,13 +100,13 @@ package frc.robot;
  *    private final DigitalInput limit = new DigitalInput(DIO_PORT);
  *    // The place of the switch, how much it may correct, and true: it is at the lower end.
  *    private final HomeSwitch home = new HomeSwitch(NORMALLY_OPEN, 0.0, 1.0, true);
- *    private final Alert notAtSwitch = new Alert("The elevator counts that it is at its start position, but the "
- *        + "limit switch is not pressed. Check the switch. If it is fine, the count is wrong: put the elevator in "
- *        + "its start position, and turn the whole robot off and on.", AlertType.kWarning);
+ *    private final Alert switchDisagrees = new Alert("The elevator's count and its limit switch do not agree about "
+ *        + "whether it is at its start position. Check the switch. If it is fine, the count is wrong: put the "
+ *        + "elevator in its start position, and turn the whole robot off and on.", AlertType.kWarning);
  *    // in Superstructure.periodic(), after the mechanisms:
  *    //   boolean reached = home.justReached(limit.get(), elevator.getPositionInches());
  *    //   if (reached && !elevator.isZeroLost()) { elevator.resetEncoder(); } // or arm, wrist
- *    //   notAtSwitch.set(home.isMissingAtStart());
+ *    //   switchDisagrees.set(home.disagrees());
  *    // resetEncoder() sets the ELEVATOR to 0, and the ARM and WRIST to START_ANGLE, so
  *    // the switch must be where the mechanism rests at power-up. Never call only
  *    // io.resetPosition(): the zero check then takes the jump for a lost zero.

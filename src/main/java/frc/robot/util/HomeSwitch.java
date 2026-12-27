@@ -10,7 +10,8 @@ package frc.robot.util;
  * for example after a chain has jumped a tooth. It is not for finding a lost zero.
  *
  * <p>It corrects one direction only. A mechanism that is farther from the switch than it counts
- * stops before it reaches the switch. {@link #isMissingAtStart} finds that, for an alert.
+ * stops before it reaches the switch. {@link #disagrees} finds that, for an alert, and also a
+ * count that is too far off to be corrected.
  */
 public final class HomeSwitch {
     private static final int LOOPS_TO_ARRIVE = 50; // 1 s: it counts "nearly there" a little before the switch
@@ -22,7 +23,7 @@ public final class HomeSwitch {
     private boolean wasPressed;
     private boolean towardSwitch = false; // on its last movement
     private double lastPosition = Double.NaN;
-    private int loopsWithoutSwitch = 0;
+    private int loopsApart = 0;
 
     /**
      * @param normallyOpen the kind of switch, wired between signal and ground
@@ -49,13 +50,14 @@ public final class HomeSwitch {
         if (position != lastPosition) { // otherwise no new reading came, or it stands still
             towardSwitch = below ? position < lastPosition : position > lastPosition; // false in the first loop
         }
-        boolean reached = pressed && !wasPressed && towardSwitch && Math.abs(position - start) <= within;
-        loopsWithoutSwitch = !pressed && Math.abs(position - start) <= within ? loopsWithoutSwitch + 1 : 0;
+        boolean near = Math.abs(position - start) <= within;
+        boolean reached = pressed && !wasPressed && towardSwitch && near;
+        loopsApart = pressed != near ? loopsApart + 1 : 0;
         wasPressed = pressed;
         lastPosition = position;
         return reached;
     }
 
-    /** True when it has counted for a second that it is nearly at the switch, and the switch is not pressed. */
-    public boolean isMissingAtStart() { return loopsWithoutSwitch >= LOOPS_TO_ARRIVE; }
+    /** True when for a second only one of the two has said that the mechanism is at the switch: its count, or the switch. */
+    public boolean disagrees() { return loopsApart >= LOOPS_TO_ARRIVE; }
 }
