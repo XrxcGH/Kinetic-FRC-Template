@@ -214,9 +214,10 @@ public class Arm {
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("ArmConstants.SUPPLY_CURRENT_LIMIT")
-            .describe("How much current the arm may draw from the battery. Protects the "
+            .describe(Resolved.currentLimitText("Arm/SupplyCurrentLimit",
+                    "How much current the arm may draw from the battery. Protects the "
                     + "battery and the breaker, not the motor. Takes effect the next time the "
-                    + "robot is disabled.")
+                    + "robot is disabled."))
             .build());
     private final LoggedTunableNumber statorCurrentLimit = new LoggedTunableNumber(
         TunableSpec.number("Arm/StatorCurrentLimit", Resolved.Arm.statorCurrentLimit())
@@ -227,10 +228,11 @@ public class Arm {
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("ArmConstants.STATOR_CURRENT_LIMIT")
-            .describe("The limit that protects the motor and gearbox when the arm runs into "
+            .describe(Resolved.currentLimitText("Arm/StatorCurrentLimit",
+                    "The limit that protects the motor and gearbox when the arm runs into "
                     + "its hard stop. Lower it if the motor gets hot; raise it only if the "
                     + "arm cannot lift itself. Takes effect the next time the robot is "
-                    + "disabled.")
+                    + "disabled."))
             .build());
     private final LoggedTunableNumber minAngle = new LoggedTunableNumber(
         TunableSpec.number("Arm/MinAngle", ArmConstants.MIN_ANGLE)

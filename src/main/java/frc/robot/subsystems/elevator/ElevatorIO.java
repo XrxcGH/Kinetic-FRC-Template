@@ -57,7 +57,8 @@ public interface ElevatorIO {
      * runs: a current limit is what stops a jammed carriage cooking its motors,
      * and moving it under a moving mechanism changes how hard that mechanism is
      * allowed to push mid-push. On a NEO the single smart current limit does the
-     * stator limit's job, so that IO ignores the supply argument (see ArmIONeo).
+     * stator limit's job, but it is set by the supply argument, and that IO
+     * ignores the stator one (see ArmIONeo).
      */
     default void setCurrentLimits(double supplyAmps, double statorAmps) {}
 

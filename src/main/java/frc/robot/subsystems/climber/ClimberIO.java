@@ -33,8 +33,8 @@ public interface ClimberIO {
      * marked {@code unsafeWhileEnabled()}, so the robot is disabled when this
      * runs - which on a climber is the whole point, because "enabled" is when the
      * robot is hanging off it. On a NEO the single smart current limit already
-     * acts on motor current, so that IO uses the stator number and ignores the
-     * supply one (see {@link ClimberIONeo}).
+     * acts on motor current. It is set by the supply number, and that IO ignores
+     * the stator one (see {@link ClimberIONeo}).
      */
     default void setCurrentLimits(double supplyAmps, double statorAmps) {}
 

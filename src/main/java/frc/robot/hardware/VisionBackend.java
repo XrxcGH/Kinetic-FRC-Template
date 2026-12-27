@@ -1,8 +1,8 @@
 package frc.robot.hardware;
 
 /**
- * The vision backends. The behavior flags that RobotContainer hard-codes today
- * live here, so a backend swap is one constant.
+ * The vision backends, and what each one needs and offers, so a backend swap is
+ * one constant.
  */
 public enum VisionBackend {
     /** Limelight, through the vendored LimelightHelpers (no vendordep). */

@@ -108,6 +108,44 @@ class HardwareValidationTest {
         assertWarning(HardwareValidation.check(neo.build()), "SwerveConstants.DRIVE_kV", "type 0.136");
     }
 
+    /** Without the right one the turret lags behind a moving aim, and SHOOT holds the piece. */
+    @Test
+    void aTurretKvFromAnotherRobotWarnsToo() {
+        assertTrue(HardwareValidation.check(base().build()).warnings().stream()
+            .noneMatch(p -> p.field().equals("TurretConstants.kV")));
+        HardwareSelection.Builder b = base();
+        b.mechanism("Turret", t -> t.withGearRatio(40.0));
+        assertWarning(HardwareValidation.check(b.build()), "TurretConstants.kV", "TurretConstants.kP by the same factor");
+    }
+
+    @Test
+    void aBootErrorStopsTheRobotCode() {
+        HardwareSelection.Builder b = base();
+        b.driveMotor = Motor.NEO_550;
+        var stop = assertThrows(IllegalStateException.class, () -> HardwareStartup.check(Resolved.of(b.build()), false));
+        assertTrue(stop.getMessage().contains("NEO_550"), stop.getMessage());
+    }
+
+    /** A SPARK has one limit, and the dashboard must not send a student with a hot motor to the other one. */
+    @Test
+    void theCurrentLimitTextsFitTheMotorController() {
+        HardwareSelection.Builder b = base();
+        for (var m : ReferenceRobot.selection().mechanisms()) {
+            b.mechanism(m.name(), x -> x.withMotor(Motor.NEO));
+        }
+        Resolved neo = Resolved.of(b.build());
+        for (var m : ReferenceRobot.selection().mechanisms()) {
+            String supply = m.typed().get(Quantity.SUPPLY_LIMIT).key();
+            String stator = m.typed().get(Quantity.STATOR_LIMIT).key();
+            assertEquals("text", ReferenceRobot.resolved().limitText(supply, "text"), "a TalonFX has both");
+            assertEquals("text", ReferenceRobot.resolved().limitText(stator, "text"));
+            assertTrue(neo.limitText(supply, "text").contains("protects the motor"), supply);
+            assertTrue(neo.limitText(stator, "text").contains("Does NOTHING"), stator);
+            assertTrue(neo.limitText(stator, "text").contains(supply), stator + " names the one that works");
+        }
+        assertTrue(neo.limitText("Intake/RollerSupplyCurrentLimit", "").contains("Intake/StallCurrent"));
+    }
+
     @Test
     void aRobotWithoutLightsIsAllowed() {
         HardwareSelection.Builder b = base();

@@ -146,9 +146,10 @@ public class Climber {
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("ClimberConstants.SUPPLY_CURRENT_LIMIT")
-            .describe("How much current the winch may draw from the battery. A climb pulls "
+            .describe(Resolved.currentLimitText("Climber/SupplyCurrentLimit",
+                    "How much current the winch may draw from the battery. A climb pulls "
                     + "hard, so this is set higher than most mechanisms. Takes effect the next "
-                    + "time the robot is disabled.")
+                    + "time the robot is disabled."))
             .build());
     private final LoggedTunableNumber statorCurrentLimit = new LoggedTunableNumber(
         TunableSpec.number("Climber/StatorCurrentLimit", Resolved.Climber.statorCurrentLimit())
@@ -159,10 +160,11 @@ public class Climber {
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("ClimberConstants.STATOR_CURRENT_LIMIT")
-            .describe("The limit that decides how hard the winch can pull. A robot hanging off "
+            .describe(Resolved.currentLimitText("Climber/StatorCurrentLimit",
+                    "The limit that decides how hard the winch can pull. A robot hanging off "
                     + "the bar is a nearly stalled motor, so this is the number that has to be "
                     + "big enough to lift the robot and small enough not to cook the motor "
-                    + "doing it. Takes effect the next time the robot is disabled.")
+                    + "doing it. Takes effect the next time the robot is disabled."))
             .build());
     private final LoggedTunableNumber minPosition = new LoggedTunableNumber(
         TunableSpec.number("Climber/MinPosition", ClimberConstants.MIN_POSITION)

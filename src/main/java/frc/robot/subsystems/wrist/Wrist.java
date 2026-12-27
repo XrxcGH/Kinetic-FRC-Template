@@ -212,9 +212,10 @@ public class Wrist {
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("WristConstants.SUPPLY_CURRENT_LIMIT")
-            .describe("How much current the wrist may draw from the battery. Protects the "
+            .describe(Resolved.currentLimitText("Wrist/SupplyCurrentLimit",
+                    "How much current the wrist may draw from the battery. Protects the "
                     + "battery and the breaker, not the motor. Takes effect the next time the "
-                    + "robot is disabled.")
+                    + "robot is disabled."))
             .build());
     private final LoggedTunableNumber statorCurrentLimit = new LoggedTunableNumber(
         TunableSpec.number("Wrist/StatorCurrentLimit", Resolved.Wrist.statorCurrentLimit())
@@ -225,10 +226,11 @@ public class Wrist {
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("WristConstants.STATOR_CURRENT_LIMIT")
-            .describe("The limit that protects the motor and gearbox when the wrist runs into "
+            .describe(Resolved.currentLimitText("Wrist/StatorCurrentLimit",
+                    "The limit that protects the motor and gearbox when the wrist runs into "
                     + "its hard stop. Lower it if the motor gets hot; raise it only if the "
                     + "wrist cannot hold a game piece up. Takes effect the next time the robot "
-                    + "is disabled.")
+                    + "is disabled."))
             .build());
     private final LoggedTunableNumber minAngle = new LoggedTunableNumber(
         TunableSpec.number("Wrist/MinAngle", WristConstants.MIN_ANGLE)

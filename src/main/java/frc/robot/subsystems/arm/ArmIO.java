@@ -63,7 +63,8 @@ public interface ArmIO {
      * Re-apply the current limits live (amps). Only ever reached from a tunable
      * marked {@code unsafeWhileEnabled()}, so the robot is disabled when this
      * runs. On a NEO the single smart current limit does the stator limit's job,
-     * so that IO ignores the supply argument (see {@link ArmIONeo}).
+     * but it is set by the supply argument, and that IO ignores the stator one
+     * (see {@link ArmIONeo}).
      */
     default void setCurrentLimits(double supplyAmps, double statorAmps) {}
 

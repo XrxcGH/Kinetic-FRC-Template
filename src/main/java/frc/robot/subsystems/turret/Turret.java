@@ -159,9 +159,10 @@ public class Turret {
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("TurretConstants.SUPPLY_CURRENT_LIMIT")
-            .describe("How much current the turret may draw from the battery. Protects the "
+            .describe(Resolved.currentLimitText("Turret/SupplyCurrentLimit",
+                    "How much current the turret may draw from the battery. Protects the "
                     + "battery and the breaker, not the motor. Takes effect the next time the "
-                    + "robot is disabled.")
+                    + "robot is disabled."))
             .build());
     private final LoggedTunableNumber statorCurrentLimit = new LoggedTunableNumber(
         TunableSpec.number("Turret/StatorCurrentLimit", Resolved.Turret.statorCurrentLimit())
@@ -172,9 +173,10 @@ public class Turret {
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("TurretConstants.STATOR_CURRENT_LIMIT")
-            .describe("The limit that protects the motor when the turret runs into the end of "
+            .describe(Resolved.currentLimitText("Turret/StatorCurrentLimit",
+                    "The limit that protects the motor when the turret runs into the end of "
                     + "its travel and sits there straining. Lower it if the motor gets hot. "
-                    + "Takes effect the next time the robot is disabled.")
+                    + "Takes effect the next time the robot is disabled."))
             .build());
     // These two ARE the wire wrap. Widening them while the turret is spinning is
     // how a wiring harness gets torn out, which is why the edit waits for the next

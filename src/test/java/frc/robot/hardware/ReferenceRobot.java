@@ -57,7 +57,7 @@ final class ReferenceRobot {
         mechanism(b, "EndEffector", 1.0, 1.0, AUTO, AUTO, Map.of(
             Quantity.SUPPLY_LIMIT, 30.0, Quantity.STATOR_LIMIT, 40.0));
         mechanism(b, "Turret", 20.0, 360.0, AUTO, AUTO, Map.of(
-            Quantity.KV, 0.0, Quantity.SUPPLY_LIMIT, 30.0, Quantity.STATOR_LIMIT, 40.0));
+            Quantity.KV, 2.4, Quantity.SUPPLY_LIMIT, 30.0, Quantity.STATOR_LIMIT, 40.0));
         mechanism(b, "Shooter", 1.0, 1.0, AUTO, AUTO, Map.of(
             Quantity.KV, 0.12, Quantity.SUPPLY_LIMIT, AUTO, Quantity.STATOR_LIMIT, 80.0));
         mechanism(b, "IntakePivot", 30.0, 360.0, 3.0, 0.175, Map.of(

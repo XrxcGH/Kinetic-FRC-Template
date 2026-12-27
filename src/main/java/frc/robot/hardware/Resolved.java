@@ -595,6 +595,31 @@ public final class Resolved {
         }
     }
 
+    /** What the dashboard says about the shipped robot's current limit {@code key}. */
+    public static String currentLimitText(String key, String onTalonFx) {
+        return shipped().limitText(key, onTalonFx);
+    }
+
+    /**
+     * A TalonFX has two limits, and {@code onTalonFx} describes the one under {@code key}. A
+     * SPARK has one, set by the supply field, so there the text says what each field does.
+     */
+    String limitText(String key, String onTalonFx) {
+        MechanismValues m = mechanismFor(key);
+        if (!resolvable(m.motor()) || !m.motor().controller().isSpark()) {
+            return onTalonFx;
+        }
+        String supplyKey = m.supplyCurrentLimit().key();
+        String jam = m.has(Quantity.STALL_CURRENT)
+            ? "A jammed motor pins at it, so keep " + m.stallCurrent().key() + " lower. " : "";
+        return key.equals(supplyKey)
+            ? "The one current limit of a SPARK (its smart current limit). It limits the motor's own current, so "
+                + "it protects the motor and gearbox. Lower it if the motor gets hot. " + jam + "Takes effect the "
+                + "next time the robot is disabled."
+            : "Does NOTHING on this robot. Its motor runs on a SPARK, which has only one current limit: "
+                + supplyKey + ". Change that one.";
+    }
+
     private static MechanismValues m(String name) { return shipped().mechanism(name); }
 
     /** The shipped elevator. Speeds in inches; kV per drum rotation. */
@@ -773,6 +798,9 @@ public final class Resolved {
         public static double supplyCurrentLimit() { return m("IntakeRoller").supplyCurrentLimit().value(); }
 
         public static double statorCurrentLimit() { return m("IntakeRoller").statorCurrentLimit().value(); }
+
+        /** The key of the limit that a jammed roller pins at. */
+        public static String appliedCurrentLimitKey() { return m("IntakeRoller").appliedCurrentLimit().key(); }
 
         /** The jam threshold, amps: typed, or a fraction of the limit the roller runs. */
         public static double stallCurrent() { return m("IntakeRoller").stallCurrent().value(); }

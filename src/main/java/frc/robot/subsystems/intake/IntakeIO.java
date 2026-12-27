@@ -55,8 +55,9 @@ public interface IntakeIO {
      * {@link #setPivotSoftLimits}. The roller's stator limit is load-bearing for
      * jam detection as well as for the motor: a wedged roller pins at that
      * number, and the stall threshold sits below it with headroom. On a NEO the
-     * single smart current limit already acts on motor current, so that IO uses
-     * the stator numbers and ignores the supply ones.
+     * single smart current limit already acts on motor current, and that IO sets
+     * it from the supply numbers and ignores the stator ones, so there a wedged
+     * roller pins at the supply number.
      */
     default void setCurrentLimits(double pivotSupplyAmps, double pivotStatorAmps,
             double rollerSupplyAmps, double rollerStatorAmps) {}

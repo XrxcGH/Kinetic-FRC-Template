@@ -313,14 +313,7 @@ public final class HardwareValidation {
         }
 
         // A kV is typed, so it does not follow a new motor or ratio by itself.
-        Value kV = sw.driveKv();
-        if (kV.source() == Source.TYPED && kV.hasSeed()
-                && Math.abs(kV.value() - kV.derived()) > KV_SEED_FRACTION * kV.derived()) {
-            warn(out, kV.field(), kV.field() + " " + fmt(kV.value()) + " is more than "
-                + Math.round(KV_SEED_FRACTION * 100) + "% from " + fmt(kV.derived()) + ", the datasheet number for "
-                + kV.basis() + ". If you changed the motor or the ratio, type " + fmt(kV.derived())
-                + " until you have measured your own with SysId.");
-        }
+        warnAboutKv(out, sw.driveKv(), " until you have measured your own with SysId.");
 
         // A typed max speed may sit below free speed (a measured value), never above it.
         Value speed = sw.maxLinearSpeedMps();
@@ -355,6 +348,15 @@ public final class HardwareValidation {
         if (moi.source() == Source.DERIVED) {
             warn(out, moi.field(), "ROBOT_MOI is the box estimate " + fmt(moi.value())
                 + "; measure it or use SysId.");
+        }
+    }
+
+    private static void warnAboutKv(List<Problem> out, Value kV, String until) {
+        if (kV.source() == Source.TYPED && kV.hasSeed()
+                && Math.abs(kV.value() - kV.derived()) > KV_SEED_FRACTION * kV.derived()) {
+            warn(out, kV.field(), kV.field() + " " + fmt(kV.value()) + " is more than "
+                + Math.round(KV_SEED_FRACTION * 100) + "% from " + fmt(kV.derived()) + ", the datasheet number for "
+                + kV.basis() + ". If you changed the motor or the ratio, type " + fmt(kV.derived()) + until);
         }
     }
 
@@ -423,6 +425,10 @@ public final class HardwareValidation {
                         + " is above free speed " + fmt(mv.freeSpeed()) + " " + u
                         + "; the profile cannot be followed.");
                 }
+            }
+            // SHOOT needs it: with a wrong one the turret lags behind a moving aim, and the piece is held.
+            if (mv.name().equals("Turret")) {
+                warnAboutKv(out, mv.kV(), ", and raise or lower TurretConstants.kP by the same factor. Then tune both.");
             }
             if (mv.has(Quantity.STALL_CURRENT)) {
                 Value stall = mv.stallCurrent();

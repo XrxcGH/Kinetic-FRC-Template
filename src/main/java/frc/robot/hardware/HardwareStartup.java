@@ -57,13 +57,16 @@ public final class HardwareStartup {
      * @param real true on a real robot, where simulation-only choices are errors
      * @return the result, when it has no errors
      */
-    public static Result check(boolean real) {
-        HardwareSelection sel = Resolved.shipped().selection();
+    public static Result check(boolean real) { return check(Resolved.shipped(), real); }
+
+    /** The same for any robot, so that a test can give it a wrong one. */
+    static Result check(Resolved robot, boolean real) {
+        HardwareSelection sel = robot.selection();
         List<Problem> problems = new ArrayList<>(
-            HardwareValidation.check(sel, LiveRanges.of(Resolved.shipped()), real).problems());
+            HardwareValidation.check(sel, LiveRanges.of(robot), real).problems());
         problems.addAll(BackendChoice.notBuiltYet(sel));
         Result r = new Result(problems);
-        for (String line : Resolved.shipped().report()) {
+        for (String line : robot.report()) {
             System.out.println(PREFIX + line);
         }
         // Not an error: the robot code starts, and Swerve refuses the modules

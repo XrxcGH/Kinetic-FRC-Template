@@ -126,7 +126,7 @@ class DerivedValuesTest {
             Derived.encoderMode(AbsEncoder.SPARK_DATA_PORT, Motor.NEO_550, false));
     }
 
-    /** The design's worked example (0.1): one line moves an MK4i L3+ Kraken drivetrain to NEOs. */
+    /** One line moves an MK4i L3+ Kraken drivetrain to NEOs. */
     @Test
     void theOneLineKrakenToNeoSwap() {
         HardwareSelection kraken = ReferenceRobot.selection().toBuilder().build();

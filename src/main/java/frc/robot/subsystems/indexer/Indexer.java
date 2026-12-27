@@ -87,9 +87,10 @@ public class Indexer {
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("IndexerConstants.SUPPLY_CURRENT_LIMIT")
-            .describe("How much current the indexer may draw from the battery. Protects the "
+            .describe(Resolved.currentLimitText("Indexer/SupplyCurrentLimit",
+                    "How much current the indexer may draw from the battery. Protects the "
                     + "battery and the breaker, not the motor. Takes effect the next time the "
-                    + "robot is disabled.")
+                    + "robot is disabled."))
             .build());
     private final LoggedTunableNumber statorCurrentLimit = new LoggedTunableNumber(
         TunableSpec.number("Indexer/StatorCurrentLimit", Resolved.Indexer.statorCurrentLimit())
@@ -100,9 +101,10 @@ public class Indexer {
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("IndexerConstants.STATOR_CURRENT_LIMIT")
-            .describe("The limit that protects the motor when a piece wedges in the conveyor "
+            .describe(Resolved.currentLimitText("Indexer/StatorCurrentLimit",
+                    "The limit that protects the motor when a piece wedges in the conveyor "
                     + "and stalls it. Lower it if the motor gets hot. Takes effect the next "
-                    + "time the robot is disabled.")
+                    + "time the robot is disabled."))
             .build());
 
     public Indexer(IndexerIO io) {

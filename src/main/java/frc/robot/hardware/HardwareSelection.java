@@ -153,7 +153,7 @@ public record HardwareSelection(
         }
     }
 
-    /** The typed values a mechanism has. Only the current limits may be AUTO; the rest stay typed (U6). */
+    /** The typed values a mechanism has. Only the current limits may be AUTO; the rest stay typed. */
     public enum Quantity { KV, CRUISE, ACCELERATION, SUPPLY_LIMIT, STATOR_LIMIT, STALL_CURRENT }
 
     /**

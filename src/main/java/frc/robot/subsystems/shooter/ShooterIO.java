@@ -31,7 +31,7 @@ public interface ShooterIO {
      * Re-apply both flywheels' current limits live (amps). Only ever reached from
      * a tunable marked {@code unsafeWhileEnabled()}, so the robot is disabled when
      * this runs. On a NEO the single smart current limit already acts on motor
-     * current, so that IO uses the stator number and ignores the supply one.
+     * current, and that IO sets it from the supply number and ignores the stator one.
      */
     default void setCurrentLimits(double supplyAmps, double statorAmps) {}
 }

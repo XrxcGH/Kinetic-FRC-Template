@@ -207,9 +207,10 @@ public class Shooter {
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("ShooterConstants.SUPPLY_CURRENT_LIMIT")
-            .describe("How much current the flywheels may draw from the battery. Protects the "
+            .describe(Resolved.currentLimitText("Shooter/SupplyCurrentLimit",
+                    "How much current the flywheels may draw from the battery. Protects the "
                     + "battery and the breaker, not the motors. Takes effect the next time the "
-                    + "robot is disabled.")
+                    + "robot is disabled."))
             .build());
     private final LoggedTunableNumber statorCurrentLimit = new LoggedTunableNumber(
         TunableSpec.number("Shooter/StatorCurrentLimit", Resolved.Shooter.statorCurrentLimit())
@@ -220,10 +221,11 @@ public class Shooter {
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("ShooterConstants.STATOR_CURRENT_LIMIT")
-            .describe("The limit that protects the flywheel motors. It is set generously on "
+            .describe(Resolved.currentLimitText("Shooter/StatorCurrentLimit",
+                    "The limit that protects the flywheel motors. It is set generously on "
                     + "purpose: every piece knocks the wheel down, and recovering from that is "
                     + "a short hard pull that should not be throttled. Takes effect the next "
-                    + "time the robot is disabled.")
+                    + "time the robot is disabled."))
             .build());
 
     // A once-per-loop snapshot of the trim, because setSpeed() is called from the

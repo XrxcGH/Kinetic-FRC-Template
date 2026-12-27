@@ -191,8 +191,8 @@ public class Intake {
             .step(1.0)
             .constant("IntakeConstants.ROLLER_STALL_CURRENT_AMPS")
             .describe("How hard the roller has to be straining before the robot calls it a "
-                    + "jam. Keep it BELOW the roller motor current limit with room to spare, "
-                    + "because a real jam pins at that limit. Lower it if jams are not being "
+                    + "jam. Keep it BELOW " + Resolved.IntakeRoller.appliedCurrentLimitKey()
+                    + " with room to spare, because a real jam pins at that limit. Lower it if jams are not being "
                     + "noticed; raise it if the intake reverses when nothing is stuck.")
             .build());
     private final LoggedTunableNumber stallVelocityRps = new LoggedTunableNumber(
@@ -254,9 +254,10 @@ public class Intake {
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("IntakeConstants.PIVOT_SUPPLY_CURRENT_LIMIT")
-            .describe("How much current the intake arm may draw from the battery. Protects the "
+            .describe(Resolved.currentLimitText("Intake/PivotSupplyCurrentLimit",
+                    "How much current the intake arm may draw from the battery. Protects the "
                     + "battery and the breaker, not the motor. Takes effect the next time the "
-                    + "robot is disabled.")
+                    + "robot is disabled."))
             .build());
     private final LoggedTunableNumber pivotStatorCurrentLimit = new LoggedTunableNumber(
         TunableSpec.number("Intake/PivotStatorCurrentLimit", Resolved.IntakePivot.statorCurrentLimit())
@@ -267,9 +268,10 @@ public class Intake {
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("IntakeConstants.PIVOT_STATOR_CURRENT_LIMIT")
-            .describe("The limit that protects the arm motor when it drives into a hard stop, "
+            .describe(Resolved.currentLimitText("Intake/PivotStatorCurrentLimit",
+                    "The limit that protects the arm motor when it drives into a hard stop, "
                     + "which this mechanism does at both ends of its travel every cycle. Takes "
-                    + "effect the next time the robot is disabled.")
+                    + "effect the next time the robot is disabled."))
             .build());
     private final LoggedTunableNumber rollerSupplyCurrentLimit = new LoggedTunableNumber(
         TunableSpec.number("Intake/RollerSupplyCurrentLimit", Resolved.IntakeRoller.supplyCurrentLimit())
@@ -280,9 +282,10 @@ public class Intake {
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("IntakeConstants.ROLLER_SUPPLY_CURRENT_LIMIT")
-            .describe("How much current the roller may draw from the battery. Protects the "
+            .describe(Resolved.currentLimitText("Intake/RollerSupplyCurrentLimit",
+                    "How much current the roller may draw from the battery. Protects the "
                     + "battery and the breaker, not the motor. Takes effect the next time the "
-                    + "robot is disabled.")
+                    + "robot is disabled."))
             .build());
     private final LoggedTunableNumber rollerStatorCurrentLimit = new LoggedTunableNumber(
         TunableSpec.number("Intake/RollerStatorCurrentLimit", Resolved.IntakeRoller.statorCurrentLimit())
@@ -293,10 +296,11 @@ public class Intake {
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("IntakeConstants.ROLLER_STATOR_CURRENT_LIMIT")
-            .describe("The number a jammed roller pins at, so it protects the motor AND sets "
+            .describe(Resolved.currentLimitText("Intake/RollerStatorCurrentLimit",
+                    "The number a jammed roller pins at, so it protects the motor AND sets "
                     + "the ceiling the jam detector works under. If you change it, move the "
                     + "\"current that means jammed\" knob to match, keeping that one lower. "
-                    + "Takes effect the next time the robot is disabled.")
+                    + "Takes effect the next time the robot is disabled."))
             .build());
     private final LoggedTunableNumber pivotMinAngle = new LoggedTunableNumber(
         TunableSpec.number("Intake/PivotMinAngle", IntakeConstants.PIVOT_MIN_ANGLE)

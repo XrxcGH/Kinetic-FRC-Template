@@ -83,9 +83,10 @@ public class EndEffector {
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("EndEffectorConstants.SUPPLY_CURRENT_LIMIT")
-            .describe("How much current the claw may draw from the battery. Protects the "
+            .describe(Resolved.currentLimitText("EndEffector/SupplyCurrentLimit",
+                    "How much current the claw may draw from the battery. Protects the "
                     + "battery and the breaker, not the motor. Takes effect the next time the "
-                    + "robot is disabled.")
+                    + "robot is disabled."))
             .build());
     private final LoggedTunableNumber statorCurrentLimit = new LoggedTunableNumber(
         TunableSpec.number("EndEffector/StatorCurrentLimit", Resolved.EndEffector.statorCurrentLimit())
@@ -96,10 +97,11 @@ public class EndEffector {
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("EndEffectorConstants.STATOR_CURRENT_LIMIT")
-            .describe("This is the number a claw actually squeezes at, because a claw holding "
+            .describe(Resolved.currentLimitText("EndEffector/StatorCurrentLimit",
+                    "This is the number a claw actually squeezes at, because a claw holding "
                     + "a piece is a stalled motor by definition. Lower it if the motor gets "
                     + "hot while just holding something. Takes effect the next time the robot "
-                    + "is disabled.")
+                    + "is disabled."))
             .build());
 
     public EndEffector(EndEffectorIO io) {

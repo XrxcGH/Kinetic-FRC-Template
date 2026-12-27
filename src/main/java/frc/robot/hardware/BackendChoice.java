@@ -143,7 +143,7 @@ public final class BackendChoice {
      */
     public static List<Problem> notBuiltYet(HardwareSelection s) {
         List<Problem> out = new ArrayList<>();
-        // B13: the SPARK Flex flag in ModuleIONeo and the XxxIONeo classes.
+        // To build: the SPARK Flex flag in ModuleIONeo and the XxxIONeo classes.
         if (isFlex(s.driveMotor())) {
             notYet(out, "Hardware.DRIVE_MOTOR", "DRIVE_MOTOR = " + s.driveMotor() + " runs on a SPARK Flex, "
                 + "and the SPARK Flex swerve IO is not built yet. Use a SPARK MAX motor (NEO, NEO_2) for now.");
@@ -153,18 +153,18 @@ public final class BackendChoice {
             notYet(out, "Hardware.STEER_MOTOR", "The steer motor " + steer + " runs on a SPARK Flex, and the "
                 + "SPARK Flex swerve IO is not built yet. Set STEER_MOTOR to a SPARK MAX motor for now.");
         }
-        // B6 and B13: the data-port absolute-encoder mode in ModuleIONeo.
+        // To build: the data-port absolute-encoder mode in ModuleIONeo.
         AbsEncoder encoder = s.swerveModule() == null ? null : Derived.absEncoder(s);
         if (encoder == AbsEncoder.SPARK_DATA_PORT) {
             notYet(out, "Hardware.ABS_ENCODER", "ABS_ENCODER resolves to SPARK_DATA_PORT, and the SPARK "
                 + "data-port encoder mode is not built yet. Fit a CANcoder and set ABS_ENCODER = CANCODER for now.");
         }
-        // The gyros step: GyroIOADIS16470, GyroIOADIS16448, and GyroIONavX.
+        // To build: GyroIOADIS16470, GyroIOADIS16448, and GyroIONavX.
         if (s.gyro() == Gyro.ADIS16470 || s.gyro() == Gyro.ADIS16448 || s.gyro() == Gyro.NAVX) {
             notYet(out, "Hardware.GYRO", "GYRO = " + s.gyro() + " is not built yet. Use PIGEON2 (or NONE, "
                 + "which takes the heading from the wheels) for now.");
         }
-        // B13 again, for the mechanisms.
+        // The SPARK Flex again, for the mechanisms.
         for (MechanismInputs m : s.mechanisms()) {
             if (isFlex(m.motor())) {
                 notYet(out, m.motorField(), m.motorField() + " = " + m.motor() + " runs on a SPARK Flex, and "
@@ -172,16 +172,16 @@ public final class BackendChoice {
                     + "for now.");
             }
         }
-        // B10: the LED IO interface, and LedIOAddressable.
+        // To build: the LED IO interface, and LedIOAddressable.
         if (s.leds() != LedBackend.CANDLE && s.leds() != LedBackend.NONE) {
             notYet(out, "Hardware.LEDS", "LEDS = " + s.leds() + " is not built yet; the LEDs drive a CANdle "
                 + "until the LED IO lands. Use CANDLE or NONE for now.");
         }
-        // B11: PowerIOPowerDistribution.
+        // To build: PowerIOPowerDistribution.
         if (s.power() != PowerBackend.NONE) {
             notYet(out, "Hardware.POWER", "POWER = " + s.power() + " is not built yet. Use NONE for now.");
         }
-        // B12: the game-piece sensor IOs.
+        // To build: the game-piece sensor IOs.
         if (s.gamePieceSensor() != GamePieceSensor.NONE) {
             notYet(out, "Hardware.GAME_PIECE_SENSOR", "GAME_PIECE_SENSOR = " + s.gamePieceSensor()
                 + " is not built yet. Use NONE for now (the LEDs read \"no game piece\").");

@@ -246,9 +246,10 @@ public class Elevator implements Subsystem {
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("ElevatorConstants.SUPPLY_CURRENT_LIMIT")
-            .describe("How much current the elevator may draw from the battery. Protects the "
+            .describe(Resolved.currentLimitText("Elevator/SupplyCurrentLimit",
+                    "How much current the elevator may draw from the battery. Protects the "
                     + "battery and the breaker, not the motor. Takes effect the next time the "
-                    + "robot is disabled.")
+                    + "robot is disabled."))
             .build());
     private final LoggedTunableNumber statorCurrentLimit = new LoggedTunableNumber(
         TunableSpec.number("Elevator/StatorCurrentLimit", Resolved.Elevator.statorCurrentLimit())
@@ -259,10 +260,11 @@ public class Elevator implements Subsystem {
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("ElevatorConstants.STATOR_CURRENT_LIMIT")
-            .describe("The limit that actually protects the motors and gearbox when the "
+            .describe(Resolved.currentLimitText("Elevator/StatorCurrentLimit",
+                    "The limit that actually protects the motors and gearbox when the "
                     + "carriage jams. Lower it if a motor gets hot or a gearbox strips; raise "
                     + "it only if the elevator cannot lift its own weight. Takes effect the "
-                    + "next time the robot is disabled.")
+                    + "next time the robot is disabled."))
             .build());
     private final LoggedTunableNumber minPosition = new LoggedTunableNumber(
         TunableSpec.number("Elevator/MinPosition", ElevatorConstants.MIN_POSITION)
