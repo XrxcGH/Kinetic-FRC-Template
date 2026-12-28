@@ -274,9 +274,14 @@ clashed, so run it before you deploy. A named CANivore goes in
 `Hardware.CANIVORE_NAME`.
 
 **Turn the whole robot off and on, with every mechanism in its start position, after you
-deploy** a changed start angle, gear ratio, direction, CAN ID, or motor type of a mechanism,
-a new or renamed mechanism, or a repaired wire. Until then that mechanism stays switched off, also after
+deploy** a changed start angle, gear ratio, direction, CAN ID, or motor type of a mechanism, or
+a new or renamed mechanism. Until then that mechanism stays switched off, also after
 another deploy, because its motor controller still counts with the old numbers.
+
+**Do the same after you repaired the wire of a motor, or plugged one in, while the robot was on.**
+The robot code switches the mechanism off by itself when its controller had no power for more than
+about a second, or came back with another position. When the mechanism stood near 0, it notices
+neither a shorter gap nor one while no code ran.
 
 **3. Measure the frame.** `TRACK_WIDTH_METERS` is left wheel to right wheel and
 `WHEEL_BASE_METERS` is front wheel to back wheel, both center to center of the
@@ -1071,6 +1076,10 @@ somewhere nobody expects, so:
   stand **only between two paths**: not beside a path in a group, and not on an event marker.
   PathPlanner refuses that, and the auto does not run. The check does not look at what the
   commands on event markers do, so never set the pose there.
+- **An action of your own** is one `registerAction("Name", "What it does.", () -> ...)` line in
+  `registerNamedCommands()` in `RobotContainer`. PathPlanner and the composer then both know it by that
+  name. To move a mechanism **during** a path, put such an action on an event marker. An action that
+  drives is a step of its own between two paths.
 - If something pushes the robot off its path, it goes back at no more than 1.5 m/s
   (`AutoConstants.MAX_PATH_CORRECTION_MPS`) on top of the speed of the path. It does not
   look for a way around anything.
@@ -1123,7 +1132,7 @@ What each one tells you:
 | **Drive And Spin** | drive 3 m while spinning 360° | wobble or lag: holonomic controller gains, drive feedforward, or steer response |
 | **Square** | 3 m square back to start | does not return to start: odometry error from wheel size, module positions, or gyro drift |
 | **Accel Sprint** | 4 m at high acceleration | brownouts or cannot keep up: current limits, `kA`, wheel COF, or top speed |
-| **Full Suite** | straight, strafe, rotate, square, with pauses, and a drive back to the start of the next one | a quick end-to-end sanity sweep |
+| **Full Suite** | straight, strafe, rotate, square, with pauses, and a drive back to the start of the next one | a quick end-to-end sanity sweep, in just under 20 s |
 
 Run **Straight 3m** and **Rotate In Place** first to dial translation and rotation
 `kP` in `AutoConstants`, then **Square** to validate odometry, then the rest.
@@ -1180,7 +1189,10 @@ tracks in simulation.
 
 `./gradlew test` (also run by `build`) runs every test. They keep passing when you
 type in your own hardware: the ones that need exact numbers use a fixed robot
-(`ReferenceRobot`). A failure that names one of your constants is about your robot.
+(`ReferenceRobot`), and the ones that need a path use paths of their own (`TestDeploy`). So you can
+also delete the autos and paths that came with the template. A failure that names one of your
+constants is about your robot. On GitHub, the job `other-hardware` runs only in the template itself,
+and is skipped in yours: it checks that these tests accept other hardware.
 Among them:
 
 - **`StaleButtonTest`**, **`SysIdHoldTest`**, **`NobodyDrivesTest`**,
@@ -1196,6 +1208,8 @@ Among them:
   its restart on time or late.
 - **`HomeSwitchTest`**: a wire of a limit switch that breaks while the mechanism is raised
   does not set the zero.
+- **`OwnNamesTest`**: a copied mechanism uses nothing of the original by mistake, such as its current
+  limits, its CAN ID, or its name.
 - **`StartAngleTest`**: a simulated arm, wrist, or intake that rests at its start angle
   reads that angle.
 - **`MechanismListTest`**: every mechanism is stopped, held, and watched like the others.
@@ -1300,6 +1314,10 @@ before you trust them:
   stood within about 6 degrees, 1.5 inches, or 0.3 climber turns of 0 (with a TalonFX one turn
   of the motor more), or somebody moves it far away before the code runs again, nobody notices.
   Turn the robot off and on when a motor controller lost power during a deploy.
+- **A motor controller that loses power for less than about a second while the code runs.** When its
+  mechanism stood near 0 and reads about 0 again, it keeps working, because a dip of the battery
+  looks the same. If somebody moved it in that second, its zero is wrong, and nothing says so.
+  After a longer gap with a restart it is always switched off.
 - **A mechanism that is switched off after a loose CAN wire.** When a motor controller
   was gone for a moment and the mechanism is more than a quarter of its travel away
   afterward, the robot cannot tell a real movement from a lost zero, so it switches the
@@ -1392,8 +1410,12 @@ the piece is let go, beside the elevator, the arm, and the wrist; `HoldStillTest
 - `"Arm"` in `getName()`, `Logger.processInputs(...)`, and `new TravelLimits(...)`, and every
   `"Arm/..."` key of a live value or a log output.
 - `"Arm"` and the `"Arm/..."` keys in its lines in `Backends`, `HardwareSelection`, and `LiveRanges`.
+  In `HardwareSelection`, every `ArmConstants` too.
+- In `Resolved`, only the name of the copied class. It must be the name in `HardwareSelection`, because
+  the class looks up its motor and its current limits by its own name.
 - `"Arm"` in the console messages and in the names for `tryUntilOk` and `warnIfUnlicensed`.
 
+`OwnNamesTest` names most places that you forgot. Run `./gradlew test` before you deploy.
 When two mechanisms use one `NAME`, both stay switched off, and an alert says so. Correct the
 name and deploy. **A new mechanism always stays switched off after its first deploy**: put it
 in its start position, and turn the whole robot off and on.
