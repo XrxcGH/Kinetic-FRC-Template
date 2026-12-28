@@ -21,6 +21,11 @@ import frc.robot.Constants;
  * moved more than a quarter of its travel meanwhile (it sank, or somebody pushed it), it
  * is switched off too. That is on purpose, because nobody can tell the two apart.
  *
+ * <p>A controller that sent nothing for more than a second and then reports a restart has
+ * lost its zero, whatever it reads. Its mechanism stood at 0 and reads 0 again, but somebody
+ * may have moved it by hand in between, for example to reach the loose wire. A shorter gap is
+ * judged by what it reads, or a dip of the battery would switch off a mechanism that is down.
+ *
  * <p>Once that happens the mechanism stays switched off, with an alert that names it.
  * Only a person can say where it really is. There is one exception: when the controller
  * reported no restart and the reading jumps back to where it was from one normal loop to the
@@ -37,6 +42,8 @@ public final class ZeroWatch {
     // The report and the wrong position do not arrive in the same loop: watch this long.
     private static final int LOOPS_AFTER_RESTART = 10;
     private static final double STEP_BEFORE_REPORT_SEC = 0.5;
+    // After a gap longer than this and a restart, nobody knows where the mechanism is.
+    private static final double LONG_GAP_SEC = 1.0;
     // In a loop longer than this, every mechanism can have reached its zero by itself.
     private static final double LONGEST_JUDGED_LOOPS = 10.0;
 
@@ -55,6 +62,10 @@ public final class ZeroWatch {
     private int loopsToJudge = 0;
     private double beforeRestart; // the last position before the report
     private double lastGapAt = Double.NEGATIVE_INFINITY; // when it did not answer the last time
+    private double answeredAt = Double.NaN; // the last time
+    private double reportedAt = Double.NEGATIVE_INFINITY; // the last restart
+    private double longGapFrom = Double.NaN; // the last long gap, and its end
+    private double longGapTo = Double.NaN;
     private double suspectStepAt = Double.NEGATIVE_INFINITY; // a step that only a restart report explains
     private final double[] recentSpeeds = new double[3]; // travel per 20 ms, in the last three loops
 
@@ -84,7 +95,9 @@ public final class ZeroWatch {
             double travel, double now) {
         boolean usedTwice = BootSeed.isUsedTwice(mechanism);
         boolean unknown = BootSeed.isUnknown(mechanism);
-        if (usedTwice || unknown || noZeroAtBoot && !zeroedByCode) { // a new zero does not repair a wrong name
+        // BootSeed is asked here too: an IO class can leave out its line, or ask with another name.
+        boolean refused = noZeroAtBoot || BootSeed.gaveNoPosition(mechanism);
+        if (usedTwice || unknown || refused && !zeroedByCode) { // a new zero does not repair a wrong name
             lost = true;
             beforeJump = Double.NaN;
             if (usedTwice) {
@@ -92,11 +105,26 @@ public final class ZeroWatch {
                     + "off. Give the copy a name of its own (README, \"Adding or removing a mechanism\").");
             } else if (unknown) {
                 alert.setText("The " + mechanism + " is switched off: its ZeroWatch has another name than its motor has in "
-                    + "BootSeed. Use the NAME of its IO interface for both.");
+                    + "BootSeed, or its IO class does not ask BootSeed at all. Use the NAME of its IO interface for both, "
+                    + "and keep the BootSeed lines (Sensors.java, entry 6).");
             }
         }
         if (!connected) {
             lastGapAt = now;
+        } else {
+            if (now - answeredAt > LONG_GAP_SEC && !wasConnected) { // false while it has never answered
+                longGapFrom = answeredAt;
+                longGapTo = now;
+            }
+            answeredAt = now;
+        }
+        if (restarted) {
+            reportedAt = now;
+        }
+        // The report comes during the gap, with the first answer, or a little later.
+        if (connected && reportedAt > longGapFrom && reportedAt <= longGapTo + STEP_BEFORE_REPORT_SEC) {
+            lost = true;
+            beforeJump = Double.NaN;
         }
         if (restarted && !Double.isNaN(last)) {
             if (loopsToJudge == 0) {
@@ -185,6 +213,7 @@ public final class ZeroWatch {
         zeroedByCode = true;
         loopsToSettle = LOOPS_AFTER_ZEROED;
         loopsToJudge = 0;
+        longGapFrom = Double.NaN;
         suspectStepAt = Double.NEGATIVE_INFINITY;
         Arrays.fill(recentSpeeds, 0.0);
         last = Double.NaN;

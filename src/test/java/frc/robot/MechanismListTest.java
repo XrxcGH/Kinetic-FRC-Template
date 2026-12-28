@@ -1,6 +1,7 @@
 package frc.robot;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Field;
@@ -17,6 +18,8 @@ import frc.robot.subsystems.Mechanism;
 import frc.robot.subsystems.leds.LEDs;
 import frc.robot.subsystems.swerve.Swerve;
 import frc.robot.subsystems.vision.Vision;
+import frc.robot.util.BootSeed;
+import frc.robot.util.ZeroWatch;
 
 /**
  * A mechanism that is built but not in the list of RobotContainer would keep its last command
@@ -62,9 +65,26 @@ class MechanismListTest {
         FakeMechanisms fake = new FakeMechanisms();
         for (Mechanism mechanism : fake.mechanisms) {
             boolean counts = List.of(mechanism.getClass().getDeclaredFields()).stream()
-                .anyMatch(f -> f.getType() == frc.robot.util.ZeroWatch.class);
+                .anyMatch(f -> f.getType() == ZeroWatch.class);
             boolean known = fake.parts.stream().anyMatch(p -> p.name.equalsIgnoreCase(mechanism.getName()));
             assertEquals(counts, known, mechanism.getName() + ": see FakeMechanisms.parts");
+        }
+    }
+
+    /** On a real robot such a mechanism stays switched off, and nothing would show that before the first deploy. */
+    @Test
+    void theRealRobotCanTrustEveryMechanism() throws ReflectiveOperationException {
+        for (Mechanism mechanism : h.robot.mechanismsForTest()) {
+            for (Field field : mechanism.getClass().getDeclaredFields()) {
+                if (field.getType() == ZeroWatch.class) {
+                    field.setAccessible(true);
+                    Field name = ZeroWatch.class.getDeclaredField("mechanism");
+                    name.setAccessible(true);
+                    assertNotNull(BootSeed.zero((String) name.get(field.get(mechanism))), mechanism.getName() + ": its IO class "
+                        + "does not ask BootSeed, or with another name than its ZeroWatch has. Use the NAME of its IO interface "
+                        + "for both. With an absolute encoder, keep the BootSeed lines too (Sensors.java, entry 6)");
+                }
+            }
         }
     }
 

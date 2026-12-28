@@ -7,12 +7,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.function.DoublePredicate;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.ToDoubleFunction;
 
 import com.ctre.phoenix6.hardware.TalonFX;
-import com.ctre.phoenix6.sim.TalonFXSimState;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -81,13 +81,22 @@ class BootSeedCallersTest {
             double perMotorTurn, double tolerance, String units, Supplier<T> motorSide, Function<T, Mechanism> whole,
             ToDoubleFunction<T> read) throws Exception {
         String what = name + " with a " + controller;
-        if (controller.equals("TalonFX")) {
-            startsAwayFromZero(name, canId, TURNS_AWAY * perMotorTurn, motorSide);
+        boolean kraken = controller.equals("TalonFX");
+        TalonFX motor = kraken ? new TalonFX(canId, SwerveConstants.CAN_BUS_HANDLE) : null; // closing it resets the simulation
+        if (kraken) {
+            startsAwayFromZero(name, motor, start, perMotorTurn, tolerance, motorSide);
+            turnTo(motor, 0.4, name); // a TalonFX does not always start to count at 0
         }
         BootSeed.folder = folder;
         BootSeed.bootId = () -> "boot-" + controller;
         BootSeed.startOver();
         T io = motorSide.get();
+        double counted = kraken ? 0.4 * perMotorTurn : 0.0; // before the start position was written over it
+        if (kraken) {
+            double perRotation = units.equals("deg") ? 360.0 : units.equals("in") ? ElevatorConstants.INCHES_PER_DRUM_ROTATION : 1.0;
+            double said = positionWhen(motor, at -> Math.abs(at * perRotation - start) < 0.1 * perMotorTurn) * perRotation;
+            assertEquals(start, said, 0.1 * perMotorTurn, what + ": the start position must be written into it");
+        }
         String[] parts = note(name).split(" ");
         String[] meaning = parts[3].split("/");
         assertEquals(controller, meaning[0], what);
@@ -104,7 +113,8 @@ class BootSeedCallersTest {
             read.applyAsDouble(io);
             Thread.sleep(20); // the simulated controllers answer in real time
         }
-        assertEquals(start, read.applyAsDouble(io), Math.max(0.02, Math.abs(start) / 50.0), what);
+        // The simulation then turns the rotor back to 0, to one side or the other.
+        assertEquals(counted, Math.abs(read.applyAsDouble(io) - start), Math.max(0.02, Math.abs(start) / 50.0) + counted / 20.0, what);
 
         Mechanism mechanism = whole.apply(io);
         mechanism.periodic();
@@ -123,28 +133,47 @@ class BootSeedCallersTest {
         assertTrue(note(name).contains(" LOST "), what);
     }
 
-    private static final double TURNS_AWAY = 25.0; // of the motor
+    /** The first position of this TalonFX that fits, or the last one after 5 s. The simulated controllers answer in real time. */
+    private static double positionWhen(TalonFX motor, DoublePredicate fits) {
+        var position = motor.getPosition();
+        for (int i = 0; i < 100; i++) {
+            if (position.waitForUpdate(0.05).getStatus().isOK() && fits.test(position.getValueAsDouble())) {
+                break;
+            }
+        }
+        return position.getValueAsDouble();
+    }
+
+    /** Turns the rotor, and waits until the motor says so. In which unit it says so does not matter here. */
+    private static void turnTo(TalonFX motor, double turns, String name) {
+        double before = positionWhen(motor, at -> true);
+        motor.getSimState().setRawRotorPosition(turns);
+        assertTrue(positionWhen(motor, at -> Math.abs(at - before) > 1e-6) != before, name + ": the simulated motor did not turn");
+    }
 
     /**
      * The motor has turned before the code starts, and there is no note. The reason names the reading, so
      * this also finds a reading in rotations where degrees or inches are meant. (A SPARK converts by itself,
-     * and the simulation cannot build the same SPARK twice.)
+     * and a simulated one always starts at 0.)
      */
-    private void startsAwayFromZero(String name, int canId, double away, Supplier<?> motorSide) throws Exception {
-        TalonFXSimState motor = new TalonFX(canId, SwerveConstants.CAN_BUS_HANDLE).getSimState();
-        motor.setRawRotorPosition(TURNS_AWAY);
-        Thread.sleep(100); // the simulated controllers answer in real time
+    private void startsAwayFromZero(String name, TalonFX motor, double start, double perMotorTurn, double tolerance,
+            Supplier<?> motorSide) throws Exception {
+        // Away from 0 and from the start position, with every gear ratio and start angle.
+        double away = Math.abs(start) + 10.0 * tolerance + 2.0 * perMotorTurn;
+        turnTo(motor, away / perMotorTurn, name);
         BootSeed.folder = Files.createDirectories(folder.resolve("away"));
         BootSeed.bootId = () -> "boot-away";
-        BootSeed.startOver();
-        motorSide.get();
-        String why = String.valueOf(BootSeed.whyOff(name));
-        assertTrue(why.startsWith("it reads "), name + ", " + away + ": " + why);
-        assertEquals(away, Math.abs(Double.parseDouble(why.split(" ")[2])), 0.06 + away / 100.0, name);
-        motor.setRawRotorPosition(0.0);
-        Thread.sleep(100);
+        String why = "";
+        double read = Double.NaN;
+        for (int tries = 0; tries < 5 && !(Math.abs(read - away) <= 0.06 + away / 100.0); tries++) {
+            BootSeed.startOver(); // again, because a busy computer can answer too late or with an old position
+            Files.deleteIfExists(BootSeed.folder.resolve("frc-zero-" + name));
+            motorSide.get();
+            why = String.valueOf(BootSeed.whyOff(name));
+            read = why.startsWith("it reads ") ? Math.abs(Double.parseDouble(why.split(" ")[2])) : Double.NaN;
+        }
+        assertEquals(away, read, 0.06 + away / 100.0, name + " stands there, and BootSeed must refuse that. It says: " + why);
     }
-
     @Test
     void theArm() throws Exception {
         ArmIO.ArmIOInputs in = new ArmIO.ArmIOInputs();

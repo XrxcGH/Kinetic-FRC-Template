@@ -137,6 +137,7 @@ class ControllerRestartTest {
         loop(elevator::periodic, 30);
         gyro.connected = true;
         gyro.restarted = false;
+        gyro.yawDeg = 45.0; // the tests run in any order, and a gyro near 0 looks like one that restarted
         for (FakeModule wheel : wheels) {
             wheel.connected = true;
             wheel.stale = wheel.restarted = false;
@@ -1294,6 +1295,56 @@ class ControllerRestartTest {
             }
             assertTrue(zero.isLost(), "report " + late + " loops late");
         }
+    }
+
+    /** Its controller has no power, somebody lifts it to reach the wire, and then it reads 0 again. */
+    @Test
+    void aLongGapWithARestartIsALostZeroWhateverItReads() {
+        for (double gapSec : new double[] {0.1, 0.5, 0.9, 1.1, 5.0, 60.0}) {
+            for (int report : new int[] {-2, -1, 0, 1, 20}) { // never, in the gap, with the first answer, and later
+                String what = gapSec + " s without an answer, report " + report;
+                ZeroWatch zero = new ZeroWatch("test elevator");
+                assertFalse(lost(zero, 0.02, 0, 1, 0, 0), what);
+                int gap = (int) Math.round(gapSec / 0.02);
+                for (int i = 1; i < gap; i++) {
+                    SimHooks.stepTiming(0.02);
+                    zero.update(false, report == -1 && i == gap / 2, false, 0.0, 0.0, 360.0, Timer.getTimestamp());
+                }
+                for (int i = 0; i < 100; i++) {
+                    SimHooks.stepTiming(0.02);
+                    zero.update(true, i == report, false, 0.0, 0.0, 360.0, Timer.getTimestamp());
+                }
+                assertEquals(gapSec > 1.0 && report != -2, zero.isLost(), what);
+                zero.zeroed();
+                assertFalse(lost(zero, 0.02, 0, 0, 0), what + ", and then the code found the hard stop");
+            }
+        }
+    }
+
+    /** The battery sags, and every controller restarts while its mechanism is down. That happens in a match. */
+    @Test
+    void shortDropoutsNearZeroSwitchNothingOff() {
+        loop(elevator::periodic, 5); // repair() has run only the swerve for a while
+        for (int i = 0; i < 10; i++) {
+            io.connected = false;
+            loop(elevator::periodic, 25);
+            io.connected = true;
+            io.restarted = true;
+            loop(elevator::periodic, 1);
+            io.restarted = false;
+            loop(elevator::periodic, 10);
+            assertFalse(elevator.isZeroLost(), "dropout " + i);
+        }
+        io.connected = false;
+        loop(elevator::periodic, 250);
+        io.connected = true;
+        io.restarted = true;
+        loop(elevator::periodic, 1);
+        io.restarted = false;
+        elevator.setPosition(20.0);
+        loop(elevator::periodic, 5);
+        assertTrue(elevator.isZeroLost(), "5 s without power");
+        assertEquals("neutral", told);
     }
 
     /** The code found the hard stop: the new position arrives a loop or two later, and that jump is no lost zero. */

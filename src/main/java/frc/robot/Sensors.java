@@ -36,6 +36,8 @@ package frc.robot;
  *     struct (e.g. add `public boolean beamBroken = false;` to IntakeIOInputs and
  *     fill it in IntakeIOTalonFX.updateInputs), then read `inputs.beamBroken`.
  *     A sensor read directly here (not through an IO) will NOT replay.
+ *     Make every DIO and analog sensor `static`, as below: a port can be used only once, and
+ *     the tests build some parts of the robot more than once.
  *  2. Expose a boolean/double getter (e.g. `hasPiece()`, `distanceMeters()`).
  *  3. Use it where a decision is made - most often a Superstructure transition,
  *     e.g. change {@code SuperState.INTAKE} to auto-advance to HOLD:
@@ -66,7 +68,7 @@ package frc.robot;
  *
  *    import edu.wpi.first.wpilibj.DigitalInput;
  *
- *    private final DigitalInput beamBreak = new DigitalInput(DIO_PORT);
+ *    private static final DigitalInput beamBreak = new DigitalInput(DIO_PORT);
  *    private static final boolean TRUE_WHEN_BROKEN = true;
  *    public boolean hasPiece() {
  *        boolean beamIntact = beamBreak.get();          // true = beam unbroken
@@ -86,29 +88,31 @@ package frc.robot;
  *  signal and ground. A broken wire then looks like "pressed" on a normally CLOSED
  *  switch, also while the mechanism is raised, and like "never pressed" on a normally
  *  OPEN one. util/HomeSwitch.java therefore believes the switch only when the mechanism
- *  is moving toward it, already counts within a few inches or degrees of it, and the switch
- *  stays pressed for three loops.
+ *  was moving toward it, and the switch stays pressed for half a second.
  *  THIS CORRECTS ONE DIRECTION ONLY. A mechanism that is nearer to the switch than it
  *  counts reaches the switch, and is corrected. One that is farther away than it counts
  *  stops short of the switch, and stays wrong, with every target off by as much. One that is
  *  off by more than HomeSwitch may correct stays wrong too, and can push on its hard stop. The
  *  code cannot repair that, so the alert below tells you. It also finds a broken wire.
+ *  An error smaller than the distance at which the switch closes stays, and nothing says so.
+ *  So mount the switch where it closes just above the hard stop, and measure that distance.
  *
  *    import edu.wpi.first.wpilibj.Alert;
  *    import edu.wpi.first.wpilibj.Alert.AlertType;
  *    import edu.wpi.first.wpilibj.DigitalInput;
+ *    import edu.wpi.first.wpilibj.RobotBase;
  *    import frc.robot.util.HomeSwitch;
- *    private final DigitalInput limit = new DigitalInput(DIO_PORT);
- *    // The start position; the largest error of the count plus the distance at which the
- *    // switch closes (0.6 in + 0.4 in); and true: the switch is at the lower end.
- *    private final HomeSwitch home = new HomeSwitch(NORMALLY_OPEN, 0.0, 1.0, true);
+ *    private static final DigitalInput limit = new DigitalInput(DIO_PORT);
+ *    // It rests at 0 in. The switch closes 0.4 in above that. It corrects up to 1 in. True: the
+ *    // switch is at the lower end.
+ *    private final HomeSwitch home = new HomeSwitch(NORMALLY_OPEN, 0.0, 0.4, 1.0, true);
  *    private final Alert switchDisagrees = new Alert("The elevator's count and its limit switch do not agree about "
  *        + "whether it is at its start position. Check the switch. If it is fine, the count is wrong: put the "
  *        + "elevator in its start position, and turn the whole robot off and on.", AlertType.kWarning);
  *    // in Superstructure.periodic(), after the mechanisms:
- *    //   boolean reached = home.justReached(limit.get(), elevator.getPositionInches());
- *    //   if (reached && !elevator.isZeroLost()) { elevator.resetEncoder(); } // or arm, wrist
- *    //   switchDisagrees.set(home.disagrees());
+ *    //   boolean wrong = home.mustCorrect(limit.get(), elevator.getPositionInches());
+ *    //   if (wrong && !elevator.isZeroLost()) { elevator.resetEncoder(); } // or arm, wrist
+ *    //   switchDisagrees.set(RobotBase.isReal() && home.disagrees()); // no switch in the simulation
  *    // resetEncoder() sets the ELEVATOR to 0, and the ARM and WRIST to START_ANGLE, so
  *    // the switch must be where the mechanism rests at power-up. Never call only
  *    // io.resetPosition(): the zero check then takes the jump for a lost zero.
@@ -178,7 +182,7 @@ package frc.robot;
  *  Change: ANALOG_CHANNEL; VOLTS_TO_METERS scale for your specific sensor.
  *
  *    import edu.wpi.first.wpilibj.AnalogInput;
- *    private final AnalogInput ultra = new AnalogInput(ANALOG_CHANNEL);
+ *    private static final AnalogInput ultra = new AnalogInput(ANALOG_CHANNEL);
  *    public double distanceMeters() { return ultra.getVoltage() * VOLTS_TO_METERS; }
  *
  *  NOT VERIFIED: analog INPUT is not on the published 2027 removal list (analog
@@ -190,15 +194,16 @@ package frc.robot;
  *  6) REV Through Bore ABSOLUTE ENCODER  (duty-cycle on a DIO)
  * ---------------------------------------------------------------------------
  *  Integration: absolute shaft angle - use it to SEED a mechanism's position at
- *  boot so an arm/turret/wrist knows its true angle without a homing move. Keep the
- *  BootSeed lines, and seed after them. For REPLAY, log the angle.
+ *  boot so an arm/turret/wrist knows its true angle without a homing move. KEEP THE
+ *  BootSeed LINES, also with entries 7 and 8, and seed after them: a mechanism that BootSeed
+ *  does not know is switched off on a real robot. For REPLAY, log the angle.
  *  Change: DIO_PORT; OFFSET_ROTATIONS (reading with the mechanism at 0).
  *  Only for an encoder that turns 1:1 with the mechanism, and for a travel well below
  *  360 degrees: with more, two places give the same reading. The shipped turret (-180 to
  *  180) must not start near its ends, because there the angle can be one turn off.
  *
  *    import edu.wpi.first.wpilibj.DutyCycleEncoder;
- *    private final DutyCycleEncoder throughBore = new DutyCycleEncoder(DIO_PORT);
+ *    private static final DutyCycleEncoder throughBore = new DutyCycleEncoder(DIO_PORT);
  *    public double angleDegrees() {
  *        // get() is 0 to 1 and jumps where it wraps around. This puts the jump on the far
  *        // side of the travel.
@@ -209,12 +214,13 @@ package frc.robot;
  *    // Seed at boot, but only from a real reading. It needs a moment after power-up, and
  *    // an encoder that is not there reads a number, too:
  *    //   seeded = throughBore.isConnected();
- *    //   if (seeded) { motor.setPosition(angleDegrees() / 360.0); }
+ *    //   if (seeded) { motor.setPosition(angleDegrees() / 360.0); BootSeed.positionIsKnown(NAME); }
  *    //   else { DriverStation.reportError("No through-bore encoder", false); }
- *    // Without a seed the mechanism must not move. In updateInputs(), replace gaveNoPosition:
+ *    // positionIsKnown() overrules BootSeed, which can still say in the console that the
+ *    // mechanism stays off. Without a seed it must not move. In updateInputs(), replace
+ *    // gaveNoPosition:
  *    //   inputs.noZeroAtBoot = !seeded;
- *    // BootSeed can still say in the console that the mechanism stays off. The encoder
- *    // overrules it. Delete the method of this mechanism in BootSeedCallersTest.
+ *    // Delete the method of this mechanism in BootSeedCallersTest.
  *
  * ---------------------------------------------------------------------------
  *  7) CTRE CANcoder  (CAN absolute encoder)
@@ -222,6 +228,9 @@ package frc.robot;
  *  Integration: the cleanest absolute angle option on a Phoenix bus. For an arm,
  *  prefer FUSING it into the TalonFX (FeedbackSensorSource = FusedCANcoder,
  *  FeedbackRemoteSensorID, RotorToSensorRatio) instead of reading it here.
+ *  Keep the BootSeed lines, and read entry 6. When you seed from it, do as there, with
+ *  cancoder.isConnected(). When you FUSE it, the TalonFX always knows the angle: delete only
+ *  motor.setPosition(START_ANGLE), and call BootSeed.positionIsKnown(NAME) when it is connected.
  *  Change: CAN_ID; MagnetOffset (rotations); SensorDirection.
  *
  *    import com.ctre.phoenix6.hardware.CANcoder;
@@ -235,11 +244,14 @@ package frc.robot;
  * ---------------------------------------------------------------------------
  *  8) ANALOG POTENTIOMETER  (analog absolute-ish angle/position)
  * ---------------------------------------------------------------------------
+ *  Keep the BootSeed lines, and seed after them as in entry 6. Nothing says whether a
+ *  potentiometer is there: seed only from an angle that is well inside its range.
  *  Change: ANALOG_CHANNEL; FULL_RANGE (units across 0-5 V) and OFFSET.
  *
  *    import edu.wpi.first.wpilibj.AnalogPotentiometer;
  *    // AnalogPotentiometer(channel, fullRange, offset): scales 0-1 * fullRange + offset
- *    private final AnalogPotentiometer pot = new AnalogPotentiometer(ANALOG_CHANNEL, FULL_RANGE_DEG, OFFSET_DEG);
+ *    private static final AnalogPotentiometer pot =
+ *        new AnalogPotentiometer(ANALOG_CHANNEL, FULL_RANGE_DEG, OFFSET_DEG);
  *    public double angleDegrees() { return pot.get(); }
  *
  *  2027, NOT VERIFIED: same analog caveat as entry 5. The class is not on the

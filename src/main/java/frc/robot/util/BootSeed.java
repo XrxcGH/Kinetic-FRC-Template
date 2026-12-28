@@ -63,7 +63,7 @@ import edu.wpi.first.wpilibj.Timer;
  * <p>While the code runs, {@link ZeroWatch} finds a controller that loses power, and row 6
  * remembers it. Two things end "stays off": turning the whole robot off and on with the
  * mechanism in its start position, or code that knows the position from a sensor and calls
- * {@code resetEncoder()}.
+ * {@code resetEncoder()} or {@link #positionIsKnown}.
  *
  * <p>What the code cannot see, so turn the whole robot off, and not only a part of it:
  * <ul>
@@ -71,6 +71,8 @@ import edu.wpi.first.wpilibj.Timer;
  *     at its start position. That looks like row 4, also when its zero was lost before.
  * <li>The code before this one wrote no notes (an older version of this template). That
  *     looks like row 4, 5a, or 5b.
+ * <li>A controller has no power for less than about a second while the code runs, and the mechanism
+ *     stood near 0 and is moved meanwhile. {@link ZeroWatch} takes that for a dip of the battery.
  * <li>A controller loses power while no code runs, and the mechanism stood near 0, or is
  *     moved out of the range of row 8 afterward. That looks like row 9 or 10.
  * <li>The robot is turned on while a mechanism is away from its start position. That looks
@@ -201,6 +203,16 @@ public final class BootSeed {
     /** True when nobody knows where this mechanism is, so it must not move. The console said why. */
     public static boolean gaveNoPosition(String mechanism) { return STAY_OFF.containsKey(key(mechanism)); }
 
+    /**
+     * An absolute encoder has just said where the mechanism is (Sensors.java, entry 6), so it may move,
+     * whatever {@link #isFreshPowerCycle} decided before.
+     */
+    public static void positionIsKnown(String mechanism) {
+        if (!isUsedTwice(mechanism)) {
+            STAY_OFF.remove(key(mechanism));
+        }
+    }
+
     /** For tests: the reason, or null. */
     static String whyOff(String mechanism) { return STAY_OFF.get(key(mechanism)); }
 
@@ -275,7 +287,7 @@ public final class BootSeed {
     static boolean isUnknown(String mechanism) { return folder != null && !ZEROS.containsKey(key(mechanism)); }
 
     /** For tests: what the IO class said about its motor. */
-    static Zero zero(String mechanism) { return ZEROS.get(key(mechanism)); }
+    public static Zero zero(String mechanism) { return ZEROS.get(key(mechanism)); }
 
     /** Why the mechanism has to stay off, or null. */
     private static String doubt(Zero zero, Note note, double reading, boolean readsZero) {
@@ -283,7 +295,7 @@ public final class BootSeed {
             return "the motor controller sent no position. Check its power and CAN wiring";
         }
         if (folder == null) {
-            return null; // a simulation
+            return RobotBase.isReal() ? "this robot keeps no notes about its mechanisms. BootSeed.folder is not set" : null;
         }
         if (note == null) {
             boolean readsStart = Math.abs(reading - zero.start()) <= zero.tolerance();

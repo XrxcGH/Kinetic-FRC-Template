@@ -264,6 +264,7 @@ class BootSeedTest {
             }
             assertTrue(BootSeed.gaveNoPosition("Arm"), what);
             assertTrue(BootSeed.whyOff("Arm").contains("two mechanisms use the name"), BootSeed.whyOff("Arm"));
+            assertTrue(CONSOLE.get(CONSOLE.size() - 1).contains("two mechanisms use the name"), CONSOLE.toString());
             ZeroWatch watch = new ZeroWatch("arm");
             watch.update(true, false, true, 30.0, 0.0, 180.0, 1.0);
             assertTrue(watch.isLost(), what);
@@ -272,10 +273,22 @@ class BootSeedTest {
             assertTrue(Arrays.stream(alerts).anyMatch(a -> a.contains("Two mechanisms use the name \"arm\"")),
                 Arrays.toString(alerts));
             assertFalse(Arrays.stream(alerts).anyMatch(a -> a.contains("off and on")), Arrays.toString(alerts));
+            watch.zeroed(); // a limit switch does not repair the name either
+            watch.update(true, false, true, 30.0, 0.0, 180.0, 1.02);
+            assertTrue(watch.isLost(), what);
             watch.zeroed(); // takes the alert away
 
             assertEquals("keeps", start(ARM, 30.0), "the name is corrected, " + what);
             staysOff("knew nothing", corrected, 0.0, "nobody has said yet where the copy is");
+
+            BootSeed.remember("arm2", 0.0, true);
+            start(ARM, 30.0);
+            BootSeed.remember("arm", Double.NaN, true); // it lost its zero before the copy came
+            BootSeed.startOver();
+            for (BootSeed.Zero zero : order) {
+                BootSeed.isFreshPowerCycle(zero, zero == ARM ? 30.0 : 0.0);
+            }
+            staysOff("was lost", ARM, 30.0, "the wrong name must not hide that, " + what);
         }
     }
 
@@ -300,6 +313,43 @@ class BootSeedTest {
             watch.update(true, false, false, 30.0, 0.0, 180.0, 1.0);
             assertTrue(watch.isLost(), "the arm and its copy both watch the arm");
         }
+    }
+
+    /** An IO class that leaves out gaveNoPosition, or asks with the name of another mechanism, says "all is well". */
+    @Test
+    void aRefusedZeroStaysOffWhateverTheIoClassSays() {
+        assertTrue(HAL.initialize(500, 0));
+        ran(LIFT, 30.0);
+        BootSeed.remember("lift", Double.NaN, true);
+        assertEquals("off", start(LIFT, 30.0));
+        ZeroWatch watch = new ZeroWatch("Lift");
+        watch.update(true, false, false, 30.0, 0.0, 40.0, 1.0);
+        assertTrue(watch.isLost());
+        watch.zeroed();
+        watch.update(true, false, false, 0.0, 0.0, 40.0, 1.02);
+        assertFalse(watch.isLost(), "code that found the hard stop knows better");
+
+        assertEquals("off", start(LIFT, Double.NaN));
+        BootSeed.positionIsKnown("Lift"); // an absolute encoder
+        watch = new ZeroWatch("Lift");
+        watch.update(true, false, false, 30.0, 0.0, 40.0, 1.0);
+        assertFalse(watch.isLost(), "and so does an absolute encoder");
+        BootSeed.isFreshPowerCycle(BootSeed.spark("Lift", 40, false, 0.0, 0.2, 0.5, "in"), 0.0);
+        BootSeed.positionIsKnown("Lift");
+        assertTrue(BootSeed.gaveNoPosition("Lift"), "but it does not say which of two mechanisms it means");
+    }
+
+    /** A power cut in the middle of a write leaves the unfinished file. It must not count as a note. */
+    @Test
+    void anUnfinishedNoteIsNoNote() throws Exception {
+        Files.createDirectories(note("lift").resolve("in the way")); // so the finished note cannot take its place
+        BootSeed.isFreshPowerCycle(LIFT, 0.0);
+        Files.delete(note("lift").resolve("in the way"));
+        Files.delete(note("lift"));
+        try (var files = Files.list(folder)) {
+            assertEquals(1, files.count(), "the unfinished one");
+        }
+        assertEquals("sets the start", start(ARM, 0.0), "as after every power-up");
     }
 
     /** The original had no power while the copy used its name. */
