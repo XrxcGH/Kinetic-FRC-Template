@@ -50,6 +50,8 @@ jobs:
           path: build/reports/tests
 
   other-hardware:
+    # It changes the numbers that this template comes with, so it can only run in the template itself.
+    if: github.repository == 'XrxcGH/Kinetic-FRC-Template'
     strategy:
       fail-fast: false
       matrix:
