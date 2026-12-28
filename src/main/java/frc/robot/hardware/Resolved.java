@@ -1,5 +1,6 @@
 package frc.robot.hardware;
 
+import java.lang.invoke.MethodHandles;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.util.ArrayList;
@@ -287,7 +288,7 @@ public final class Resolved {
     public MechanismValues mechanism(String name) {
         MechanismValues m = mechanisms.get(name);
         if (m == null) {
-            throw new IllegalArgumentException("no mechanism named " + name);
+            throw new IllegalArgumentException("HardwareSelection.shipped() has no mechanism named " + name);
         }
         return m;
     }
@@ -620,225 +621,249 @@ public final class Resolved {
                 + supplyKey + ". Change that one.";
     }
 
-    private static MechanismValues m(String name) { return shipped().mechanism(name); }
+    /**
+     * The mechanism that has the name of this class. Each class below asks for itself, so a copy
+     * with a new class name can never run on the current limits and speeds of the original.
+     */
+    private static MechanismValues named(Class<?> mechanism) { return shipped().mechanism(mechanism.getSimpleName()); }
 
     /** The shipped elevator. Speeds in inches; kV per drum rotation. */
     public static final class Elevator {
+        private static final MechanismValues MINE = named(MethodHandles.lookup().lookupClass());
+
         private Elevator() {}
 
-        public static Motor motor() { return m("Elevator").motor(); }
+        public static Motor motor() { return MINE.motor(); }
 
-        public static DCMotor dcMotor() { return m("Elevator").dcMotor(); }
+        public static DCMotor dcMotor() { return MINE.dcMotor(); }
 
         /** True when the TalonFX requests ask for FOC (Phoenix Pro, and a motor with an FOC curve). */
-        public static boolean foc() { return m("Elevator").foc(); }
+        public static boolean foc() { return MINE.foc(); }
 
-        public static double freeSpeed() { return m("Elevator").freeSpeed(); }
+        public static double freeSpeed() { return MINE.freeSpeed(); }
 
-        public static double kV() { return m("Elevator").kV().value(); }
+        public static double kV() { return MINE.kV().value(); }
 
-        public static double maxVelocity() { return m("Elevator").cruise().value(); }
+        public static double maxVelocity() { return MINE.cruise().value(); }
 
-        public static double maxAcceleration() { return m("Elevator").acceleration().value(); }
+        public static double maxAcceleration() { return MINE.acceleration().value(); }
 
-        public static double supplyCurrentLimit() { return m("Elevator").supplyCurrentLimit().value(); }
+        public static double supplyCurrentLimit() { return MINE.supplyCurrentLimit().value(); }
 
-        public static double statorCurrentLimit() { return m("Elevator").statorCurrentLimit().value(); }
+        public static double statorCurrentLimit() { return MINE.statorCurrentLimit().value(); }
 
-        public static double kGSuggestion() { return m("Elevator").kGSuggestion(); }
+        public static double kGSuggestion() { return MINE.kGSuggestion(); }
     }
 
     /** The shipped arm. Speeds in degrees; kV per arm rotation. */
     public static final class Arm {
+        private static final MechanismValues MINE = named(MethodHandles.lookup().lookupClass());
+
         private Arm() {}
 
-        public static Motor motor() { return m("Arm").motor(); }
+        public static Motor motor() { return MINE.motor(); }
 
-        public static DCMotor dcMotor() { return m("Arm").dcMotor(); }
+        public static DCMotor dcMotor() { return MINE.dcMotor(); }
 
         /** True when the TalonFX requests ask for FOC (Phoenix Pro, and a motor with an FOC curve). */
-        public static boolean foc() { return m("Arm").foc(); }
+        public static boolean foc() { return MINE.foc(); }
 
-        public static double freeSpeed() { return m("Arm").freeSpeed(); }
+        public static double freeSpeed() { return MINE.freeSpeed(); }
 
-        public static double kV() { return m("Arm").kV().value(); }
+        public static double kV() { return MINE.kV().value(); }
 
-        public static double maxVelocity() { return m("Arm").cruise().value(); }
+        public static double maxVelocity() { return MINE.cruise().value(); }
 
-        public static double maxAcceleration() { return m("Arm").acceleration().value(); }
+        public static double maxAcceleration() { return MINE.acceleration().value(); }
 
-        public static double supplyCurrentLimit() { return m("Arm").supplyCurrentLimit().value(); }
+        public static double supplyCurrentLimit() { return MINE.supplyCurrentLimit().value(); }
 
-        public static double statorCurrentLimit() { return m("Arm").statorCurrentLimit().value(); }
+        public static double statorCurrentLimit() { return MINE.statorCurrentLimit().value(); }
 
-        public static double kGSuggestion() { return m("Arm").kGSuggestion(); }
+        public static double kGSuggestion() { return MINE.kGSuggestion(); }
     }
 
     /** The shipped wrist. Speeds in degrees; kV per wrist rotation. */
     public static final class Wrist {
+        private static final MechanismValues MINE = named(MethodHandles.lookup().lookupClass());
+
         private Wrist() {}
 
-        public static Motor motor() { return m("Wrist").motor(); }
+        public static Motor motor() { return MINE.motor(); }
 
-        public static DCMotor dcMotor() { return m("Wrist").dcMotor(); }
+        public static DCMotor dcMotor() { return MINE.dcMotor(); }
 
         /** True when the TalonFX requests ask for FOC (Phoenix Pro, and a motor with an FOC curve). */
-        public static boolean foc() { return m("Wrist").foc(); }
+        public static boolean foc() { return MINE.foc(); }
 
-        public static double freeSpeed() { return m("Wrist").freeSpeed(); }
+        public static double freeSpeed() { return MINE.freeSpeed(); }
 
-        public static double kV() { return m("Wrist").kV().value(); }
+        public static double kV() { return MINE.kV().value(); }
 
-        public static double maxVelocity() { return m("Wrist").cruise().value(); }
+        public static double maxVelocity() { return MINE.cruise().value(); }
 
-        public static double maxAcceleration() { return m("Wrist").acceleration().value(); }
+        public static double maxAcceleration() { return MINE.acceleration().value(); }
 
-        public static double supplyCurrentLimit() { return m("Wrist").supplyCurrentLimit().value(); }
+        public static double supplyCurrentLimit() { return MINE.supplyCurrentLimit().value(); }
 
-        public static double statorCurrentLimit() { return m("Wrist").statorCurrentLimit().value(); }
+        public static double statorCurrentLimit() { return MINE.statorCurrentLimit().value(); }
 
-        public static double kGSuggestion() { return m("Wrist").kGSuggestion(); }
+        public static double kGSuggestion() { return MINE.kGSuggestion(); }
     }
 
     /** The shipped end effector roller. */
     public static final class EndEffector {
+        private static final MechanismValues MINE = named(MethodHandles.lookup().lookupClass());
+
         private EndEffector() {}
 
-        public static Motor motor() { return m("EndEffector").motor(); }
+        public static Motor motor() { return MINE.motor(); }
 
-        public static DCMotor dcMotor() { return m("EndEffector").dcMotor(); }
+        public static DCMotor dcMotor() { return MINE.dcMotor(); }
 
         /** True when the TalonFX requests ask for FOC (Phoenix Pro, and a motor with an FOC curve). */
-        public static boolean foc() { return m("EndEffector").foc(); }
+        public static boolean foc() { return MINE.foc(); }
 
-        public static double freeSpeed() { return m("EndEffector").freeSpeed(); }
+        public static double freeSpeed() { return MINE.freeSpeed(); }
 
-        public static double supplyCurrentLimit() { return m("EndEffector").supplyCurrentLimit().value(); }
+        public static double supplyCurrentLimit() { return MINE.supplyCurrentLimit().value(); }
 
-        public static double statorCurrentLimit() { return m("EndEffector").statorCurrentLimit().value(); }
+        public static double statorCurrentLimit() { return MINE.statorCurrentLimit().value(); }
     }
 
     /** The shipped turret. Speeds in degrees; kV per turret rotation. */
     public static final class Turret {
+        private static final MechanismValues MINE = named(MethodHandles.lookup().lookupClass());
+
         private Turret() {}
 
-        public static Motor motor() { return m("Turret").motor(); }
+        public static Motor motor() { return MINE.motor(); }
 
-        public static DCMotor dcMotor() { return m("Turret").dcMotor(); }
+        public static DCMotor dcMotor() { return MINE.dcMotor(); }
 
         /** True when the TalonFX requests ask for FOC (Phoenix Pro, and a motor with an FOC curve). */
-        public static boolean foc() { return m("Turret").foc(); }
+        public static boolean foc() { return MINE.foc(); }
 
-        public static double freeSpeed() { return m("Turret").freeSpeed(); }
+        public static double freeSpeed() { return MINE.freeSpeed(); }
 
-        public static double kV() { return m("Turret").kV().value(); }
+        public static double kV() { return MINE.kV().value(); }
 
-        public static double supplyCurrentLimit() { return m("Turret").supplyCurrentLimit().value(); }
+        public static double supplyCurrentLimit() { return MINE.supplyCurrentLimit().value(); }
 
-        public static double statorCurrentLimit() { return m("Turret").statorCurrentLimit().value(); }
+        public static double statorCurrentLimit() { return MINE.statorCurrentLimit().value(); }
     }
 
     /** The shipped shooter, per flywheel. Speeds in wheel rotations; kV per wheel rotation. */
     public static final class Shooter {
+        private static final MechanismValues MINE = named(MethodHandles.lookup().lookupClass());
+
         private Shooter() {}
 
-        public static Motor motor() { return m("Shooter").motor(); }
+        public static Motor motor() { return MINE.motor(); }
 
-        public static DCMotor dcMotor() { return m("Shooter").dcMotor(); }
+        public static DCMotor dcMotor() { return MINE.dcMotor(); }
 
         /** True when the TalonFX requests ask for FOC (Phoenix Pro, and a motor with an FOC curve). */
-        public static boolean foc() { return m("Shooter").foc(); }
+        public static boolean foc() { return MINE.foc(); }
 
-        public static double freeSpeed() { return m("Shooter").freeSpeed(); }
+        public static double freeSpeed() { return MINE.freeSpeed(); }
 
-        public static double kV() { return m("Shooter").kV().value(); }
+        public static double kV() { return MINE.kV().value(); }
 
-        public static double supplyCurrentLimit() { return m("Shooter").supplyCurrentLimit().value(); }
+        public static double supplyCurrentLimit() { return MINE.supplyCurrentLimit().value(); }
 
-        public static double statorCurrentLimit() { return m("Shooter").statorCurrentLimit().value(); }
+        public static double statorCurrentLimit() { return MINE.statorCurrentLimit().value(); }
     }
 
     /** The shipped intake pivot. Speeds in degrees. */
     public static final class IntakePivot {
+        private static final MechanismValues MINE = named(MethodHandles.lookup().lookupClass());
+
         private IntakePivot() {}
 
-        public static Motor motor() { return m("IntakePivot").motor(); }
+        public static Motor motor() { return MINE.motor(); }
 
-        public static DCMotor dcMotor() { return m("IntakePivot").dcMotor(); }
+        public static DCMotor dcMotor() { return MINE.dcMotor(); }
 
         /** True when the TalonFX requests ask for FOC (Phoenix Pro, and a motor with an FOC curve). */
-        public static boolean foc() { return m("IntakePivot").foc(); }
+        public static boolean foc() { return MINE.foc(); }
 
-        public static double freeSpeed() { return m("IntakePivot").freeSpeed(); }
+        public static double freeSpeed() { return MINE.freeSpeed(); }
 
-        public static double maxVelocity() { return m("IntakePivot").cruise().value(); }
+        public static double maxVelocity() { return MINE.cruise().value(); }
 
-        public static double maxAcceleration() { return m("IntakePivot").acceleration().value(); }
+        public static double maxAcceleration() { return MINE.acceleration().value(); }
 
-        public static double supplyCurrentLimit() { return m("IntakePivot").supplyCurrentLimit().value(); }
+        public static double supplyCurrentLimit() { return MINE.supplyCurrentLimit().value(); }
 
-        public static double statorCurrentLimit() { return m("IntakePivot").statorCurrentLimit().value(); }
+        public static double statorCurrentLimit() { return MINE.statorCurrentLimit().value(); }
 
-        public static double kGSuggestion() { return m("IntakePivot").kGSuggestion(); }
+        public static double kGSuggestion() { return MINE.kGSuggestion(); }
     }
 
     /** The shipped intake roller. Speeds are motor-shaft rotations. */
     public static final class IntakeRoller {
+        private static final MechanismValues MINE = named(MethodHandles.lookup().lookupClass());
+
         private IntakeRoller() {}
 
-        public static Motor motor() { return m("IntakeRoller").motor(); }
+        public static Motor motor() { return MINE.motor(); }
 
-        public static DCMotor dcMotor() { return m("IntakeRoller").dcMotor(); }
+        public static DCMotor dcMotor() { return MINE.dcMotor(); }
 
         /** True when the TalonFX requests ask for FOC (Phoenix Pro, and a motor with an FOC curve). */
-        public static boolean foc() { return m("IntakeRoller").foc(); }
+        public static boolean foc() { return MINE.foc(); }
 
-        public static double freeSpeed() { return m("IntakeRoller").freeSpeed(); }
+        public static double freeSpeed() { return MINE.freeSpeed(); }
 
-        public static double supplyCurrentLimit() { return m("IntakeRoller").supplyCurrentLimit().value(); }
+        public static double supplyCurrentLimit() { return MINE.supplyCurrentLimit().value(); }
 
-        public static double statorCurrentLimit() { return m("IntakeRoller").statorCurrentLimit().value(); }
+        public static double statorCurrentLimit() { return MINE.statorCurrentLimit().value(); }
 
         /** The key of the limit that a jammed roller pins at. */
-        public static String appliedCurrentLimitKey() { return m("IntakeRoller").appliedCurrentLimit().key(); }
+        public static String appliedCurrentLimitKey() { return MINE.appliedCurrentLimit().key(); }
 
         /** The jam threshold, amps: typed, or a fraction of the limit the roller runs. */
-        public static double stallCurrent() { return m("IntakeRoller").stallCurrent().value(); }
+        public static double stallCurrent() { return MINE.stallCurrent().value(); }
     }
 
     /** The shipped indexer roller. */
     public static final class Indexer {
+        private static final MechanismValues MINE = named(MethodHandles.lookup().lookupClass());
+
         private Indexer() {}
 
-        public static Motor motor() { return m("Indexer").motor(); }
+        public static Motor motor() { return MINE.motor(); }
 
-        public static DCMotor dcMotor() { return m("Indexer").dcMotor(); }
+        public static DCMotor dcMotor() { return MINE.dcMotor(); }
 
         /** True when the TalonFX requests ask for FOC (Phoenix Pro, and a motor with an FOC curve). */
-        public static boolean foc() { return m("Indexer").foc(); }
+        public static boolean foc() { return MINE.foc(); }
 
-        public static double freeSpeed() { return m("Indexer").freeSpeed(); }
+        public static double freeSpeed() { return MINE.freeSpeed(); }
 
-        public static double supplyCurrentLimit() { return m("Indexer").supplyCurrentLimit().value(); }
+        public static double supplyCurrentLimit() { return MINE.supplyCurrentLimit().value(); }
 
-        public static double statorCurrentLimit() { return m("Indexer").statorCurrentLimit().value(); }
+        public static double statorCurrentLimit() { return MINE.statorCurrentLimit().value(); }
     }
 
     /** The shipped climber winch. Speeds in mechanism rotations. */
     public static final class Climber {
+        private static final MechanismValues MINE = named(MethodHandles.lookup().lookupClass());
+
         private Climber() {}
 
-        public static Motor motor() { return m("Climber").motor(); }
+        public static Motor motor() { return MINE.motor(); }
 
-        public static DCMotor dcMotor() { return m("Climber").dcMotor(); }
+        public static DCMotor dcMotor() { return MINE.dcMotor(); }
 
         /** True when the TalonFX requests ask for FOC (Phoenix Pro, and a motor with an FOC curve). */
-        public static boolean foc() { return m("Climber").foc(); }
+        public static boolean foc() { return MINE.foc(); }
 
-        public static double freeSpeed() { return m("Climber").freeSpeed(); }
+        public static double freeSpeed() { return MINE.freeSpeed(); }
 
-        public static double supplyCurrentLimit() { return m("Climber").supplyCurrentLimit().value(); }
+        public static double supplyCurrentLimit() { return MINE.supplyCurrentLimit().value(); }
 
-        public static double statorCurrentLimit() { return m("Climber").statorCurrentLimit().value(); }
+        public static double statorCurrentLimit() { return MINE.statorCurrentLimit().value(); }
     }
 }
