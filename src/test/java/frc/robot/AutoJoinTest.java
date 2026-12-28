@@ -1,10 +1,15 @@
 package frc.robot;
 
+import static frc.robot.TestDeploy.BACK;
+import static frc.robot.TestDeploy.STRAFE;
+import static frc.robot.TestDeploy.STRAIGHT;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.File;
+import java.nio.file.Path;
 import java.util.List;
 
 import com.pathplanner.lib.auto.AutoBuilder;
@@ -14,6 +19,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import edu.wpi.first.hal.AllianceStationID;
 import edu.wpi.first.math.geometry.Pose2d;
@@ -23,6 +29,7 @@ import edu.wpi.first.wpilibj.Filesystem;
 import edu.wpi.first.wpilibj2.command.CommandScheduler;
 import edu.wpi.first.wpilibj2.command.Commands;
 
+import frc.robot.Constants.AutoConstants;
 import frc.robot.RobotHarness.Mode;
 import frc.robot.auto.AutoAction;
 import frc.robot.auto.AutoComposer;
@@ -38,13 +45,25 @@ import frc.robot.subsystems.swerve.Swerve;
 class AutoJoinTest {
 
     private static final String FULL_SUITE = "Test - Full Suite";
-    private static final String GAP = "path: Test - Straight 3m\naction: Wait(0.5)\npath: Test - Strafe 2m";
+    private static final String GAP = "path: " + STRAIGHT + "\naction: Wait(0.5)\npath: " + STRAFE;
 
     private static RobotHarness h;
+    private static final String ROTATE = "Test - Rotate In Place";
     private static double turnedDeg; // by the auto that fastest() ran, counterclockwise
+    private static double tookSec;
 
-    @BeforeAll static void build() { h = new RobotHarness(); }
-    @AfterAll static void close() { h.close(); }
+    @BeforeAll
+    static void build(@TempDir Path project) throws Exception {
+        TestDeploy.open(project);
+        h = new RobotHarness();
+    }
+
+    @AfterAll
+    static void close() {
+        h.close();
+        TestDeploy.close();
+    }
+
     @BeforeEach void reset() { h.reset(new Pose2d()); }
 
     /** Runs the auto to its end, and returns the highest speed on the way, m/s. */
@@ -53,6 +72,7 @@ class AutoJoinTest {
         turnedDeg = 0.0;
         h.setMode(Mode.AUTO);
         for (double t = 0.0; t < maxSeconds; t += Constants.LOOP_PERIOD_SECS) {
+            tookSec = t;
             Rotation2d before = h.pose().getRotation();
             h.run(Constants.LOOP_PERIOD_SECS);
             turnedDeg += t == 0.0 ? 0.0 : h.pose().getRotation().minus(before).getDegrees(); // the start sets the pose
@@ -70,9 +90,7 @@ class AutoJoinTest {
 
     @Test
     void thePathsOfEveryShippedAutoJoin() {
-        List<String> autos = AutoBuilder.getAllAutoNames();
-        assertTrue(autos.contains(FULL_SUITE), "found " + autos);
-        for (String auto : autos) {
+        for (String auto : AutoBuilder.getAllAutoNames()) {
             assertEquals("", RobotContainer.autoFileProblem(auto)); // also for the autos of your team
             if (!shipped(auto)) {
                 continue; // the robot allows more than the rest of this test
@@ -91,10 +109,17 @@ class AutoJoinTest {
     }
 
     @Test
+    void everyChoreoTrajectoryCanBeUsed() {
+        for (String file : new File(Filesystem.getDeployDirectory(), "choreo").list()) {
+            if (file.endsWith(".traj")) {
+                assertEquals("", RobotContainer.autoFileProblem("Choreo: " + file.replace(".traj", "")));
+            }
+        }
+    }
+
+    @Test
     void everyShippedPathTakesTime() throws Exception {
-        File[] files = new File(Filesystem.getDeployDirectory(), "pathplanner/paths").listFiles();
-        assertTrue(files.length > 0);
-        for (File file : files) {
+        for (File file : new File(Filesystem.getDeployDirectory(), "pathplanner/paths").listFiles()) {
             if (!shipped(file.getName())) {
                 continue;
             }
@@ -107,7 +132,8 @@ class AutoJoinTest {
 
     @Test
     void rotateInPlaceTurnsTheRobot() {
-        h.select("Test - Rotate In Place");
+        assumeTrue(AutoBuilder.getAllAutoNames().contains(ROTATE), "your team has deleted it");
+        h.select(ROTATE);
         fastest(10.0);
         System.out.println("[AutoJoinTest] Rotate In Place: " + turnedDeg + " degrees");
         assertEquals(270.0, turnedDeg, 5.0);
@@ -115,13 +141,15 @@ class AutoJoinTest {
 
     @Test
     void theFullSuiteKeepsToTheSpeedOfItsPaths() {
+        assumeTrue(AutoBuilder.getAllAutoNames().contains(FULL_SUITE), "your team has deleted it");
         for (AllianceStationID station : new AllianceStationID[] {AllianceStationID.Blue1, AllianceStationID.Red1}) {
             h.reset(new Pose2d());
             h.alliance(station);
             h.select(FULL_SUITE);
             List<Pose2d> path = h.robot.getAutoPreviewPoses();
             double fastest = fastest(40.0);
-            System.out.println("[AutoJoinTest] Full Suite on " + station + ": " + fastest + " m/s");
+            System.out.println("[AutoJoinTest] Full Suite on " + station + ": " + fastest + " m/s, " + tookSec + " s");
+            assertTrue(tookSec < AutoConstants.AUTO_SECONDS, "it must end before autonomous does, and it takes " + tookSec + " s");
             assertTrue(fastest > 2.0, "it drives: " + fastest);
             assertEquals(360.0, turnedDeg, 10.0, "270 degrees, and 90 more on the way back");
             assertTrue(fastest < 3.0 + 0.3, "the paths are limited to 3 m/s, and it drove " + fastest);
@@ -139,14 +167,12 @@ class AutoJoinTest {
         assertTrue(fastest < 0.05, "it must stand still, and it drove " + fastest + " m/s");
         assertFalse(h.robot.autoComposer.isValid());
         assertFalse(report.contains("READY"), report);
-        assertTrue(report.contains("line 3: the end of 'Test - Straight 3m' is 3.0 m from the start of "
-            + "'Test - Strafe 2m'"), report);
+        assertTrue(report.contains("line 3: the end of '" + STRAIGHT + "' is 3.0 m from the start of '" + STRAFE + "'"), report);
     }
 
     @Test
     void aComposedRoutineThatJoinsIsAccepted() {
-        h.compose("path: Test - Straight 3m\naction: Wait(0.5)\npath: Test - Back To Strafe\n"
-            + "action: Hold\npath: Test - Strafe 2m");
+        h.compose("path: " + STRAIGHT + "\naction: Wait(0.5)\npath: " + BACK + "\naction: Hold\npath: " + STRAFE);
         // An action that drives ends where the robot code cannot know, so there is nothing to refuse.
         h.robot.autoComposer.register(AutoAction.named("DriveBack", "Drives back to the start.")
             .build(() -> Commands.runOnce(() -> { }, h.robot.swerve)));
@@ -157,19 +183,32 @@ class AutoJoinTest {
     void aComposedRoutineThatCannotBeBuiltIsRefused() {
         h.robot.autoComposer.register(AutoAction.named("Broken", "Has a mistake in its code.")
             .build(() -> { throw new IllegalStateException("no target"); }));
-        h.type("path: Test - Straight 3m\naction: Broken");
+        h.type("path: " + STRAIGHT + "\naction: Broken\npath: " + STRAFE);
         String report = h.robot.autoComposer.report();
         assertFalse(report.contains("READY"), report);
         assertTrue(report.contains("line 2: 'Broken' cannot be built (no target)"), report);
+        assertFalse(report.contains(" m from "), "nobody knows where that step ends: " + report);
     }
 
     /** A collision, or a path that was skipped: the robot goes back to its path, and does not race there. */
     @Test
     void aRobotFarFromItsPathComesBackSlowly() throws Exception {
+        // The path leads along y, and the robot stands 3 m beside it in x. On the way something turns it.
         h.robot.swerve.resetPose(RobotHarness.at(5, 4, 0));
-        h.customAuto = AutoBuilder.followPath(PathPlannerPath.fromPathFile("Test - Strafe 2m"));
-        double fastest = fastest(4.0);
-        System.out.println("[AutoJoinTest] 3 m from the path: " + fastest + " m/s");
-        assertTrue(fastest < 3.0 + 1.5 + 0.1, "3 m/s for the path and 1.5 m/s to come back, and it drove " + fastest);
+        h.customAuto = AutoBuilder.followPath(PathPlannerPath.fromPathFile(STRAFE));
+        h.setMode(Mode.AUTO);
+        double back = 0.0;
+        for (int i = 0; i < 50; i++) {
+            if (i == 10) {
+                h.robot.swerve.resetPose(new Pose2d(h.pose().getTranslation(), Rotation2d.fromDegrees(40.0)));
+            }
+            double before = h.pose().getX();
+            h.run(Constants.LOOP_PERIOD_SECS);
+            back = Math.max(back, (before - h.pose().getX()) / Constants.LOOP_PERIOD_SECS);
+        }
+        System.out.println("[AutoJoinTest] 3 m beside the path: comes back at " + back + " m/s, " + h.pose());
+        assertTrue(back < AutoConstants.MAX_PATH_CORRECTION_MPS + 0.4, "it races back at " + back + " m/s");
+        assertTrue(back > 0.7 * Math.min(1.5, AutoConstants.MAX_PATH_CORRECTION_MPS), "it comes back at " + back + " m/s");
+        assertEquals(0.0, h.pose().getRotation().getDegrees(), 15.0, "meanwhile it must turn back too");
     }
 }

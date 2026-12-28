@@ -6,11 +6,14 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Path;
+
 import com.pathplanner.lib.commands.PathPlannerAuto;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import edu.wpi.first.hal.HAL;
 import edu.wpi.first.wpilibj2.command.CommandScheduler;
@@ -30,7 +33,8 @@ import edu.wpi.first.wpilibj2.command.CommandScheduler;
 class RobotContainerTest {
 
     @BeforeEach
-    void setup() {
+    void setup(@TempDir Path project) throws Exception {
+        TestDeploy.open(project);
         assertTrue(HAL.initialize(500, 0));
     }
 
@@ -39,6 +43,7 @@ class RobotContainerTest {
         CommandScheduler.getInstance().cancelAll();
         CommandScheduler.getInstance().unregisterAllSubsystems();
         HAL.shutdown();
+        TestDeploy.close();
     }
 
     @Test
@@ -58,9 +63,9 @@ class RobotContainerTest {
             assertNotNull(robot.getAutonomousCommand());
             // assertInstanceOf guards against buildAutoCommand's exception fallback
             // (Commands.none()) silently passing the distinct-instance check below.
-            var first = assertInstanceOf(PathPlannerAuto.class, robot.buildAutoCommand("Example Auto"),
-                "'Example Auto' must build a real PathPlannerAuto, not the error fallback");
-            var second = assertInstanceOf(PathPlannerAuto.class, robot.buildAutoCommand("Example Auto"));
+            var first = assertInstanceOf(PathPlannerAuto.class, robot.buildAutoCommand(TestDeploy.STRAIGHT),
+                "it must build a real PathPlannerAuto, not the error fallback");
+            var second = assertInstanceOf(PathPlannerAuto.class, robot.buildAutoCommand(TestDeploy.STRAIGHT));
             assertNotSame(first, second, "each enable must get a fresh auto Command instance");
         });
     }

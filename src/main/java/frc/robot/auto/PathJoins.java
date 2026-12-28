@@ -11,6 +11,7 @@ import com.pathplanner.lib.path.PathPlannerPath;
 
 import edu.wpi.first.wpilibj2.command.Command;
 
+import frc.robot.Constants;
 import frc.robot.Constants.AutoConstants;
 import frc.robot.subsystems.swerve.Swerve;
 
@@ -40,6 +41,13 @@ public final class PathJoins {
         }
         return String.format(Locale.ROOT, "the end of '%s' is %.1f m from the start of '%s'. "
             + "Make the two paths join, or put a path between them.", from.name, meters, to.name);
+    }
+
+    /** Why the robot would skip this path, or "" when it takes time. */
+    public static String noTime(PathPlannerPath path) {
+        var plan = path.getIdealTrajectory(Swerve.pathPlannerConfig());
+        return plan.isPresent() && plan.get().getTotalTimeSeconds() < Constants.LOOP_PERIOD_SECS
+            ? "PathPlanner plans 0 s for the path '" + path.name + "', so the robot would skip it. Make the path longer." : "";
     }
 
     /** True for a command that may leave the robot somewhere else. */

@@ -793,10 +793,9 @@ public class RobotContainer {
                 return "Autonomous will not drive: in '" + optionName + "', " + gap;
             }
             for (PathPlannerPath path : paths) {
-                var plan = path.getIdealTrajectory(Swerve.pathPlannerConfig());
-                if (plan.isPresent() && plan.get().getTotalTimeSeconds() < Constants.LOOP_PERIOD_SECS) {
-                    return "Autonomous will not drive: in '" + optionName + "', PathPlanner plans 0 s for the path '"
-                        + path.name + "', so the robot would skip it. Make the path longer.";
+                String skipped = PathJoins.noTime(path);
+                if (!skipped.isEmpty()) {
+                    return "Autonomous will not drive: in '" + optionName + "', " + skipped;
                 }
             }
         } catch (Exception ex) {

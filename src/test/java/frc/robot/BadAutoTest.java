@@ -1,10 +1,15 @@
 package frc.robot;
 
+import static frc.robot.TestDeploy.STRAIGHT; // ends at (5, 4)
+import static frc.robot.TestDeploy.auto;
+import static frc.robot.TestDeploy.change;
+import static frc.robot.TestDeploy.choreoAuto;
+import static frc.robot.TestDeploy.follow;
+import static frc.robot.TestDeploy.named;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 
 import com.pathplanner.lib.auto.NamedCommands;
@@ -17,7 +22,6 @@ import org.junit.jupiter.api.io.TempDir;
 import edu.wpi.first.hal.HAL;
 import edu.wpi.first.math.geometry.Pose2d;
 import edu.wpi.first.networktables.NetworkTableInstance;
-import edu.wpi.first.wpilibj.Filesystem;
 import edu.wpi.first.wpilibj.simulation.SimHooks;
 import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 import edu.wpi.first.wpilibj2.command.Commands;
@@ -29,44 +33,33 @@ import frc.robot.RobotHarness.Mode;
  * The bad files are only in a temporary copy of the deploy folder.
  */
 class BadAutoTest {
-    private static final String STRAIGHT = "Test - Straight 3m"; // ends at (5, 4)
     private static final String MISSING_SPLIT = "Bad Split";
 
     @TempDir static Path project;
-    private static String realProject;
     private static RobotHarness h;
 
     @BeforeAll
     static void build() throws Exception {
-        Path real = Filesystem.getDeployDirectory().toPath();
-        Path copy = project.resolve("src/main/deploy");
-        try (var files = Files.walk(real)) {
-            for (Path file : files.toList()) {
-                Path to = copy.resolve(real.relativize(file).toString());
-                Files.createDirectories(Files.isDirectory(file) ? to : to.getParent());
-                if (!Files.isDirectory(file)) {
-                    Files.copy(file, to);
-                }
-            }
-        }
-        realProject = System.setProperty("user.dir", project.toString());
-        assertEquals(copy, Filesystem.getDeployDirectory().toPath());
-
-        path("From 4.1", 4.1, 2.0, 1.0, "");
-        path("From 3.9", 3.9, 2.0, 1.0, "");
-        path("Short", 3.0, 3.2, 0.1, "");
-        path("Marker", 2.0, 5.0, 1.0, "{\"name\": \"m\", \"waypointRelativePos\": 0.5, \"endWaypointRelativePos\": null, "
+        TestDeploy.open(project);
+        straight("From 4.1", 4.1, 2.0, 1.0, "");
+        straight("From 3.9", 3.9, 2.0, 1.0, "");
+        straight("Short", 3.0, 3.2, 0.1, "");
+        straight("Half A Meter", 3.0, 3.5, 0.2, "");
+        straight("Marker", 2.0, 5.0, 1.0, "{\"name\": \"m\", \"waypointRelativePos\": 0.5, \"endWaypointRelativePos\": null, "
             + "\"command\": " + named("Drives") + "}");
-        auto("Gap 0.9", "sequential", follow(STRAIGHT) + "," + follow("From 4.1"));
-        auto("Gap 1.1", "sequential", follow(STRAIGHT) + "," + follow("From 3.9"));
+        auto("Gap 0.9", "sequential", follow(STRAIGHT), follow("From 4.1"));
+        auto("Gap 1.1", "sequential", follow(STRAIGHT), follow("From 3.9"));
         auto("No Time", "sequential", follow("Short"));
         auto("With Marker", "sequential", follow("Marker"));
-        auto("Beside", "parallel", follow(STRAIGHT) + "," + named("Drives"));
+        auto("Beside", "parallel", follow(STRAIGHT), named("Drives"));
         auto("Old File", "sequential", follow(STRAIGHT));
         change("autos/Old File.auto", "2025.0", "2023.0");
-        auto(MISSING_SPLIT, "sequential", follow("Demo.5")); // Demo.traj has only split 0
-        change("autos/" + MISSING_SPLIT + ".auto", "\"choreoAuto\": false", "\"choreoAuto\": true");
-
+        choreoAuto(MISSING_SPLIT, follow(TestDeploy.CHOREO + ".5")); // it has only split 0
+        auto("Only Actions", "sequential", named("Hold"), named("Shoot"));
+        auto("Only A Wait", "sequential", "{\"type\": \"wait\", \"data\": {\"waitTime\": 1.0}}");
+        auto("Nothing", "sequential");
+        auto("A Short Path", "sequential", follow("Half A Meter"));
+        choreoAuto("With Choreo", follow(TestDeploy.CHOREO + ".0"));
         assertTrue(HAL.initialize(500, 0));
         SimHooks.pauseTiming();
         // The dashboard has kept this choice since before the code started.
@@ -83,47 +76,13 @@ class BadAutoTest {
     @AfterAll
     static void close() {
         h.close();
-        System.setProperty("user.dir", realProject);
+        TestDeploy.close();
     }
 
-    private static Path file(String name) { return project.resolve("src/main/deploy/pathplanner/" + name); }
-
-    private static void change(String name, String from, String to) throws IOException {
-        String text = Files.readString(file(name));
-        assertTrue(text.contains(from), name + " has no " + from);
-        Files.writeString(file(name), text.replace(from, to));
+    /** Along y = 4. */
+    private static void straight(String name, double from, double to, double handle, String marker) throws IOException {
+        TestDeploy.path(name, from, 4.0, to, 4.0, handle, marker);
     }
-
-    /** A straight path along y = 4. */
-    private static void path(String name, double from, double to, double handle, String marker) throws IOException {
-        double way = Math.signum(to - from) * handle;
-        String constraints = "{\"maxVelocity\": 3.0, \"maxAcceleration\": 4.0, \"maxAngularVelocity\": 540.0, "
-            + "\"maxAngularAcceleration\": 720.0, \"nominalVoltage\": 12.0, \"unlimited\": false}";
-        Files.writeString(file("paths/" + name + ".path"), "{\"version\": \"2025.0\", \"waypoints\": ["
-            + "{\"anchor\": {\"x\": " + from + ", \"y\": 4.0}, \"prevControl\": null, \"nextControl\": {\"x\": "
-            + (from + way) + ", \"y\": 4.0}, \"isLocked\": false, \"linkedName\": null}, "
-            + "{\"anchor\": {\"x\": " + to + ", \"y\": 4.0}, \"prevControl\": {\"x\": " + (to - way)
-            + ", \"y\": 4.0}, \"nextControl\": null, \"isLocked\": false, \"linkedName\": null}], "
-            + "\"rotationTargets\": [], \"constraintZones\": [], \"pointTowardsZones\": [], \"eventMarkers\": [" + marker
-            + "], \"globalConstraints\": " + constraints + ", \"goalEndState\": {\"velocity\": 0, \"rotation\": 0.0}, "
-            + "\"reversed\": false, \"folder\": null, \"idealStartingState\": {\"velocity\": 0, \"rotation\": 0.0}, "
-            + "\"useDefaultConstraints\": true}");
-    }
-
-    private static void auto(String name, String group, String commands) throws IOException {
-        Files.writeString(file("autos/" + name + ".auto"), "{\"version\": \"2025.0\", \"command\": {\"type\": \"" + group
-            + "\", \"data\": {\"commands\": [" + commands + "]}}, \"resetOdom\": false, \"folder\": null, "
-            + "\"choreoAuto\": false}");
-    }
-
-    private static String follow(String path) {
-        return "{\"type\": \"path\", \"data\": {\"pathName\": \"" + path + "\"}}";
-    }
-
-    private static String named(String command) {
-        return "{\"type\": \"named\", \"data\": {\"name\": \"" + command + "\"}}";
-    }
-
     /** Selects the auto, enables it, and returns the highest speed, m/s. */
     private static double drive(String auto, String... because) {
         h.reset(new Pose2d());
@@ -171,5 +130,22 @@ class BadAutoTest {
     }
 
     @Test
-    void aPathThatTakesNoTimeIsNamed() { refused("No Time", "plans 0 s for the path 'Short'"); }
+    void aPathThatTakesNoTimeIsNamed() {
+        refused("No Time", "plans 0 s for the path 'Short'");
+        h.setMode(Mode.DISABLED);
+        h.type("path: " + STRAIGHT + "\naction: Wait(0.5)\npath: " + TestDeploy.BACK + "\npath: Short");
+        String report = h.robot.autoComposer.report();
+        assertTrue(report.contains("WILL NOT RUN"), report);
+        assertTrue(report.contains("line 4: PathPlanner plans 0 s for the path 'Short'"), report);
+    }
+
+    /** They are unusual, and nothing is wrong with them. */
+    @Test
+    void goodAutosAreNotRefused() {
+        for (String auto : new String[] {"Only Actions", "Only A Wait", "Nothing", "With Choreo", "Choreo: " + TestDeploy.CHOREO}) {
+            assertEquals("", RobotContainer.autoFileProblem(auto), auto);
+        }
+        assertTrue(drive("Only Actions") < 0.05);
+        assertTrue(drive("A Short Path") > 0.5);
+    }
 }

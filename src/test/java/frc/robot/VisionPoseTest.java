@@ -4,10 +4,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Path;
+
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import edu.wpi.first.hal.AllianceStationID;
 import edu.wpi.first.math.VecBuilder;
@@ -31,17 +34,28 @@ import frc.robot.subsystems.vision.Vision.RejectReason;
  * What the robot believes about where it is. One visible tag used to leave the
  * pose meters wrong, and autonomous then drove off at full speed.
  *
- * <p>The auto used here, "Test - Straight 3m", goes from (2, 4) to (5, 4).
+ * <p>The auto used here goes from (2, 4) to (5, 4).
  */
 class VisionPoseTest {
 
-    private static final String AUTO = "Test - Straight 3m";
+    private static final String AUTO = TestDeploy.STRAIGHT;
+    private static final String CHOREO = "Choreo: " + TestDeploy.CHOREO;
     private static final Pose2d START = RobotHarness.at(2, 4, 0);
 
     private static RobotHarness h;
 
-    @BeforeAll static void build() { h = new RobotHarness(); }
-    @AfterAll static void close() { h.close(); }
+    @BeforeAll
+    static void build(@TempDir Path project) throws Exception {
+        TestDeploy.open(project);
+        h = new RobotHarness();
+    }
+
+    @AfterAll
+    static void close() {
+        h.close();
+        TestDeploy.close();
+    }
+
     @BeforeEach void reset() { h.reset(new Pose2d()); }
 
     private static double error(Pose2d truth) {
@@ -175,9 +189,9 @@ class VisionPoseTest {
     /** The same check for every kind of auto, on both alliances. */
     @Test
     void theStartIsCheckedForChoreoAndComposedAutosToo() {
-        h.compose("path: Example Path");
+        h.compose("path: " + TestDeploy.STRAIGHT);
         for (AllianceStationID station : new AllianceStationID[] {AllianceStationID.Blue1, AllianceStationID.Red1}) {
-            for (String auto : new String[] {"Choreo: Demo", AutoComposer.OPTION_NAME, AUTO}) {
+            for (String auto : new String[] {CHOREO, AutoComposer.OPTION_NAME, AUTO}) {
                 h.reset(new Pose2d());
                 h.alliance(station);
                 h.select(auto);
@@ -200,7 +214,7 @@ class VisionPoseTest {
         assertTrue(RobotContainer.autoFileProblem("Choreo: No Such File").contains("cannot be read"));
         assertEquals("", RobotContainer.autoFileProblem("None"));
         assertEquals("", RobotContainer.autoFileProblem(AUTO));
-        assertEquals("", RobotContainer.autoFileProblem("Choreo: Demo"));
+        assertEquals("", RobotContainer.autoFileProblem(CHOREO));
     }
 
     /** The tags moved the robot less than the bypass time ago: autonomous must not assume the path's start. */

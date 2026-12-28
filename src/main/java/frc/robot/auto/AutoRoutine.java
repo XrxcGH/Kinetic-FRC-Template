@@ -154,9 +154,11 @@ public final class AutoRoutine {
                 last = drives ? null : last;
                 continue;
             }
-            String problem = last == null ? "" : PathJoins.problem(last, step.path());
-            if (!problem.isEmpty()) {
-                problems.add("line " + step.line() + ": " + problem);
+            for (String problem : new String[] {
+                    last == null ? "" : PathJoins.problem(last, step.path()), PathJoins.noTime(step.path())}) {
+                if (!problem.isEmpty()) {
+                    problems.add("line " + step.line() + ": " + problem);
+                }
             }
             last = step.path();
         }

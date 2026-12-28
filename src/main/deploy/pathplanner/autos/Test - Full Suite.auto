@@ -5,17 +5,17 @@
     "data": {
       "commands": [
         { "type": "path", "data": { "pathName": "Test - Straight 3m" } },
-        { "type": "wait", "data": { "waitTime": 1.0 } },
+        { "type": "wait", "data": { "waitTime": 0.4 } },
         { "type": "path", "data": { "pathName": "Test - Back To Strafe" } },
-        { "type": "wait", "data": { "waitTime": 1.0 } },
+        { "type": "wait", "data": { "waitTime": 0.4 } },
         { "type": "path", "data": { "pathName": "Test - Strafe 2m" } },
-        { "type": "wait", "data": { "waitTime": 1.0 } },
+        { "type": "wait", "data": { "waitTime": 0.4 } },
         { "type": "path", "data": { "pathName": "Test - Back To Rotate" } },
-        { "type": "wait", "data": { "waitTime": 1.0 } },
+        { "type": "wait", "data": { "waitTime": 0.4 } },
         { "type": "path", "data": { "pathName": "Test - Rotate In Place" } },
-        { "type": "wait", "data": { "waitTime": 1.0 } },
+        { "type": "wait", "data": { "waitTime": 0.4 } },
         { "type": "path", "data": { "pathName": "Test - Back To Square" } },
-        { "type": "wait", "data": { "waitTime": 1.0 } },
+        { "type": "wait", "data": { "waitTime": 0.4 } },
         { "type": "path", "data": { "pathName": "Test - Square" } }
       ]
     }

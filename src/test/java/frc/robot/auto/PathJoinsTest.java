@@ -3,16 +3,20 @@ package frc.robot.auto;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Path;
+
 import com.pathplanner.lib.auto.NamedCommands;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import edu.wpi.first.hal.HAL;
 import edu.wpi.first.wpilibj2.command.CommandScheduler;
 import edu.wpi.first.wpilibj2.command.Commands;
 
+import frc.robot.TestDeploy;
 import frc.robot.subsystems.swerve.GyroIO;
 import frc.robot.subsystems.swerve.ModuleIO;
 import frc.robot.subsystems.swerve.Swerve;
@@ -21,15 +25,17 @@ import frc.robot.subsystems.swerve.Swerve;
 class PathJoinsTest {
 
     // A ends at (5, 4), and B starts at (2, 4), 3 m away. BACK goes from the one to the other.
-    private static final String A = path("Test - Straight 3m");
-    private static final String B = path("Test - Strafe 2m");
-    private static final String BACK = path("Test - Back To Strafe");
+    private static final String A = path(TestDeploy.STRAIGHT);
+    private static final String B = path(TestDeploy.STRAFE);
+    private static final String BACK = path(TestDeploy.BACK);
     private static final String WAIT = "{\"type\": \"wait\", \"data\": {\"waitTime\": 1.0}}";
     private static final String STANDS = named("PathJoinsTest stands");
     private static final String DRIVES = named("PathJoinsTest drives");
 
     @BeforeAll
-    static void build() {
+    static void build(@TempDir Path project) throws Exception {
+        TestDeploy.open(project);
+        TestDeploy.path("Near", 5.2, 4.0, 7.0, 4.0, 0.5, "");
         assertTrue(HAL.initialize(500, 0));
         Swerve swerve = new Swerve(new GyroIO() {}, new ModuleIO() {}, new ModuleIO() {}, new ModuleIO() {},
             new ModuleIO() {});
@@ -41,6 +47,7 @@ class PathJoinsTest {
     static void close() {
         CommandScheduler.getInstance().unregisterAllSubsystems();
         HAL.shutdown();
+        TestDeploy.close();
     }
 
     private static String path(String name) {
@@ -60,7 +67,7 @@ class PathJoinsTest {
     }
 
     private static void refused(String... commands) throws Exception {
-        assertEquals("the end of 'Test - Straight 3m' is 3.0 m from the start of 'Test - Strafe 2m'. "
+        assertEquals("the end of 'Fixture Straight' is 3.0 m from the start of 'Fixture Strafe'. "
             + "Make the two paths join, or put a path between them.", check(commands), String.join("\n", commands));
     }
 
@@ -74,6 +81,7 @@ class PathJoinsTest {
         refused(A, WAIT, STANDS, named("Not Registered"), named(""), B);
         refused(A, group("parallel", WAIT, STANDS), group("race", WAIT, STANDS), group("deadline", WAIT, STANDS), B);
         refused(BACK, A, B);
+        refused(A, B, A, path("Near"), B); // the first gap is the one that is named
     }
 
     @Test
@@ -92,7 +100,7 @@ class PathJoinsTest {
         accepted(A);
         accepted(A, BACK, B);
         accepted(A, WAIT, STANDS, BACK, group("parallel", B, STANDS));
-        accepted(path("Example Path"), path("Test - Back To Square")); // 0.2 m apart
+        accepted(A, path("Near")); // 0.2 m apart
     }
 
     /** Nobody can know where the robot is then, so the auto may well be right. */
@@ -100,6 +108,7 @@ class PathJoinsTest {
     void whatCannotBeKnownIsNotRefused() throws Exception {
         accepted(A, DRIVES, B);
         accepted(A, group("parallel", WAIT, DRIVES), B);
+        accepted(A, group("parallel", group("sequential", STANDS, DRIVES), WAIT), B);
         accepted(group("race", A, WAIT), B);
         accepted(group("deadline", WAIT, A), B);
         accepted(group("race", group("sequential", WAIT, A), STANDS), B);
