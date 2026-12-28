@@ -65,7 +65,7 @@ public final class HomeSwitch {
         if (loopsPressed == 1) {
             arrived = towardSwitch && near;
         }
-        if (loopsPressed != LOOPS_TO_BELIEVE || !arrived || !towardSwitch) {
+        if (loopsPressed != LOOPS_TO_BELIEVE || !arrived) { // it can bounce a little on its hard stop
             return false;
         }
         tooMuch = Math.abs(corrected + position - start) > within;

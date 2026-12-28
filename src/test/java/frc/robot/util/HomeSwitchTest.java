@@ -53,6 +53,15 @@ class HomeSwitchTest {
         assertEquals(false, home.justReached(true, 0.6), "only once");
     }
 
+    @Test
+    void aBounceOnTheHardStopStillCounts() {
+        HomeSwitch home = new HomeSwitch(false, 0.0, 1.0, true);
+        home.justReached(false, 5.0);
+        home.justReached(true, 0.6);
+        home.justReached(true, 0.2);
+        assertEquals(true, home.justReached(true, 0.25));
+    }
+
     /** A loose contact near the start, again and again. */
     @Test
     void aLooseContactCannotMoveTheZeroFar() {
@@ -70,6 +79,7 @@ class HomeSwitchTest {
         assertEquals(0.8, moved, 1e-9);
         assertEquals(true, home.disagrees(), "and it says so");
     }
+
     /** The elevator stands higher than it counts, so it stops above the switch and is never corrected. */
     @Test
     void itSaysWhenTheSwitchAndTheCountDisagree() {
