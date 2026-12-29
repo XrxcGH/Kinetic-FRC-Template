@@ -99,7 +99,10 @@ public class ElevatorIOTalonFX implements ElevatorIO {
         BootSeed.Zero zero = BootSeed.talonFX(NAME, leader.getDeviceID(), ElevatorConstants.LEADER_INVERTED,
             0.0, rotationsToInches(1.0 / ElevatorConstants.GEAR_RATIO), Constants.REDEPLOY_DETECT_INCHES, "in");
         if (BootSeed.isFreshPowerCycle(zero, rotationsToInches(BootSeed.firstReading(leader.getPosition())))
-                && BootSeed.writeStart(NAME, () -> leader.setPosition(0).isOK() && follower.setPosition(0).isOK())) {
+                && BootSeed.writeStart(NAME, () -> leader.setPosition(0).isOK())) {
+            // The leader alone says where the elevator is. The follower copies the leader's power, wherever it
+            // counts from and also after a restart. So it gets an alert, and the elevator works.
+            PhoenixUtil.tryUntilOk(5, "Elevator follower " + follower.getDeviceID(), () -> follower.setPosition(0));
             System.out.println("[Elevator] Boot: encoders zeroed - the carriage must be fully lowered.");
         }
         follower.setControl(new Follower(ElevatorConstants.LEADER_ID,

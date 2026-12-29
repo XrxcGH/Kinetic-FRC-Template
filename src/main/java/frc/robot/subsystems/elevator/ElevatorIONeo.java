@@ -101,8 +101,9 @@ public class ElevatorIONeo implements ElevatorIO {
         BootSeed.Zero zero = BootSeed.spark(NAME, leader.getDeviceId(), ElevatorConstants.LEADER_INVERTED,
             0.0, INCHES_PER_MOTOR_ROTATION, Constants.REDEPLOY_DETECT_INCHES, "in");
         if (BootSeed.isFreshPowerCycle(zero, BootSeed.firstReading(leader, leaderEncoder))
-                && BootSeed.writeStart(NAME, () -> leaderEncoder.setPosition(0) == REVLibError.kOk
-                    && followerEncoder.setPosition(0) == REVLibError.kOk)) {
+                && BootSeed.writeStart(NAME, () -> leaderEncoder.setPosition(0) == REVLibError.kOk)) {
+            // Only the leader's count matters (see ElevatorIOTalonFX).
+            SparkUtil.tryUntilOk(5, "Elevator follower " + follower.getDeviceId(), () -> followerEncoder.setPosition(0));
             System.out.println("[Elevator] Boot: encoders zeroed - the carriage must be fully lowered.");
         }
 

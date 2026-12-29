@@ -11,6 +11,8 @@ import java.util.function.DoublePredicate;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.ToDoubleFunction;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import com.ctre.phoenix6.hardware.TalonFX;
 
@@ -182,6 +184,29 @@ class BootSeedCallersTest {
         }
         assertEquals(away, read, 0.06 + away / 100.0, name + " stands there, and BootSeed must refuse that. It says: " + why);
     }
+
+    /**
+     * A simulated controller always takes its position, so this reads the code. Only the motor that counts decides
+     * whether the mechanism stays off: the follower of the elevator copies the leader, wherever it counts from.
+     */
+    @Test
+    void theAnswerOfTheMotorThatCountsDecides() throws Exception {
+        Pattern looks = Pattern.compile("BootSeed\\.writeStart\\(NAME, \\(\\) -> (?!follower)\\w+\\.setPosition\\([^;&]+\\)"
+            + "(\\.isOK\\(\\)| == REVLibError\\.kOk)\\)\\)");
+        Pattern reports = Pattern.compile("Util\\.tryUntilOk\\(5, \"Elevator follower \" \\+ follower\\.getDeviceI[dD]\\(\\), "
+            + "\\(\\) -> follower(Encoder)?\\.setPosition\\(0\\)\\);");
+        try (Stream<Path> files = Files.walk(Path.of("src", "main", "java", "frc", "robot", "subsystems"))) {
+            for (Path file : files.filter(f -> f.toString().endsWith(".java")).toList()) {
+                String code = Files.readString(file);
+                if (code.contains("BootSeed.isFreshPowerCycle(") && !code.contains("BootSeed.positionIsKnown(")) {
+                    assertTrue(looks.matcher(code).find(), file + ": it must stay off when its motor does not take the start position");
+                    assertTrue(!code.contains("follower.getDevice") || reports.matcher(code).find(),
+                        file + ": an alert must name a follower that does not take it");
+                }
+            }
+        }
+    }
+
     @Test
     void theArm() throws Exception {
         ArmIO.ArmIOInputs in = new ArmIO.ArmIOInputs();
