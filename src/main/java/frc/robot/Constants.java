@@ -295,9 +295,10 @@ public final class Constants {
         // limit, it is a statement of how fast this drivetrain CAN go: it scales
         // every commanded chassis speed and sizes what PathPlanner thinks is
         // achievable. Turning it down to slow a driver down changes the
-        // arithmetic of every path instead. Too far below the free speed, no auto runs
-        // at all (below about 80% of it with the shipped drive motor), because PathPlanner
-        // takes the difference for friction.
+        // arithmetic of every path instead: PathPlanner takes the difference to the free speed for
+        // friction, and plans with the force that DRIVE_CURRENT_LIMIT leaves. With the shipped
+        // drive motor and 90 A, autos get slower below about 85% of the free speed, and below about
+        // 76% none runs at all. With 40 A that is 98% and 90%. The boot check warns.
         // DRIVE_SPEED_SCALE in OperatorConstants is the one that means "slower".
         // AUTO: the drive motor's free speed through the ratio and the wheel
         // (5.958 m/s for the shipped Kraken X60 on L3+ with a 4 in wheel, on
@@ -492,6 +493,10 @@ public final class Constants {
         // for it is a switch labeled "drive the carriage into the top of its
         // travel at full Motion Magic speed".
         public static final boolean LEADER_INVERTED = false;      // VERIFY/FIXED: positive output must raise the carriage
+        // With SPARKs, nobody has tried yet which way an opposed follower counts on a real robot. Check it
+        // by hand before the first enable: robot DISABLED, elevator down, lift the carriage about 1 in and
+        // hold it. Elevator/PositionInches and Elevator/FollowerPositionInches must both rise by about 1.
+        // If one falls, do not use the elevator: it would stop, because its two sides seem to be apart.
         public static final boolean FOLLOWER_OPPOSES_LEADER = false; // VERIFY/FIXED: true if the follower spins opposite
 
         // TWO current limits, and they protect different things. THIS IS THE

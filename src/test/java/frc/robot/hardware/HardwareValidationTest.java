@@ -10,7 +10,18 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import com.pathplanner.lib.config.ModuleConfig;
+import com.pathplanner.lib.config.RobotConfig;
+import com.pathplanner.lib.path.GoalEndState;
+import com.pathplanner.lib.path.IdealStartingState;
+import com.pathplanner.lib.path.PathConstraints;
+import com.pathplanner.lib.path.PathPlannerPath;
+
 import org.junit.jupiter.api.Test;
+
+import edu.wpi.first.math.geometry.Pose2d;
+import edu.wpi.first.math.geometry.Rotation2d;
+import edu.wpi.first.math.geometry.Translation2d;
 
 import frc.robot.hardware.HardwareSelection.Quantity;
 import frc.robot.hardware.HardwareSelection.SwerveInputs;
@@ -361,6 +372,49 @@ class HardwareValidationTest {
             "MAX_LINEAR_SPEED_MPS 6.5 is above the free speed 5.958 for KRAKEN_X60 on L3_PLUS.");
         b.swerve = autoSwerve().withMaxLinearSpeedMps(5.9);
         assertFalse(HardwareValidation.check(b.build()).hasErrors(), "a measured speed below free speed is fine");
+    }
+
+    /** How long PathPlanner plans for 3 m with 4 m/s^2, with this top speed and current limit. */
+    private static double plannedSec(SwerveInputs in) {
+        HardwareSelection.Builder b = base();
+        b.swerve = in;
+        var sw = Resolved.of(b.build()).swerve();
+        ModuleConfig module = new ModuleConfig(sw.wheelRadiusMeters(), sw.maxLinearSpeedMps().value(), 1.1,
+            sw.driveDcMotor(1).withReduction(sw.driveGearRatio().value()), sw.driveCurrentLimit().value(), 1);
+        Translation2d[] wheels = {new Translation2d(0.31, 0.31), new Translation2d(0.31, -0.31),
+            new Translation2d(-0.31, 0.31), new Translation2d(-0.31, -0.31)};
+        var points = PathPlannerPath.waypointsFromPoses(new Pose2d(2, 4, Rotation2d.kZero), new Pose2d(5, 4, Rotation2d.kZero));
+        return new PathPlannerPath(points, new PathConstraints(3.0, 4.0, 9.0, 12.0), new IdealStartingState(0.0, Rotation2d.kZero),
+            new GoalEndState(0.0, Rotation2d.kZero))
+            .getIdealTrajectory(new RobotConfig(68.0, 8.19, module, wheels)).get().getTotalTimeSeconds();
+    }
+
+    /** PathPlanner takes the missing speed for friction, so autos get slow long before they do not run at all. */
+    @Test
+    void aTypedMaxSpeedThatMakesTheAutosSlowIsWarnedAbout() {
+        for (double amps : new double[] {90.0, 60.0, 40.0}) {
+            SwerveInputs auto = autoSwerve().withDriveCurrentLimit(amps);
+            double free = 5.958;
+            double best = plannedSec(auto);
+            for (double part = 0.999; part > 0.7; part -= 0.01) {
+                SwerveInputs typed = auto.withMaxLinearSpeedMps(part * free);
+                double sec = plannedSec(typed);
+                HardwareSelection.Builder b = base();
+                b.swerve = typed;
+                Result result = HardwareValidation.check(b.build());
+                boolean warned = result.warnings().stream().anyMatch(p -> p.field().equals("SwerveConstants.MAX_LINEAR_SPEED_MPS"));
+                String what = String.format("%.0f A, %.1f %%: %.2f s instead of %.2f", amps, part * 100, sec, best);
+                assertFalse(result.hasErrors(), what);
+                if (sec < 0.02 || sec > 1.15 * best) {
+                    assertTrue(warned, what);
+                    assertWarning(result, "SwerveConstants.MAX_LINEAR_SPEED_MPS", "DRIVE_CURRENT_LIMIT");
+                } else if (plannedSec(auto.withMaxLinearSpeedMps((part - 0.01) * free)) < 1.02 * best) {
+                    assertFalse(warned, what + ", also with 1 % less");
+                }
+            }
+        }
+        assertFalse(HardwareValidation.check(base().build()).warnings().stream()
+            .anyMatch(p -> p.field().equals("SwerveConstants.MAX_LINEAR_SPEED_MPS")), "AUTO");
     }
 
     @Test

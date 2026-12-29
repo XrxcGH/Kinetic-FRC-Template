@@ -53,13 +53,17 @@ public final class PathJoins {
         if (plan.isEmpty() || plan.get().getTotalTimeSeconds() >= Constants.LOOP_PERIOD_SECS) {
             return "";
         }
-        // PathPlanner takes a typed top speed below the free speed for friction. Too low, and no force is left.
-        ModuleConfig module = robot.moduleConfig;
-        boolean noForce = module.torqueLoss >= 0.999 * module.driveMotor.getTorque(module.driveCurrentLimit);
-        return "PathPlanner plans 0 s for the path '" + path.name + "', so the robot would skip it. " + (noForce
-            ? "SwerveConstants.MAX_LINEAR_SPEED_MPS is too low, so PathPlanner thinks that the motors have no force left. "
-                + "Type the speed that you measured, or AUTO. OperatorConstants.DRIVE_SPEED_SCALE slows the driver down."
-            : "Make the path longer.");
+        String noForce = noForce(robot.moduleConfig);
+        return "PathPlanner plans 0 s for the path '" + path.name + "', so the robot would skip it. "
+            + (noForce.isEmpty() ? "Make the path longer." : noForce);
+    }
+
+    /** Why PathPlanner plans no movement at all, or "". It takes a typed top speed below the free speed for friction. */
+    public static String noForce(ModuleConfig module) {
+        return module.torqueLoss < 0.999 * module.driveMotor.getTorque(module.driveCurrentLimit) ? ""
+            : "SwerveConstants.MAX_LINEAR_SPEED_MPS is too low for SwerveConstants.DRIVE_CURRENT_LIMIT, so PathPlanner thinks "
+                + "that the motors have no force left. Type AUTO for the speed, or raise the current limit. "
+                + "OperatorConstants.DRIVE_SPEED_SCALE slows the driver down.";
     }
 
     /** True for a command that may leave the robot somewhere else. */

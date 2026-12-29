@@ -1,6 +1,7 @@
 package frc.robot.util;
 
 import com.pathplanner.lib.auto.AutoBuilder;
+import com.pathplanner.lib.config.ModuleConfig;
 import com.pathplanner.lib.path.PathConstraints;
 
 import edu.wpi.first.math.geometry.Pose2d;
@@ -12,6 +13,8 @@ import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.Commands;
 
 import frc.robot.Constants.VisionConstants;
+import frc.robot.auto.PathJoins;
+import frc.robot.subsystems.swerve.Swerve;
 
 /**
  * Generic auto-alignment: pathfind the robot to any field {@link Pose2d} using
@@ -50,11 +53,11 @@ public final class AutoAlign {
     /** A command that pathfinds NEAR {@code target}, then closes the last few
      *  centimeters with a terminal {@link DriveToPose} controller (pathfinding
      *  alone stops wherever its coarse grid ends - not "scored"). */
-    public static Command toPose(frc.robot.subsystems.swerve.Swerve swerve, Pose2d target) {
+    public static Command toPose(Swerve swerve, Pose2d target) {
         return toPose(swerve, target, DEFAULT_CONSTRAINTS);
     }
 
-    public static Command toPose(frc.robot.subsystems.swerve.Swerve swerve, Pose2d target,
+    public static Command toPose(Swerve swerve, Pose2d target,
             PathConstraints constraints) {
         double length = VisionConstants.FIELD_LAYOUT.getFieldLength();
         double width = VisionConstants.FIELD_LAYOUT.getFieldWidth();
@@ -73,8 +76,13 @@ public final class AutoAlign {
         return AutoBuilder.pathfindToPose(target, constraints).raceWith(wait)
             .andThen(Commands.either(
                 new DriveToPose(swerve, target),
-                say("no path to " + target + " was found, or something blocks the way"),
+                say(whyNoPath(target, Swerve.pathPlannerConfig().moduleConfig)),
                 () -> swerve.getPose().getTranslation().getDistance(target.getTranslation()) < NEAR_METERS));
+    }
+
+    static String whyNoPath(Pose2d target, ModuleConfig module) {
+        String noForce = PathJoins.noForce(module);
+        return noForce.isEmpty() ? "no path to " + target + " was found, or something blocks the way" : noForce;
     }
 
     /** Ends at once, so an auto goes on with its next step. */

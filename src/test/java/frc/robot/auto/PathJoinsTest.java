@@ -94,6 +94,8 @@ class PathJoinsTest {
         String problem = PathJoins.noTime(PathPlannerPath.fromPathFile("Too Slow"), slow);
         assertTrue(problem.contains("SwerveConstants.MAX_LINEAR_SPEED_MPS"), problem);
         assertTrue(!problem.contains("longer"), problem);
+        assertTrue(problem.contains("DRIVE_CURRENT_LIMIT"), problem);
+        assertEquals("", PathJoins.noForce(is));
 
         problem = PathJoins.noTime(PathPlannerPath.fromPathFile("No Time"), robot);
         assertTrue(problem.contains("Make the path longer"), problem);

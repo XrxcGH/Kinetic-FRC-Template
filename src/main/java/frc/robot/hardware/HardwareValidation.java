@@ -323,6 +323,17 @@ public final class HardwareValidation {
                 + fmt(sw.theoreticalMaxSpeedMps()) + " for " + s.driveMotor() + " on " + s.moduleRatio() + ".");
         }
 
+        // PathPlanner takes a typed speed below free speed for friction, and plans with the force that is left.
+        double enough = speed.source() == Source.TYPED && sw.driveMotor() != Motor.AUTO && sw.driveMotor().isDriveMotor()
+            ? Derived.lowestSpeedForAutosMps(sw.driveDcMotor(1).withReduction(sw.driveGearRatio().value()),
+                sw.driveCurrentLimit().value(), sw.wheelRadiusMeters(), in.robotMassKg()) : 0.0;
+        if (speed.value() < enough) {
+            warn(out, speed.field(), "MAX_LINEAR_SPEED_MPS " + fmt(speed.value()) + " is so low that autos drive slowly or not at "
+                + "all: PathPlanner takes the difference to the free speed " + fmt(sw.theoreticalMaxSpeedMps()) + " for friction. With "
+                + "DRIVE_CURRENT_LIMIT " + fmt(sw.driveCurrentLimit().value()) + " A, type at least " + fmt(enough)
+                + ", or AUTO, or raise the current limit.");
+        }
+
         // Typed current limits may lower the family default, never exceed the family ceiling.
         if (sw.driveMotor() != Motor.AUTO && sw.driveMotor().isDriveMotor()) {
             ceiling(out, sw.driveCurrentLimit(), sw.driveMotor().currentLimits().swerveDriveCeiling(),
