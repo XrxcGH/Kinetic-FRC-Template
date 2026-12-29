@@ -132,10 +132,14 @@ public final class HardwareValidation {
 
     private static String fmt(double v) { return Resolved.fmt(v); }
 
-    /** {@link Derived#lowestSpeedForAutosMps}, rounded up to a number that {@link #fmt} prints whole. */
+    /**
+     * {@link Derived#lowestSpeedForAutosMps}, rounded up to a number that {@link #fmt} prints whole, but never above the
+     * free speed: the check above refuses that.
+     */
     private static double enoughForAutos(Resolved.SwerveValues sw, double currentLimit, double massKg) {
-        return Math.ceil(1000.0 * Derived.lowestSpeedForAutosMps(sw.driveDcMotor(1).withReduction(sw.driveGearRatio().value()),
-            currentLimit, sw.wheelRadiusMeters(), massKg)) / 1000.0;
+        double enough = Derived.lowestSpeedForAutosMps(sw.driveDcMotor(1).withReduction(sw.driveGearRatio().value()),
+            currentLimit, sw.wheelRadiusMeters(), massKg);
+        return Math.min(Math.ceil(1000.0 * enough), Math.floor(1000.0 * sw.theoreticalMaxSpeedMps())) / 1000.0;
     }
 
     // ------------------------------------------------------------------

@@ -436,9 +436,10 @@ class HardwareValidationTest {
     @Test
     void theSpeedThatTheWarningNamesIsEnough() {
         for (double kg : new double[] {25, 45, 50, 55, 60, 68}) {
-            for (double amps : new double[] {20, 40, 50, 80, 90, 120}) {
+            for (double amps : new double[] {5, 20, 40, 50, 80, 90, 120}) {
                 SwerveInputs in = autoSwerve().withRobotMassKg(kg).withDriveCurrentLimit(amps);
                 double enough = namedSpeed(in);
+                assertTrue(enough <= 5.958, "the check refuses more than the free speed: " + enough);
                 String what = kg + " kg, " + amps + " A: " + enough;
                 assertEquals("", speedWarning(in.withMaxLinearSpeedMps(enough)), what);
                 assertFalse(speedWarning(in.withMaxLinearSpeedMps(enough - 0.01)).isEmpty(), what + " is the lowest one");
