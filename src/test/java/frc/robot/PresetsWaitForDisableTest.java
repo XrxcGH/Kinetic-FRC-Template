@@ -1,7 +1,7 @@
 package frc.robot;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Set;
 
@@ -37,7 +37,7 @@ class PresetsWaitForDisableTest {
                     assertFalse(entry.get("safeWhileEnabled").asBoolean(), entry.toString());
                 }
             }
-            assertTrue(found > 0, "the manifest lists the presets");
+            assertEquals(PRESETS.size(), found, "PRESETS must name the presets that this robot has, and no others");
         } finally {
             h.close();
         }

@@ -71,8 +71,8 @@ class TunableConstantPointerTest {
         String src = ".constant(\"ArmConstants.kV\")\n.constant(\n    \"SwerveConstants.DRIVE_kS\")\n";
         assertEquals(List.of("ArmConstants.kV", "SwerveConstants.DRIVE_kS"), pointersIn(src));
         assertEquals(List.of(), pointersIn("/** .constant(\"A.b\") */"));
-        assertTrue(exists("ArmConstants.kV"));
-        assertTrue(!exists("ArmConstants.NOT_A_FIELD"));
+        assertTrue(exists("SwerveConstants.DRIVE_kS"));
+        assertTrue(!exists("SwerveConstants.NOT_A_FIELD"));
         assertTrue(!exists("NotAClass.kV"));
     }
 

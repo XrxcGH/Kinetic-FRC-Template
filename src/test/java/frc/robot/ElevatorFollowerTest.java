@@ -1,11 +1,14 @@
 package frc.robot;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.ctre.phoenix6.configs.SoftwareLimitSwitchConfigs;
+import com.ctre.phoenix6.controls.Follower;
 import com.ctre.phoenix6.hardware.TalonFX;
+import com.ctre.phoenix6.signals.MotorAlignmentValue;
 import com.ctre.phoenix6.unmanaged.Unmanaged;
 import com.revrobotics.spark.SparkMax;
 
@@ -47,12 +50,19 @@ class ElevatorFollowerTest {
     }
 
     @Test
-    void onlyTheLeaderStopsAtTheTravelLimits() {
+    void onlyTheLeaderStopsAtTheTravelLimits() throws ReflectiveOperationException {
         assertTrue(HAL.initialize(500, 0));
         ElevatorIOTalonFX io = new ElevatorIOTalonFX();
         check(ElevatorConstants.MIN_POSITION, ElevatorConstants.MAX_POSITION);
         io.setSoftLimits(2.0, 5.0);
         check(2.0, 5.0);
+        // The simulation moves the second motor whether it was told to follow or not.
+        var field = ElevatorIOTalonFX.class.getDeclaredField("follower");
+        field.setAccessible(true);
+        Follower request = assertInstanceOf(Follower.class, ((TalonFX) field.get(io)).getAppliedControl(), "it must follow");
+        assertEquals(ElevatorConstants.LEADER_ID, request.LeaderID);
+        assertEquals(ElevatorConstants.FOLLOWER_OPPOSES_LEADER ? MotorAlignmentValue.Opposed : MotorAlignmentValue.Aligned,
+            request.MotorAlignment);
     }
 
     /** With FOLLOWER_OPPOSES_LEADER the follower turns the other way, but a TalonFX follower counts like its leader. */

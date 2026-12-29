@@ -11,6 +11,7 @@ import java.util.function.DoublePredicate;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.ToDoubleFunction;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -196,10 +197,11 @@ class BootSeedCallersTest {
      */
     @Test
     void theAnswerOfTheMotorThatCountsDecides() throws Exception {
-        Pattern looks = Pattern.compile("BootSeed\\.writeStart\\(NAME,\\(\\)->(\\{return)?(?!follower)\\w+\\.setPosition\\([^;&]+\\)"
-            + "(\\.isOK\\(\\)|==(REVLibError\\.)?kOk)(;\\})?\\)");
-        Pattern reports = Pattern.compile("tryUntilOk\\(\\d+,\"[^\"]+\"\\+follower\\.getDeviceI[dD]\\(\\),"
-            + "\\(\\)->(\\{return)?follower(Encoder)?\\.setPosition\\([^;&]+\\)(;\\})?\\)");
+        String ok = "(REVLibError\\.)?kOk";
+        // The motor or encoder that BootSeed reads. The same one must take the start position.
+        Pattern counts = Pattern.compile("BootSeed\\.firstReading\\((?:(\\w+)\\.getPosition\\(\\)|\\w+,(\\w+))\\)");
+        Pattern reports = Pattern.compile("tryUntilOk\\(\\d+,\"[^\"]+\"\\+\\w+\\.getDeviceI[dD]\\(\\),"
+            + "\\(\\)->(\\{return)?\\w+\\.setPosition\\([^;&]+\\)(;\\})?\\)");
         // A simulated SPARK always starts at 0, so no other test sees this one.
         Pattern sparkReads = Pattern.compile("BootSeed\\.isFreshPowerCycle\\(\\w+,BootSeed\\.firstReading\\(\\w+,\\w+\\)\\)");
         try (Stream<Path> files = Files.walk(Path.of("src", "main", "java", "frc", "robot", "subsystems"))) {
@@ -207,8 +209,14 @@ class BootSeedCallersTest {
                 String code = Files.readString(file).replaceAll("(?s)(\"[^\"\\n]*\")|/\\*.*?\\*/|//[^\\n]*", "$1")
                     .replaceAll("\\s|\\bthis\\.", "");
                 if (code.contains("BootSeed.isFreshPowerCycle(") && !code.contains("BootSeed.positionIsKnown(")) {
-                    assertTrue(looks.matcher(code).find(), file + ": it must stay off when its motor does not take the start position");
-                    assertTrue(!code.contains("follower.getDevice") || reports.matcher(code).find(),
+                    Matcher reads = counts.matcher(code);
+                    assertTrue(reads.find(), file + ": BootSeed must get BootSeed.firstReading(...), written as in ArmIOTalonFX or ArmIONeo");
+                    String write = (reads.group(1) != null ? reads.group(1) : reads.group(2)) + "\\.setPosition\\([^;&]+\\)";
+                    assertTrue(Pattern.compile("BootSeed\\.writeStart\\((\\w+\\.)?NAME,\\(\\)->(\\{return)?(" + write + "(\\.isOK\\(\\)|=="
+                        + ok + ")|" + ok + "==" + write + ")(;\\})?\\)").matcher(code).find(), file + ": it must stay off when its "
+                        + "motor does not take the start position. Or it does, and is written in another way than in ArmIOTalonFX or "
+                        + "ArmIONeo: then write it like there");
+                    assertTrue(!code.contains("newFollower(") && !code.contains(".follow(") || reports.matcher(code).find(),
                         file + ": an alert must name a follower that does not take the start position, as in ElevatorIOTalonFX: "
                             + "tryUntilOk(5, \"<your mechanism> follower \" + follower.getDeviceID(), ...)");
                     assertTrue(!code.contains("newSparkMax(") || sparkReads.matcher(code).find(), file + ": BootSeed must get "

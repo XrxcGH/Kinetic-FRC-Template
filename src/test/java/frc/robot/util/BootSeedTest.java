@@ -99,6 +99,14 @@ class BootSeedTest {
         staysOff("keeps no notes", ARM, 0.0, "");
     }
 
+    /** No test runs on a real robot, so this reads the line that asks. */
+    @Test
+    void theRobotAsksWhetherItIsReal() throws Exception {
+        String code = Files.readString(Path.of("src", "main", "java", "frc", "robot", "util", "BootSeed.java"));
+        assertTrue(code.contains("static boolean realRobot = RobotBase.isReal();"), "BootSeed.realRobot");
+        assertTrue(code.contains("static Path folder = folderFor(realRobot);"), "BootSeed.folder");
+    }
+
     @Test
     void row2ANoteThatCannotBeRead() throws Exception {
         String good = "v2 boot-1 0.0 " + LIFT.meaning();
