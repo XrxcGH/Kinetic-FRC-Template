@@ -44,6 +44,7 @@ public class Elevator implements Subsystem, Mechanism {
     private boolean sidesStopped = false;
     private boolean followerForgot = false; // it restarted, so it counts from another place until both are zeroed
     private final Debouncer apartDebouncer = new Debouncer(0.1); // one late reading is not a fault
+    private final Debouncer agreeDebouncer = new Debouncer(0.5); // right after a restart its old count can still arrive
     private final ZeroWatch zero = new ZeroWatch(ElevatorIO.NAME);
     private double targetInches = 0.0;
     private double manualOutput = 0.0;
@@ -337,6 +338,10 @@ public class Elevator implements Subsystem, Mechanism {
             inputs.velocityInchesPerSec, travel.length(), inputs.readTimeSec);
 
         followerForgot |= inputs.followerRestarted;
+        // One that restarts while the elevator is down counts right. A later stop then has another reason.
+        if (agreeDebouncer.calculate(!inputs.followerRestarted && isConnected() && sidesInSync())) {
+            followerForgot = false;
+        }
         // A SPARK that lost power has forgotten the live values, so it gets them all again.
         boolean restarted = inputs.leaderRestarted || inputs.followerRestarted;
         // Non-short-circuit OR so every tunable's change edge is consumed each
@@ -463,7 +468,8 @@ public class Elevator implements Subsystem, Mechanism {
     /** At target means close AND slow (see Arm). Both thresholds are live. */
     @AutoLogOutput(key = "Elevator/AtTarget")
     public boolean isAtTarget() {
-        return Math.abs(inputs.positionInches - targetInches) <= allowedError.get()
+        return inputs.leaderConnected // a silent motor keeps its last height
+            && Math.abs(inputs.positionInches - targetInches) <= allowedError.get()
             && Math.abs(inputs.velocityInchesPerSec) <= atTargetMaxVelocity.get();
     }
 

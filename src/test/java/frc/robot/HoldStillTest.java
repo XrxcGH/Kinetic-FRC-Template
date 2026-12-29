@@ -231,6 +231,14 @@ class HoldStillTest {
             robot.superstructure.setScoreRelease(true);
             loops(1);
             assertEquals(late.equals("none"), robot.endEffector.getCommandedSpeed() != holding, "not arrived: " + late);
+            for (String name : late.equals("none") ? scoring.keySet() : List.<String>of()) { // its last numbers still look right
+                robot.part(name).silent = true;
+                loops(2); // the first one still reads the numbers from before
+                assertEquals(holding, robot.endEffector.getCommandedSpeed(), "does not answer: " + name);
+                robot.part(name).silent = false;
+                loops(2);
+                assertTrue(robot.endEffector.getCommandedSpeed() != holding, "answers again: " + name);
+            }
         }
     }
 }

@@ -373,7 +373,8 @@ public class Turret implements Mechanism {
     @AutoLogOutput(key = "Turret/AtTarget")
     public boolean isAtTarget() {
         double aimWhenMeasured = targetDegrees - trackingRate * Constants.LOOP_PERIOD_SECS;
-        return Math.abs(inputs.positionDeg - aimWhenMeasured) <= allowedError.get()
+        return inputs.connected // a silent motor keeps its last angle
+            && Math.abs(inputs.positionDeg - aimWhenMeasured) <= allowedError.get()
             && Math.abs(inputs.velocityDegPerSec - trackingRate) <= atTargetMaxVelocity.get();
     }
 }

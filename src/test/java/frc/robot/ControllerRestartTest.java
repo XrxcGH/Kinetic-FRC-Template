@@ -253,10 +253,11 @@ class ControllerRestartTest {
     void aFollowerThatRestartsWhileRaisedStopsTheElevatorAndIsNamed() {
         raiseTo(20.0);
         assertFalse(elevator.followerForgotItsHeight());
-        io.follower = 0.0;
         io.followerRestarted = true;
         loop(elevator::periodic, 1);
         io.followerRestarted = false;
+        loop(elevator::periodic, 3); // its old count can still arrive
+        io.follower = 0.0;
         loop(elevator::periodic, 20);
         assertEquals("neutral", told);
         assertTrue(elevator.isStoppedForSides());
@@ -269,6 +270,27 @@ class ControllerRestartTest {
         assertTrue(elevator.followerForgotItsHeight());
         elevator.resetEncoder();
         assertFalse(elevator.followerForgotItsHeight(), "both count from here");
+    }
+
+    /** Down there its new 0 is right, so a later stop has another reason, for example the belt. */
+    @Test
+    void aFollowerThatRestartsWhileLoweredForgetsNothing() {
+        raiseTo(0.0);
+        io.followerRestarted = true;
+        loop(elevator::periodic, 1);
+        assertTrue(elevator.followerForgotItsHeight(), "its count can still be the old one");
+        io.followerRestarted = false;
+        io.followerConnected = false;
+        loop(elevator::periodic, 50);
+        assertTrue(elevator.followerForgotItsHeight(), "a follower that does not answer proves nothing");
+        io.followerConnected = true;
+        loop(elevator::periodic, 50);
+        assertFalse(elevator.followerForgotItsHeight(), "both sides agree");
+        raiseTo(20.0);
+        io.follower = 15.0;
+        loop(elevator::periodic, 20);
+        assertTrue(elevator.isStoppedForSides());
+        assertFalse(elevator.followerForgotItsHeight());
     }
 
     /** A wheel that does what it is told at once. What it says can be spoiled. */

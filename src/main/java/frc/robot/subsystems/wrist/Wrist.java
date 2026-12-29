@@ -391,7 +391,8 @@ public class Wrist implements Mechanism {
     /** At target means close AND slow (see Arm). */
     @AutoLogOutput(key = "Wrist/AtTarget")
     public boolean isAtTarget() {
-        return Math.abs(inputs.positionDeg - targetDegrees) <= allowedError.get()
+        return inputs.connected // a silent motor keeps its last angle
+            && Math.abs(inputs.positionDeg - targetDegrees) <= allowedError.get()
             && Math.abs(inputs.velocityDegPerSec) <= atTargetMaxVelocity.get();
     }
 }

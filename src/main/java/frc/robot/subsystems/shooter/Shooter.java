@@ -332,7 +332,7 @@ public class Shooter implements Mechanism {
      *  This is the gate that decides when a ball may be fed. Computed in
      *  periodic(); safe to call as often as you like. */
     @AutoLogOutput(key = "Shooter/AtSpeed")
-    public boolean isAtSpeed() { return atSpeed; }
+    public boolean isAtSpeed() { return atSpeed && isConnected(); } // a silent motor keeps its last speed
 
     /**
      * The at-speed window, which is deliberately NOT symmetric. A wheel still

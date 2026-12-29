@@ -145,8 +145,8 @@ public class Dashboard {
     private static final String SIDES_APART = "The elevator is switched off, because its two sides were too far apart. Check "
         + "the belt, then disable and enable the robot. If it stops again, lower it, and turn the whole robot off and on.";
     private static final String FOLLOWER_FORGOT = "The elevator is switched off, because its second motor lost power for a "
-        + "moment and forgot its height. Disabling and enabling does not help. Lower the elevator, and turn the whole robot "
-        + "off and on.";
+        + "moment and forgot its height. Disable, hold the carriage, and lower it. Then turn the whole robot off and on. "
+        + "Disabling and enabling alone does not help.";
     private final Alert elevatorStoppedAlert = new Alert(SIDES_APART, AlertType.kError);
     // ---- Competition-day health alerts: computed state finally SURFACED ----
     private final Alert mechanismDisconnectedAlert = new Alert("", AlertType.kError);

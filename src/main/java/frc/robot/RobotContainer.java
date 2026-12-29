@@ -126,6 +126,9 @@ public class RobotContainer {
     // True from the start of teleop until the operator has let go of every
     // hold-to-run button and the D-pad (see forgetButtonPresses).
     private boolean operatorMustRelease = true;
+    // A press of X stays what it began as until the operator lets go: a release in a SCORE_* state, or a SHOOT.
+    private boolean xWasHeld = false;
+    private boolean xIsRelease = false;
     private boolean driverWasConnected = false;
     private boolean operatorWasConnected = false;
 
@@ -271,6 +274,7 @@ public class RobotContainer {
         forgetPresses(operator);
         momentaryWasHeld = false;
         operatorMustRelease = true;
+        superstructure.setScoreRelease(false);
         driveSysId.requireRelease();
         elevatorSysId.requireRelease();
     }
@@ -342,14 +346,19 @@ public class RobotContainer {
         }
 
         // X while in a SCORE_* state is the RELEASE control (spit the piece once
-        // the mechanisms have arrived), NOT momentary SHOOT.
-        boolean scoreReleaseHeld = xHeld && superstructure.isScoreState();
-        superstructure.setScoreRelease(scoreReleaseHeld);
+        // the mechanisms have arrived), NOT momentary SHOOT. The start of the press
+        // decides: an X that is still held after scoring must not begin a shot, and
+        // one that began as SHOOT must not spit the piece out at a scoring height.
+        if (xHeld && !xWasHeld) {
+            xIsRelease = superstructure.isScoreState();
+        }
+        xWasHeld = xHeld;
+        superstructure.setScoreRelease(xHeld && xIsRelease && superstructure.isScoreState());
 
         // Momentary AIM/SHOOT/EJECT (hold-to-run). Processed BEFORE the discrete
         // state buttons so a discrete press in the same loop as a momentary
         // release wins instead of being overwritten by the fall-back to HOLD.
-        boolean shootHeld = xHeld && !scoreReleaseHeld;
+        boolean shootHeld = xHeld && !xIsRelease;
         boolean momentaryHeld = yHeld || shootHeld || backHeld;
         if (yHeld) {
             superstructure.setState(SuperState.AIM);
@@ -827,6 +836,7 @@ public class RobotContainer {
     public void setDisabled() {
         superstructure.setState(SuperState.START);
         momentaryWasHeld = false; // don't force HOLD on the first teleop loop after re-enable
+        superstructure.setScoreRelease(false); // or a later auto with a SCORE_* state lets go of the piece
         swerve.stop();
         mechanisms.forEach(Mechanism::stop);
     }

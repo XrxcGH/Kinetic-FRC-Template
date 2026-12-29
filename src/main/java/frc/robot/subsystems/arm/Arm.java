@@ -403,7 +403,8 @@ public class Arm implements Mechanism {
      *  true while swinging through the target mid-profile. */
     @AutoLogOutput(key = "Arm/AtTarget")
     public boolean isAtTarget() {
-        return Math.abs(inputs.positionDeg - targetDegrees) <= allowedError.get()
+        return inputs.connected // a silent motor keeps its last angle
+            && Math.abs(inputs.positionDeg - targetDegrees) <= allowedError.get()
             && Math.abs(inputs.velocityDegPerSec) <= atTargetMaxVelocity.get();
     }
 }

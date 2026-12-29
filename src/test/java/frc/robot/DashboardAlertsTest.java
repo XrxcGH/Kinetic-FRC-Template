@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 
 import com.revrobotics.REVLibError;
 
+import edu.wpi.first.math.filter.Debouncer;
 import edu.wpi.first.networktables.NetworkTableInstance;
 import edu.wpi.first.wpilibj.Alert;
 import edu.wpi.first.wpilibj.simulation.XboxControllerSim;
@@ -127,8 +128,11 @@ class DashboardAlertsTest {
             var forgot = Elevator.class.getDeclaredField("followerForgot");
             forgot.setAccessible(true);
             forgot.setBoolean(elevator, true);
+            var agree = Elevator.class.getDeclaredField("agreeDebouncer"); // both sides agree here, so it would forget that again
+            agree.setAccessible(true);
+            agree.set(elevator, new Debouncer(60.0));
             h.run(0.1);
-            assertTrue(alerts().contains("Lower the elevator, and turn the whole robot off and on"), alerts());
+            assertTrue(alerts().contains("Disable, hold the carriage, and lower it. Then turn the whole robot off and on"), alerts());
             assertFalse(alerts().contains("disable and enable the robot"), alerts());
             forgot.setBoolean(elevator, false);
         } catch (ReflectiveOperationException ex) {

@@ -61,6 +61,7 @@ final class FakeMechanisms {
         double speed; // what its motor says about its speed, per second
         boolean restarted;
         boolean secondRestarted; // its second motor, when it has one
+        boolean silent; // its motor does not answer, and its last numbers stay
         String told = ""; // what its motor was told last: "position" or "neutral"
         final List<String> settings = new ArrayList<>(); // what its motor was sent
 
@@ -141,7 +142,8 @@ final class FakeMechanisms {
         Elevator it = new Elevator(new ElevatorIO() {
             @Override
             public void updateInputs(ElevatorIOInputs in) {
-                in.leaderConnected = in.followerConnected = true;
+                in.leaderConnected = !p.silent;
+                in.followerConnected = true;
                 in.leaderRestarted = p.restarted;
                 in.followerRestarted = p.secondRestarted;
                 in.positionInches = in.followerPositionInches = p.at;
@@ -169,7 +171,7 @@ final class FakeMechanisms {
         Arm it = new Arm(new ArmIO() {
             @Override
             public void updateInputs(ArmIOInputs in) {
-                in.connected = true;
+                in.connected = !p.silent;
                 in.restarted = p.restarted;
                 in.positionDeg = p.at;
                 in.velocityDegPerSec = p.speed;
@@ -196,7 +198,7 @@ final class FakeMechanisms {
         Wrist it = new Wrist(new WristIO() {
             @Override
             public void updateInputs(WristIOInputs in) {
-                in.connected = true;
+                in.connected = !p.silent;
                 in.restarted = p.restarted;
                 in.positionDeg = p.at;
                 in.velocityDegPerSec = p.speed;

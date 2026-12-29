@@ -1,6 +1,8 @@
 package frc.robot;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -115,6 +117,92 @@ class StaleButtonTest {
         assertEquals(SuperState.HOLD, h.robot.superstructureState());
         tap(h.operator, START);
         assertEquals(SuperState.IDLE, h.robot.superstructureState());
+    }
+
+    /** The Superstructure that the robot uses, and whether X is asking it to let go of the piece. */
+    private static boolean releases() {
+        try {
+            var superstructure = RobotContainer.class.getDeclaredField("superstructure");
+            superstructure.setAccessible(true);
+            var release = Superstructure.class.getDeclaredField("scoreRelease");
+            release.setAccessible(true);
+            return release.getBoolean(superstructure.get(h.robot));
+        } catch (ReflectiveOperationException ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
+
+    private static void dpad(int angle) {
+        h.operator.setPOV(angle);
+        h.operator.notifyNewData();
+        h.run(0.1);
+    }
+
+    /** Scoring, with X held to release the piece. */
+    private static void scoreAndHoldX() {
+        dpad(0);
+        dpad(-1);
+        button(h.operator, X, true);
+        h.run(0.1);
+        assertEquals(SuperState.SCORE_HIGH, h.robot.superstructureState());
+        assertTrue(releases());
+    }
+
+    /** X releases a piece in a SCORE_* state and shoots in the others. */
+    @Test
+    void xThatIsStillHeldAfterAReleaseDoesNotShoot() {
+        h.setMode(Mode.TELEOP);
+        h.run(0.1);
+        int[] buttons = {B, A, START, LB};
+        SuperState[] states = {SuperState.HOLD, SuperState.INTAKE, SuperState.IDLE, SuperState.CLIMB};
+        for (int i = 0; i < buttons.length; i++) {
+            scoreAndHoldX();
+            tap(h.operator, buttons[i]);
+            assertEquals(states[i], h.robot.superstructureState(), "X is still held");
+            assertFalse(releases());
+            button(h.operator, X, false);
+            h.run(0.1);
+            assertEquals(states[i], h.robot.superstructureState(), "X was let go");
+            button(h.operator, X, true);
+            h.run(0.1);
+            assertEquals(SuperState.SHOOT, h.robot.superstructureState(), "a new press");
+            button(h.operator, X, false);
+            h.run(0.1);
+        }
+    }
+
+    @Test
+    void xThatBeganAsShootReleasesNothing() {
+        h.setMode(Mode.TELEOP);
+        h.run(0.1);
+        button(h.operator, X, true);
+        h.run(0.1);
+        assertEquals(SuperState.SHOOT, h.robot.superstructureState());
+        dpad(0);
+        assertEquals(SuperState.SCORE_HIGH, h.robot.superstructureState());
+        assertFalse(releases(), "nobody pressed X for that");
+        dpad(-1);
+        assertFalse(releases());
+        button(h.operator, X, false);
+        h.run(0.1);
+        scoreAndHoldX();
+    }
+
+    /** Or a later autonomous with a SCORE_* state lets go of the piece, although nobody touches a button. */
+    @Test
+    void aReleaseIsForgottenWhenTheModeChanges() {
+        h.setMode(Mode.TELEOP);
+        h.run(0.1);
+        scoreAndHoldX();
+        h.robot.setDisabled();
+        assertFalse(releases(), "disabled");
+        h.setMode(Mode.DISABLED);
+        h.releaseAll();
+        h.setMode(Mode.TELEOP);
+        h.run(0.1);
+        scoreAndHoldX();
+        h.robot.forgetButtonPresses();
+        assertFalse(releases(), "another mode");
     }
 
     /** WPILib cannot clear the presses of a controller that is unplugged when teleop starts. */

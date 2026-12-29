@@ -38,6 +38,7 @@ class ShootingGateTest {
 
     private static double flywheelFactor; // 1.0 = exactly the asked speed
     private static double turretErrorDeg;
+    private static String silent; // the motor that does not answer; its last numbers stay
     private static double turretExtraDegPerSec;
     private static double turretMaxDegPerSec;
 
@@ -75,7 +76,7 @@ class ShootingGateTest {
 
             @Override
             public void updateInputs(TurretIOInputs in) {
-                in.connected = true;
+                in.connected = !silent.equals("turret");
                 in.positionDeg = angle + turretErrorDeg;
                 in.velocityDegPerSec = velocity + turretExtraDegPerSec;
             }
@@ -92,7 +93,8 @@ class ShootingGateTest {
 
             @Override
             public void updateInputs(ShooterIOInputs in) {
-                in.topConnected = in.bottomConnected = true;
+                in.topConnected = !silent.equals("top");
+                in.bottomConnected = !silent.equals("bottom");
                 in.topRps = top * flywheelFactor;
                 in.bottomRps = bottom * flywheelFactor;
             }
@@ -146,6 +148,7 @@ class ShootingGateTest {
     void reset() {
         flywheelFactor = 1.0;
         shippedTurret = false;
+        silent = "";
         turretErrorDeg = 0.0;
         turretExtraDegPerSec = 0.0;
         turretMaxDegPerSec = 1200.0; // a bigger jump looks like a motor controller that lost its zero
@@ -190,6 +193,19 @@ class ShootingGateTest {
         flywheelFactor = 0.8;
         feeds(5, new ChassisSpeeds()); // "at speed" changes only after AT_SPEED_DEBOUNCE_SEC
         assertEquals(0, feeds());
+    }
+
+    /** A silent motor controller keeps its last numbers, and they still look right. */
+    @Test
+    void aMotorThatDoesNotAnswerHoldsThePiece() {
+        for (String motor : new String[] {"top", "bottom", "turret"}) {
+            silent = motor;
+            feeds(2, new ChassisSpeeds());
+            assertEquals(0, feeds(), motor);
+            silent = "";
+            feeds(10, new ChassisSpeeds());
+            assertEquals(50, feeds(), motor + " answers again");
+        }
     }
 
     @Test
