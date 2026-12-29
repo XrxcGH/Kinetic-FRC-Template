@@ -1,5 +1,6 @@
 package frc.robot;
 
+import static frc.robot.Constants.AutoConstants.MAX_START_ERROR_METERS;
 import static frc.robot.TestDeploy.STRAIGHT; // ends at (5, 4)
 import static frc.robot.TestDeploy.auto;
 import static frc.robot.TestDeploy.change;
@@ -41,14 +42,15 @@ class BadAutoTest {
     @BeforeAll
     static void build() throws Exception {
         TestDeploy.open(project);
-        straight("From 4.1", 4.1, 2.0, 1.0, "");
-        straight("From 3.9", 3.9, 2.0, 1.0, "");
+        double near = 5.0 - MAX_START_ERROR_METERS + 0.1; // STRAIGHT ends at 5 m
+        straight("From Near", near, near - 2.0, 1.0, "");
+        straight("From Far", near - 0.2, near - 2.2, 1.0, "");
         straight("Short", 3.0, 3.2, 0.1, "");
         straight("Half A Meter", 3.0, 3.5, 0.2, "");
         straight("Marker", 2.0, 5.0, 1.0, "{\"name\": \"m\", \"waypointRelativePos\": 0.5, \"endWaypointRelativePos\": null, "
             + "\"command\": " + named("Drives") + "}");
-        auto("Gap 0.9", "sequential", follow(STRAIGHT), follow("From 4.1"));
-        auto("Gap 1.1", "sequential", follow(STRAIGHT), follow("From 3.9"));
+        auto("Small Gap", "sequential", follow(STRAIGHT), follow("From Near"));
+        auto("Large Gap", "sequential", follow(STRAIGHT), follow("From Far"));
         auto("No Time", "sequential", follow("Short"));
         auto("With Marker", "sequential", follow("Marker"));
         auto("Beside", "parallel", follow(STRAIGHT), named("Drives"));
@@ -107,9 +109,9 @@ class BadAutoTest {
     }
 
     @Test
-    void aGapIsRefusedFromOneMeterOn() {
-        assertTrue(drive("Gap 0.9") > 1.0);
-        refused("Gap 1.1", "Gap 1.1", "the end of '" + STRAIGHT + "' is 1.1 m from the start of 'From 3.9'");
+    void aGapIsRefusedFromTheTypedLimitOn() {
+        assertTrue(drive("Small Gap") > 1.0);
+        refused("Large Gap", "Large Gap", "the end of '" + STRAIGHT + "' is ", " m from the start of 'From Far'");
     }
 
     @Test

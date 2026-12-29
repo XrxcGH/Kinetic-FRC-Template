@@ -335,20 +335,21 @@ class LateDriveReportTest {
         }
     }
 
-    private static boolean saysThatADriveMotorRestarted() {
+    private static long warningsAboutADriveMotor() {
         SmartDashboard.updateValues();
         return Arrays.stream(NetworkTableInstance.getDefault().getEntry("/SmartDashboard/Alerts/warnings")
-            .getStringArray(new String[0])).anyMatch(text -> text.contains("the drive encoder jumped"));
+            .getStringArray(new String[0])).filter(text -> text.contains("the drive encoder jumped")).count();
     }
 
     @Test
     void theDriveTeamIsToldAboutALateReport() {
+        long before = warningsAboutADriveMotor(); // the robots of the other tests
         wrongCount(true);
         drive(new ChassisSpeeds(), 5);
-        assertEquals(false, saysThatADriveMotorRestarted(), "nobody knows it yet");
+        assertEquals(before, warningsAboutADriveMotor(), "nobody knows it yet");
         wheels[0].restarted = true;
         drive(new ChassisSpeeds(), 1);
-        assertTrue(saysThatADriveMotorRestarted());
+        assertEquals(before + 1, warningsAboutADriveMotor());
     }
 
     /** The tags disputed the wrong pose. After the report the pose is right, and must not go on to the tags. */
