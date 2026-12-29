@@ -90,6 +90,14 @@ public class ElevatorIOTalonFX implements ElevatorIO {
         config.SoftwareLimitSwitch.ReverseSoftLimitEnable = true;
 
         PhoenixUtil.tryUntilOk(5, "Elevator leader " + leader.getDeviceID(), () -> leader.getConfigurator().apply(config));
+        // A follower stops at its OWN soft limits too. Only the leader's may decide, or a follower with another
+        // count does not help any more.
+        config.SoftwareLimitSwitch.ForwardSoftLimitEnable = false;
+        config.SoftwareLimitSwitch.ReverseSoftLimitEnable = false;
+        // The Follower request sets the direction of the follower, and turns its count around with it. The same
+        // direction here means that it always counts like the leader, also when it is opposed.
+        config.MotorOutput.Inverted = ElevatorConstants.LEADER_INVERTED != ElevatorConstants.FOLLOWER_OPPOSES_LEADER
+            ? InvertedValue.Clockwise_Positive : InvertedValue.CounterClockwise_Positive;
         PhoenixUtil.tryUntilOk(5, "Elevator follower " + follower.getDeviceID(), () -> follower.getConfigurator().apply(config));
         PhoenixUtil.warnIfUnlicensed(Resolved.Elevator.foc(), "Elevator", leader, follower);
         appliedSlot0 = config.Slot0;
@@ -149,8 +157,9 @@ public class ElevatorIOTalonFX implements ElevatorIO {
             double rotorVel = inchesToRotations(Units.metersToInches(sim.getVelocityMetersPerSecond())) * ElevatorConstants.GEAR_RATIO;
             leaderSim.setRawRotorPosition(rotorPos);
             leaderSim.setRotorVelocity(rotorVel);
-            followerSim.setRawRotorPosition(rotorPos);
-            followerSim.setRotorVelocity(rotorVel);
+            double way = ElevatorConstants.FOLLOWER_OPPOSES_LEADER ? -1.0 : 1.0;
+            followerSim.setRawRotorPosition(way * rotorPos);
+            followerSim.setRotorVelocity(way * rotorVel);
         }
         inputs.leaderConnected = BaseStatusSignal.refreshAll(
             position, velocity, appliedVolts, leaderSupplyCurrent).isOK();
@@ -161,11 +170,7 @@ public class ElevatorIOTalonFX implements ElevatorIO {
             followerPosition, followerSupplyCurrent).isOK();
         temperature.refresh();
         inputs.positionInches = rotationsToInches(position.getValueAsDouble());
-        // An OPPOSED follower spins (and counts) opposite its configured positive
-        // direction - negate so both sides report carriage travel in the same
-        // convention, keeping sidesInSync() and the Dashboard alert meaningful.
-        inputs.followerPositionInches = (ElevatorConstants.FOLLOWER_OPPOSES_LEADER ? -1.0 : 1.0)
-            * rotationsToInches(followerPosition.getValueAsDouble());
+        inputs.followerPositionInches = rotationsToInches(followerPosition.getValueAsDouble()); // it counts like the leader
         inputs.velocityInchesPerSec = rotationsToInches(velocity.getValueAsDouble());
         inputs.appliedVolts = appliedVolts.getValueAsDouble();
         inputs.leaderSupplyCurrentAmps = leaderSupplyCurrent.getValueAsDouble();
@@ -219,7 +224,7 @@ public class ElevatorIOTalonFX implements ElevatorIO {
         limits.ForwardSoftLimitEnable = true;
         limits.ReverseSoftLimitThreshold = inchesToRotations(minInches);
         limits.ReverseSoftLimitEnable = true;
+        // Only the leader: the constructor turned the follower's limits off, and says why.
         PhoenixUtil.tryUntilOk(3, "Elevator leader " + leader.getDeviceID(), () -> leader.getConfigurator().apply(limits));
-        PhoenixUtil.tryUntilOk(3, "Elevator follower " + follower.getDeviceID(), () -> follower.getConfigurator().apply(limits));
     }
 }
