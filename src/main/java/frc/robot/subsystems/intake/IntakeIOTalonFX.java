@@ -60,8 +60,8 @@ public class IntakeIOTalonFX implements IntakeIO {
         // would otherwise call "down" the retracted angle. See BootSeed.
         BootSeed.Zero zero = BootSeed.talonFX(NAME, pivot.getDeviceID(), IntakeConstants.PIVOT_INVERTED,
             IntakeConstants.PIVOT_START_ANGLE, 360.0 / IntakeConstants.PIVOT_GEAR_RATIO, Constants.REDEPLOY_DETECT_DEG, "deg");
-        if (BootSeed.isFreshPowerCycle(zero, BootSeed.firstReading(pivot.getPosition()) * 360.0)) {
-            pivot.setPosition(IntakeConstants.PIVOT_START_ANGLE / 360.0);
+        if (BootSeed.isFreshPowerCycle(zero, BootSeed.firstReading(pivot.getPosition()) * 360.0)
+                && BootSeed.writeStart(NAME, () -> pivot.setPosition(IntakeConstants.PIVOT_START_ANGLE / 360.0).isOK())) {
             System.out.println("[Intake] Boot: pivot encoder seeded to PIVOT_START_ANGLE ("
                 + IntakeConstants.PIVOT_START_ANGLE + " deg) - the intake must be resting on its hard stop.");
         }

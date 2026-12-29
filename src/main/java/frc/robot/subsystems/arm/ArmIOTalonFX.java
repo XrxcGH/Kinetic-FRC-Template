@@ -96,8 +96,8 @@ public class ArmIOTalonFX implements ArmIO {
         // coordinate system - see BootSeed.
         BootSeed.Zero zero = BootSeed.talonFX(NAME, motor.getDeviceID(), ArmConstants.INVERTED,
             ArmConstants.START_ANGLE, 360.0 / ArmConstants.GEAR_RATIO, Constants.REDEPLOY_DETECT_DEG, "deg");
-        if (BootSeed.isFreshPowerCycle(zero, BootSeed.firstReading(motor.getPosition()) * 360.0)) {
-            motor.setPosition(ArmConstants.START_ANGLE / 360.0);
+        if (BootSeed.isFreshPowerCycle(zero, BootSeed.firstReading(motor.getPosition()) * 360.0)
+                && BootSeed.writeStart(NAME, () -> motor.setPosition(ArmConstants.START_ANGLE / 360.0).isOK())) {
             System.out.println("[Arm] Boot: encoder seeded to START_ANGLE ("
                 + ArmConstants.START_ANGLE + " deg) - the arm must be resting on its hard stop.");
         }

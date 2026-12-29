@@ -1,5 +1,6 @@
 package frc.robot.subsystems.intake;
 
+import com.revrobotics.REVLibError;
 import com.revrobotics.PersistMode;
 import com.revrobotics.RelativeEncoder;
 import com.revrobotics.ResetMode;
@@ -88,8 +89,8 @@ public class IntakeIONeo implements IntakeIO {
         // retracted angle.
         BootSeed.Zero zero = BootSeed.spark(NAME, pivot.getDeviceId(), IntakeConstants.PIVOT_INVERTED,
             IntakeConstants.PIVOT_START_ANGLE, DEGREES_PER_MOTOR_ROTATION, Constants.REDEPLOY_DETECT_DEG, "deg");
-        if (BootSeed.isFreshPowerCycle(zero, BootSeed.firstReading(pivot, pivotEncoder))) {
-            pivotEncoder.setPosition(IntakeConstants.PIVOT_START_ANGLE);
+        if (BootSeed.isFreshPowerCycle(zero, BootSeed.firstReading(pivot, pivotEncoder))
+                && BootSeed.writeStart(NAME, () -> pivotEncoder.setPosition(IntakeConstants.PIVOT_START_ANGLE) == REVLibError.kOk)) {
             System.out.println("[Intake] Boot: pivot encoder seeded to PIVOT_START_ANGLE ("
                 + IntakeConstants.PIVOT_START_ANGLE + " deg) - the intake must be resting on its hard stop.");
         }

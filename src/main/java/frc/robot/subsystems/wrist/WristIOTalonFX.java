@@ -83,8 +83,8 @@ public class WristIOTalonFX implements WristIO {
         // overwriting it would move the whole coordinate system. See BootSeed.
         BootSeed.Zero zero = BootSeed.talonFX(NAME, motor.getDeviceID(), WristConstants.INVERTED,
             WristConstants.START_ANGLE, 360.0 / WristConstants.GEAR_RATIO, Constants.REDEPLOY_DETECT_DEG, "deg");
-        if (BootSeed.isFreshPowerCycle(zero, BootSeed.firstReading(motor.getPosition()) * 360.0)) {
-            motor.setPosition(WristConstants.START_ANGLE / 360.0);
+        if (BootSeed.isFreshPowerCycle(zero, BootSeed.firstReading(motor.getPosition()) * 360.0)
+                && BootSeed.writeStart(NAME, () -> motor.setPosition(WristConstants.START_ANGLE / 360.0).isOK())) {
             System.out.println("[Wrist] Boot: encoder seeded to START_ANGLE ("
                 + WristConstants.START_ANGLE + " deg) - the wrist must be resting on its hard stop.");
         }

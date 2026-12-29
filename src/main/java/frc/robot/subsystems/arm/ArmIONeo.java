@@ -1,5 +1,6 @@
 package frc.robot.subsystems.arm;
 
+import com.revrobotics.REVLibError;
 import com.revrobotics.PersistMode;
 import com.revrobotics.RelativeEncoder;
 import com.revrobotics.ResetMode;
@@ -88,8 +89,8 @@ public class ArmIONeo implements ArmIO {
         // like a TalonFX does, so the same guard applies. See BootSeed.
         BootSeed.Zero zero = BootSeed.spark(NAME, motor.getDeviceId(), ArmConstants.INVERTED,
             ArmConstants.START_ANGLE, DEGREES_PER_MOTOR_ROTATION, Constants.REDEPLOY_DETECT_DEG, "deg");
-        if (BootSeed.isFreshPowerCycle(zero, BootSeed.firstReading(motor, encoder))) {
-            encoder.setPosition(ArmConstants.START_ANGLE);
+        if (BootSeed.isFreshPowerCycle(zero, BootSeed.firstReading(motor, encoder))
+                && BootSeed.writeStart(NAME, () -> encoder.setPosition(ArmConstants.START_ANGLE) == REVLibError.kOk)) {
             System.out.println("[Arm] Boot: encoder seeded to START_ANGLE ("
                 + ArmConstants.START_ANGLE + " deg) - the arm must be resting on its hard stop.");
         }

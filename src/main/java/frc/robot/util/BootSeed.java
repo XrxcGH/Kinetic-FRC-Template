@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.DoubleSupplier;
 import java.util.function.Supplier;
@@ -255,6 +256,27 @@ public final class BootSeed {
                 + " existing position is the better information.");
         }
         return turnedOn;
+    }
+
+    /**
+     * Writes the start position after {@link #isFreshPowerCycle} said so. A controller can miss a message.
+     * One that never takes it goes on counting from another place, so its mechanism stays off.
+     *
+     * @param write sets the position, and says whether the controller took it
+     * @return false when it stays off
+     */
+    public static boolean writeStart(String mechanism, BooleanSupplier write) {
+        for (int i = 0; i < 5; i++) {
+            if (write.getAsBoolean()) {
+                return true;
+            }
+        }
+        String why = "the motor controller did not take its start position. Check its CAN wiring";
+        STAY_OFF.put(key(mechanism), why);
+        console.accept("[" + mechanism + "] Boot: " + why + ". It stays switched off. Put it in its start position, "
+            + "and turn the whole robot off and on.");
+        remember(mechanism, Double.NaN, true);
+        return false;
     }
 
     /** Two motors use one name. The note stays with the one that it was about, so that one works when the names are right. */

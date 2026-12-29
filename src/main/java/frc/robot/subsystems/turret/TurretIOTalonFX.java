@@ -80,8 +80,8 @@ public class TurretIOTalonFX implements TurretIO {
         // BootSeed.
         BootSeed.Zero zero = BootSeed.talonFX(NAME, motor.getDeviceID(), TurretConstants.INVERTED,
             0.0, 360.0 / TurretConstants.GEAR_RATIO, Constants.REDEPLOY_DETECT_DEG, "deg");
-        if (BootSeed.isFreshPowerCycle(zero, BootSeed.firstReading(motor.getPosition()) * 360.0)) {
-            motor.setPosition(0);
+        if (BootSeed.isFreshPowerCycle(zero, BootSeed.firstReading(motor.getPosition()) * 360.0)
+                && BootSeed.writeStart(NAME, () -> motor.setPosition(0).isOK())) {
             System.out.println("[Turret] Boot: encoder seeded to 0 deg - the turret must be pointing straight ahead.");
         }
 

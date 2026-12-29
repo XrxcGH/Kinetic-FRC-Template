@@ -230,7 +230,7 @@ package frc.robot;
  *  FeedbackRemoteSensorID, RotorToSensorRatio) instead of reading it here.
  *  Keep the BootSeed lines, and read entry 6. When you seed from it, do as there, with
  *  cancoder.isConnected(). When you FUSE it, the TalonFX always knows the angle: delete only
- *  motor.setPosition(START_ANGLE), and call BootSeed.positionIsKnown(NAME) when it is connected.
+ *  the BootSeed.writeStart(...) part, and call BootSeed.positionIsKnown(NAME) when it is connected.
  *  Change: CAN_ID; MagnetOffset (rotations); SensorDirection.
  *
  *    import com.ctre.phoenix6.hardware.CANcoder;

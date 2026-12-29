@@ -98,9 +98,8 @@ public class ElevatorIOTalonFX implements ElevatorIO {
         // soft limits stop protecting the top of the travel.
         BootSeed.Zero zero = BootSeed.talonFX(NAME, leader.getDeviceID(), ElevatorConstants.LEADER_INVERTED,
             0.0, rotationsToInches(1.0 / ElevatorConstants.GEAR_RATIO), Constants.REDEPLOY_DETECT_INCHES, "in");
-        if (BootSeed.isFreshPowerCycle(zero, rotationsToInches(BootSeed.firstReading(leader.getPosition())))) {
-            leader.setPosition(0);
-            follower.setPosition(0);
+        if (BootSeed.isFreshPowerCycle(zero, rotationsToInches(BootSeed.firstReading(leader.getPosition())))
+                && BootSeed.writeStart(NAME, () -> leader.setPosition(0).isOK() && follower.setPosition(0).isOK())) {
             System.out.println("[Elevator] Boot: encoders zeroed - the carriage must be fully lowered.");
         }
         follower.setControl(new Follower(ElevatorConstants.LEADER_ID,

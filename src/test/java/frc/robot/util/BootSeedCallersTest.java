@@ -89,8 +89,13 @@ class BootSeedCallersTest {
         }
         BootSeed.folder = folder;
         BootSeed.bootId = () -> "boot-" + controller;
-        BootSeed.startOver();
-        T io = motorSide.get();
+        T io = null;
+        for (int tries = 0; tries < 5 && (io == null || BootSeed.gaveNoPosition(name)); tries++) {
+            BootSeed.startOver(); // again, because a busy computer can answer too late, and then it must stay off
+            Files.deleteIfExists(folder.resolve("frc-zero-" + name));
+            io = motorSide.get();
+        }
+        assertNull(BootSeed.whyOff(name), what);
         double counted = kraken ? 0.4 * perMotorTurn : 0.0; // before the start position was written over it
         if (kraken) {
             double perRotation = units.equals("deg") ? 360.0 : units.equals("in") ? ElevatorConstants.INCHES_PER_DRUM_ROTATION : 1.0;
@@ -122,7 +127,10 @@ class BootSeedCallersTest {
         // While it runs, the note follows it.
         BootSeed.remember(name, Double.NaN, true);
         assertTrue(note(name).contains(" LOST "), what);
-        mechanism.periodic();
+        for (int i = 0; i < 100 && note(name).contains(" LOST "); i++) { // it writes only what the motor has just said
+            Thread.sleep(20);
+            mechanism.periodic();
+        }
         assertFalse(note(name).contains(" LOST "), what);
 
         // The code starts again and cannot trust the position.

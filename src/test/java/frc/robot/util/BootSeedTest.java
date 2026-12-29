@@ -352,6 +352,20 @@ class BootSeedTest {
         assertEquals("sets the start", start(ARM, 0.0), "as after every power-up");
     }
 
+    /** On a full CAN bus a controller can miss the message, and then it counts from another place than the code thinks. */
+    @Test
+    void aControllerThatDoesNotTakeItsStartPositionStaysOff() {
+        assertEquals("sets the start", start(ARM, 0.0));
+        int[] calls = {0};
+        assertTrue(BootSeed.writeStart("Arm", () -> ++calls[0] == 3), "the third time it takes it");
+        assertEquals(3, calls[0]);
+        assertFalse(BootSeed.gaveNoPosition("Arm"));
+        assertFalse(BootSeed.writeStart("Arm", () -> false));
+        assertTrue(BootSeed.gaveNoPosition("Arm"));
+        assertTrue(CONSOLE.get(CONSOLE.size() - 1).contains("did not take its start position"), CONSOLE.toString());
+        staysOff("was lost", ARM, 0.0, "a deploy does not find it again");
+    }
+
     /** The original had no power while the copy used its name. */
     @Test
     void aLostZeroIsNotForgottenWhenTwoUseOneName() {

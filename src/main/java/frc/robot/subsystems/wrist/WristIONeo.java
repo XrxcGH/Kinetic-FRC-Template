@@ -1,5 +1,6 @@
 package frc.robot.subsystems.wrist;
 
+import com.revrobotics.REVLibError;
 import com.revrobotics.PersistMode;
 import com.revrobotics.RelativeEncoder;
 import com.revrobotics.ResetMode;
@@ -76,8 +77,8 @@ public class WristIONeo implements WristIO {
         // A Spark MAX keeps its encoder position across a code redeploy - see BootSeed.
         BootSeed.Zero zero = BootSeed.spark(NAME, motor.getDeviceId(), WristConstants.INVERTED,
             WristConstants.START_ANGLE, DEGREES_PER_MOTOR_ROTATION, Constants.REDEPLOY_DETECT_DEG, "deg");
-        if (BootSeed.isFreshPowerCycle(zero, BootSeed.firstReading(motor, encoder))) {
-            encoder.setPosition(WristConstants.START_ANGLE);
+        if (BootSeed.isFreshPowerCycle(zero, BootSeed.firstReading(motor, encoder))
+                && BootSeed.writeStart(NAME, () -> encoder.setPosition(WristConstants.START_ANGLE) == REVLibError.kOk)) {
             System.out.println("[Wrist] Boot: encoder seeded to START_ANGLE ("
                 + WristConstants.START_ANGLE + " deg) - the wrist must be resting on its hard stop.");
         }

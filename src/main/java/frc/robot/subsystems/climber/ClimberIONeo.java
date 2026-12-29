@@ -1,5 +1,6 @@
 package frc.robot.subsystems.climber;
 
+import com.revrobotics.REVLibError;
 import com.revrobotics.PersistMode;
 import com.revrobotics.RelativeEncoder;
 import com.revrobotics.ResetMode;
@@ -69,8 +70,8 @@ public class ClimberIONeo implements ClimberIO {
         // BootSeed. Zeroing a partly extended winch moves both soft limits.
         BootSeed.Zero zero = BootSeed.spark(NAME, motor.getDeviceId(), ClimberConstants.INVERTED,
             0.0, MECH_ROT_PER_MOTOR_ROTATION, Constants.REDEPLOY_DETECT_ROTATIONS, "rot");
-        if (BootSeed.isFreshPowerCycle(zero, BootSeed.firstReading(motor, encoder))) {
-            encoder.setPosition(0);
+        if (BootSeed.isFreshPowerCycle(zero, BootSeed.firstReading(motor, encoder))
+                && BootSeed.writeStart(NAME, () -> encoder.setPosition(0) == REVLibError.kOk)) {
             System.out.println("[Climber] Boot: encoder zeroed - the climber must be fully retracted.");
         }
 
