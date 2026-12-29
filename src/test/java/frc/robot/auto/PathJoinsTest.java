@@ -6,6 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.file.Path;
 
 import com.pathplanner.lib.auto.NamedCommands;
+import com.pathplanner.lib.config.ModuleConfig;
+import com.pathplanner.lib.config.RobotConfig;
+import com.pathplanner.lib.path.PathPlannerPath;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -17,6 +20,7 @@ import edu.wpi.first.wpilibj2.command.CommandScheduler;
 import edu.wpi.first.wpilibj2.command.Commands;
 
 import frc.robot.TestDeploy;
+import frc.robot.hardware.Resolved;
 import frc.robot.subsystems.swerve.GyroIO;
 import frc.robot.subsystems.swerve.ModuleIO;
 import frc.robot.subsystems.swerve.Swerve;
@@ -73,6 +77,27 @@ class PathJoinsTest {
 
     private static void accepted(String... commands) throws Exception {
         assertEquals("", check(commands), String.join("\n", commands));
+    }
+
+    /** PathPlanner takes a typed speed far below the free speed for friction, until the motors have no force left. */
+    @Test
+    void aTypedTopSpeedThatIsTooLowIsNamedAndNotThePath() throws Exception {
+        TestDeploy.path("Too Slow", 2.0, 4.0, 5.0, 4.0, 1.0, "");
+        TestDeploy.path("No Time", 3.0, 4.0, 3.2, 4.0, 0.1, "");
+        TestDeploy.path("Quick", 3.0, 4.0, 3.4, 4.0, 0.15, ""); // 0.4 to 0.5 s with the shipped robot
+        TestDeploy.change("paths/Quick.path", "\"maxAcceleration\": 4.0", "\"maxAcceleration\": 9.0");
+        RobotConfig robot = Swerve.pathPlannerConfig();
+        ModuleConfig is = robot.moduleConfig;
+        RobotConfig slow = new RobotConfig(robot.massKG, robot.MOI, new ModuleConfig(is.wheelRadiusMeters,
+            0.5 * Resolved.Swerve.theoreticalMaxSpeedMps(), is.wheelCOF, is.driveMotor, is.driveCurrentLimit, 1),
+            robot.moduleLocations);
+        String problem = PathJoins.noTime(PathPlannerPath.fromPathFile("Too Slow"), slow);
+        assertTrue(problem.contains("SwerveConstants.MAX_LINEAR_SPEED_MPS"), problem);
+        assertTrue(!problem.contains("longer"), problem);
+
+        problem = PathJoins.noTime(PathPlannerPath.fromPathFile("No Time"), robot);
+        assertTrue(problem.contains("Make the path longer"), problem);
+        assertEquals("", PathJoins.noTime(PathPlannerPath.fromPathFile("Quick"), robot), "a short time is a time");
     }
 
     @Test

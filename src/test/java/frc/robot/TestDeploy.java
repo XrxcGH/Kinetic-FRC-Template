@@ -59,7 +59,7 @@ public final class TestDeploy {
 
     private static Path file(String name) { return deploy.resolve("pathplanner/" + name); }
 
-    static void change(String name, String from, String to) throws IOException {
+    public static void change(String name, String from, String to) throws IOException {
         String text = Files.readString(file(name));
         if (!text.contains(from)) {
             throw new IOException(name + " has no " + from);

@@ -7,6 +7,8 @@ import java.util.Locale;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pathplanner.lib.auto.NamedCommands;
+import com.pathplanner.lib.config.ModuleConfig;
+import com.pathplanner.lib.config.RobotConfig;
 import com.pathplanner.lib.path.PathPlannerPath;
 
 import edu.wpi.first.wpilibj2.command.Command;
@@ -44,10 +46,20 @@ public final class PathJoins {
     }
 
     /** Why the robot would skip this path, or "" when it takes time. */
-    public static String noTime(PathPlannerPath path) {
-        var plan = path.getIdealTrajectory(Swerve.pathPlannerConfig());
-        return plan.isPresent() && plan.get().getTotalTimeSeconds() < Constants.LOOP_PERIOD_SECS
-            ? "PathPlanner plans 0 s for the path '" + path.name + "', so the robot would skip it. Make the path longer." : "";
+    public static String noTime(PathPlannerPath path) { return noTime(path, Swerve.pathPlannerConfig()); }
+
+    static String noTime(PathPlannerPath path, RobotConfig robot) {
+        var plan = path.getIdealTrajectory(robot);
+        if (plan.isEmpty() || plan.get().getTotalTimeSeconds() >= Constants.LOOP_PERIOD_SECS) {
+            return "";
+        }
+        // PathPlanner takes a typed top speed below the free speed for friction. Too low, and no force is left.
+        ModuleConfig module = robot.moduleConfig;
+        boolean noForce = module.torqueLoss >= 0.999 * module.driveMotor.getTorque(module.driveCurrentLimit);
+        return "PathPlanner plans 0 s for the path '" + path.name + "', so the robot would skip it. " + (noForce
+            ? "SwerveConstants.MAX_LINEAR_SPEED_MPS is too low, so PathPlanner thinks that the motors have no force left. "
+                + "Type the speed that you measured, or AUTO. OperatorConstants.DRIVE_SPEED_SCALE slows the driver down."
+            : "Make the path longer.");
     }
 
     /** True for a command that may leave the robot somewhere else. */
