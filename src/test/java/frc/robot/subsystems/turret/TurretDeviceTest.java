@@ -28,7 +28,6 @@ class TurretDeviceTest {
 
     private static TurretIOTalonFX io;
     private static TalonFX motor;
-    private static final long LATE_NANOS = 60_000_000; // a loop takes 20 to 35 ms
 
     @BeforeAll
     static void build() throws ReflectiveOperationException {
@@ -115,8 +114,8 @@ class TurretDeviceTest {
 
     /**
      * With the gains of the template, scaled to this robot's motor and ratio, so that it holds for every robot.
-     * The simulated controller runs in real time. On a busy computer the loops are late, and then the turret is late
-     * too, so a run with a late loop only counts when the turret kept up all the same.
+     * The simulated controller runs in real time, and on a busy computer it is late now and then. So a speed that
+     * failed is tried again, up to five times: a turret with a wrong gain fails every time.
      */
     @Test
     void theTurretStaysWithAnAimThatMoves() throws InterruptedException {
@@ -125,18 +124,14 @@ class TurretDeviceTest {
         TurretIO.TurretIOInputs in = new TurretIO.TurretIOInputs();
         for (double degPerSec : new double[] {0.0, 12.0, -18.0, 40.0}) {
             double error = Double.NaN;
-            boolean late = true;
-            for (int tries = 0; tries < 5 && late && !(Math.abs(error) <= 2.0); tries++) {
+            for (int tries = 0; tries < 5 && !(Math.abs(error) <= 2.0); tries++) {
                 double aim = -degPerSec;
                 double behind = 0.0;
                 int judged = 0;
-                late = false;
                 for (int i = 0; i < 175; i++) {
                     boolean moving = i >= 75; // first go to the start
                     aim += moving ? degPerSec * Constants.LOOP_PERIOD_SECS : 0.0;
-                    long before = System.nanoTime();
                     loop(in, aim, moving ? degPerSec / 360.0 : 0.0);
-                    late |= System.nanoTime() - before > LATE_NANOS;
                     if (i >= 125) {
                         behind += aim - (moving ? degPerSec * Constants.LOOP_PERIOD_SECS : 0.0) - in.positionDeg;
                         judged++;
@@ -144,8 +139,8 @@ class TurretDeviceTest {
                 }
                 error = behind / judged;
             }
-            assumeTrue(!late || Math.abs(error) <= 2.0, "this computer is too busy to judge the turret");
-            assertEquals(0.0, error, 2.0, degPerSec + " degrees per second, mean error in degrees");
+            assertEquals(0.0, error, 2.0, degPerSec + " degrees per second, mean error in degrees, five times. If this "
+                + "computer is busy, run the test again");
         }
     }
 }
