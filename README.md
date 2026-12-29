@@ -1208,8 +1208,9 @@ Among them:
   its restart on time or late.
 - **`HomeSwitchTest`**: a wire of a limit switch that breaks while the mechanism is raised
   does not set the zero.
-- **`OwnNamesTest`**: a copied mechanism uses nothing of the original by mistake, such as its current
-  limits, its CAN ID, or its name.
+- **`OwnNamesTest`**: finds most places where a copied mechanism still uses something of the original, such
+  as its current limits, its CAN ID, or its name. Not all: see
+  [Adding or removing a mechanism](#adding-or-removing-a-mechanism).
 - **`StartAngleTest`**: a simulated arm, wrist, or intake that rests at its start angle
   reads that angle.
 - **`MechanismListTest`**: every mechanism is stopped, held, and watched like the others.
@@ -1233,8 +1234,8 @@ Among them:
   **`GyroAlertTest`**.
 
 A GitHub Actions workflow ([.github/workflows/build.yml](.github/workflows/build.yml))
-runs `./gradlew build` on Windows and on Linux, and the tests with three other sets of
-hardware, on every push and pull request. Tests fork one JVM per
+runs `./gradlew build` on Windows and on Linux on every push and pull request, and in the
+template itself also the tests with three other sets of hardware. Tests fork one JVM per
 class because simulated CAN devices reject duplicate IDs within a process.
 
 ---
@@ -1316,8 +1317,9 @@ before you trust them:
   Turn the robot off and on when a motor controller lost power during a deploy.
 - **A motor controller that loses power for less than about a second while the code runs.** When its
   mechanism stood near 0 and reads about 0 again, it keeps working, because a dip of the battery
-  looks the same. If somebody moved it in that second, its zero is wrong, and nothing says so.
-  After a longer gap with a restart it is always switched off.
+  looks the same. If somebody moved it in that second, its zero is wrong, and nothing says so. The same is
+  true when the robot code itself stood still while the controller had no power. After a longer gap it is
+  switched off when the controller reports a restart within 5 seconds after it.
 - **A mechanism that is switched off after a loose CAN wire.** When a motor controller
   was gone for a moment and the mechanism is more than a quarter of its travel away
   afterward, the robot cannot tell a real movement from a lost zero, so it switches the
@@ -1413,9 +1415,13 @@ the piece is let go, beside the elevator, the arm, and the wrist; `HoldStillTest
   In `HardwareSelection`, every `ArmConstants` too.
 - In `Resolved`, only the name of the copied class. It must be the name in `HardwareSelection`, because
   the class looks up its motor and its current limits by its own name.
+- `ArmConstants` in every `.constant("...")` and description, and `"Arm: ..."` in every `.label(...)`. The snapshot
+  of the live values tells you to type a number into the constant that is named there.
 - `"Arm"` in the console messages and in the names for `tryUntilOk` and `warnIfUnlicensed`.
 
-`OwnNamesTest` names most places that you forgot. Run `./gradlew test` before you deploy.
+`OwnNamesTest` names most places that you forgot. It reads only `HardwareSelection`, `Resolved`, `Backends`, and the
+package of the copy, and finds less when the copy lies in the package of the original. So give it a package of its
+own, search it for `Arm`, and run `./gradlew test` before you deploy.
 When two mechanisms use one `NAME`, both stay switched off, and an alert says so. Correct the
 name and deploy. **A new mechanism always stays switched off after its first deploy**: put it
 in its start position, and turn the whole robot off and on.

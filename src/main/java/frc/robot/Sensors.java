@@ -96,6 +96,9 @@ package frc.robot;
  *  code cannot repair that, so the alert below tells you. It also finds a broken wire.
  *  An error smaller than the distance at which the switch closes stays, and nothing says so.
  *  So mount the switch where it closes just above the hard stop, and measure that distance.
+ *  No preset may be near the switch, except the hard stop itself: a mechanism that stands on a
+ *  pressed switch, but above its hard stop, can get a zero that is off by that much. And a contact
+ *  that flickers all the time is neither used nor reported.
  *
  *    import edu.wpi.first.wpilibj.Alert;
  *    import edu.wpi.first.wpilibj.Alert.AlertType;
@@ -213,9 +216,12 @@ package frc.robot;
  *    }
  *    // Seed at boot, but only from a real reading. It needs a moment after power-up, and
  *    // an encoder that is not there reads a number, too:
- *    //   seeded = throughBore.isConnected();
- *    //   if (seeded) { motor.setPosition(angleDegrees() / 360.0); BootSeed.positionIsKnown(NAME); }
- *    //   else { DriverStation.reportError("No through-bore encoder", false); }
+ *    //   seeded = throughBore.isConnected() && PhoenixUtil.tryUntilOk(5, "Arm angle",
+ *    //       () -> motor.setPosition(angleDegrees() / 360.0)); // did the motor controller take it?
+ *    //   if (seeded) { BootSeed.positionIsKnown(NAME); }
+ *    //   else { DriverStation.reportError("No through-bore encoder, or the motor did not take its angle", false); }
+ *    // With a SPARK: SparkUtil.tryUntilOk(...) and encoder.setPosition(angleDegrees()). All this
+ *    // belongs in the constructor: once the robot runs, positionIsKnown() is too late.
  *    // positionIsKnown() overrules BootSeed, which can still say in the console that the
  *    // mechanism stays off. Without a seed it must not move. In updateInputs(), replace
  *    // gaveNoPosition:
@@ -231,6 +237,8 @@ package frc.robot;
  *  Keep the BootSeed lines, and read entry 6. When you seed from it, do as there, with
  *  cancoder.isConnected(). When you FUSE it, the TalonFX always knows the angle: delete only
  *  the BootSeed.writeStart(...) part, and call BootSeed.positionIsKnown(NAME) when it is connected.
+ *  When the TalonFX has no power for more than about a second while the code runs, the mechanism is
+ *  switched off all the same, although its angle is right: turn the whole robot off and on.
  *  Change: CAN_ID; MagnetOffset (rotations); SensorDirection.
  *
  *    import com.ctre.phoenix6.hardware.CANcoder;

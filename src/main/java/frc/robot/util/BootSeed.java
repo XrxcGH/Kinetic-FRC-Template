@@ -64,7 +64,7 @@ import edu.wpi.first.wpilibj.Timer;
  * <p>While the code runs, {@link ZeroWatch} finds a controller that loses power, and row 6
  * remembers it. Two things end "stays off": turning the whole robot off and on with the
  * mechanism in its start position, or code that knows the position from a sensor and calls
- * {@code resetEncoder()} or {@link #positionIsKnown}.
+ * {@code resetEncoder()}, or {@link #positionIsKnown} in the constructor of the IO class.
  *
  * <p>What the code cannot see, so turn the whole robot off, and not only a part of it:
  * <ul>
@@ -205,8 +205,9 @@ public final class BootSeed {
     public static boolean gaveNoPosition(String mechanism) { return STAY_OFF.containsKey(key(mechanism)); }
 
     /**
-     * An absolute encoder has just said where the mechanism is (Sensors.java, entry 6), so it may move,
-     * whatever {@link #isFreshPowerCycle} decided before.
+     * An absolute encoder has just said where the mechanism is, and its motor controller took that position
+     * (Sensors.java, entry 6). So it may move, whatever {@link #isFreshPowerCycle} decided before. Call it in
+     * the constructor of the IO class. Once the robot runs it is too late: {@code resetEncoder()} works then.
      */
     public static void positionIsKnown(String mechanism) {
         if (!isUsedTwice(mechanism)) {
@@ -317,6 +318,7 @@ public final class BootSeed {
             return "the motor controller sent no position. Check its power and CAN wiring";
         }
         if (folder == null) {
+            // No test sees the first answer, because a test is never a real robot.
             return RobotBase.isReal() ? "this robot keeps no notes about its mechanisms. BootSeed.folder is not set" : null;
         }
         if (note == null) {
