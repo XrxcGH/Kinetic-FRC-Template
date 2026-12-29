@@ -496,7 +496,8 @@ public final class Constants {
         // With SPARKs, nobody has tried yet which way an opposed follower counts on a real robot. Check it
         // by hand before the first enable: robot DISABLED, elevator down, lift the carriage about 1 in and
         // hold it. Elevator/PositionInches and Elevator/FollowerPositionInches must both rise by about 1.
-        // If one falls, do not use the elevator: it would stop, because its two sides seem to be apart.
+        // The first or both fall: change LEADER_INVERTED. Only the second falls: change this one. Then test
+        // again. README, "Known limits", says what else to look at with SPARKs, and when to tell us.
         public static final boolean FOLLOWER_OPPOSES_LEADER = false; // VERIFY/FIXED: true if the follower spins opposite
 
         // TWO current limits, and they protect different things. THIS IS THE
@@ -601,7 +602,8 @@ public final class Constants {
         public static final double MANUAL_SPEED_LIMIT = 0.3; // TUNE/LIVE Max duty cycle in manual mode
 
         // Preset heights (inches). Generic names - rename for your game. ADD real
-        // values. All four are LIVE: "the high goal is two inches too low" is the
+        // values. All four are LIVE, frozen while enabled (a new number waits
+        // for the next disable): "the high goal is two inches too low" is the
         // single most common thing a team discovers at an event, and it should not
         // need a laptop, a rebuild and a redeploy between matches.
         public enum Preset {
@@ -687,7 +689,7 @@ public final class Constants {
         public static final double MANUAL_SPEED_LIMIT = 0.15; // TUNE/LIVE
 
         // Preset angles (degrees). Generic - rename for your game. ADD real
-        // values. All three are LIVE - see ElevatorConstants.Preset.
+        // values. All three are LIVE, frozen while enabled - see ElevatorConstants.Preset.
         public enum Preset {
             STOWED(0.0), INTAKE(15.0), SCORE(90.0);
             private final double degrees;
@@ -751,7 +753,7 @@ public final class Constants {
         public static final double MANUAL_DEADBAND = 0.02; // input pre-deadbanded by RobotContainer
         public static final double MANUAL_SPEED_LIMIT = 0.15; // TUNE/LIVE
 
-        // LIVE - see ElevatorConstants.Preset.
+        // LIVE, frozen while enabled - see ElevatorConstants.Preset.
         public enum Preset {
             STOWED(0.0), INTAKE(-45.0), SCORE(45.0);
             private final double degrees;
@@ -1027,7 +1029,7 @@ public final class Constants {
         // Changing it needs a power cycle, see ArmConstants.START_ANGLE.
         public static final double PIVOT_START_ANGLE = 0.0; // VERIFY/FIXED: resting angle at power-on (deg)
         public static final double PIVOT_COSINE_OFFSET_DEG = 0.0; // VERIFY/FIXED: (angle+offset)==0 when horizontal; Phoenix limit (-90, 90) deg
-        // LIVE: "it does not drop far enough to reach the floor" is a between-match
+        // LIVE, frozen while enabled: "it does not drop far enough to reach the floor" is a between-match
         // adjustment, not a redeploy.
         public static final double PIVOT_RETRACTED = 0.0;   // TUNE/LIVE Stowed (deg)
         public static final double PIVOT_DEPLOYED = 100.0;  // TUNE/LIVE Down for pickup (deg)  VERIFY
@@ -1154,7 +1156,7 @@ public final class Constants {
         public static final double MIN_POSITION = 0.0;  // TUNE/LIVE Reverse soft limit (mechanism rot)
         public static final double MAX_POSITION = 20.0; // TUNE/LIVE Forward soft limit (mechanism rot)  VERIFY
 
-        // LIVE: how far the hooks go up and how far they pull down are the two
+        // LIVE, frozen while enabled: how far the hooks go up and how far they pull down are the two
         // numbers a climb is actually made of, and they change with the field.
         public static final double RETRACTED = 0.0;  // TUNE/LIVE ADD real values (mechanism rot)
         public static final double EXTENDED = 18.0;  // TUNE/LIVE

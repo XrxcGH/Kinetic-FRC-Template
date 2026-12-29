@@ -998,7 +998,8 @@ brake; left bumper = zero heading; (Test mode) hold Back/Start + X/Y = SysId.
 
 **Operator (1):** A / B / Start = INTAKE / HOLD / IDLE (stow everything but the climber); Y / X / Back (hold) = AIM /
 SHOOT / EJECT; D-pad down/left/up = SCORE_LOW / MID / HIGH, then **hold X to
-release the piece** once the mechanisms arrive; right/left bumper = climber
+release the piece** once the mechanisms arrive (one press of X either releases or shoots: let go
+and press again for the other one); right/left bumper = climber
 DEPLOY / CLIMB; left/right stick Y = MANUAL elevator / arm; (Test mode) hold
 Back/Start + Y/X = elevator SysId.
 
@@ -1193,7 +1194,8 @@ type in your own hardware: the ones that need exact numbers use a fixed robot
 (`ReferenceRobot`), and the ones that need a path use paths of their own (`TestDeploy`). So you can
 also delete the autos and paths that came with the template. A failure that names one of your
 constants is about your robot. The simulated CTRE devices answer in real time, so on a busy computer a
-test can fail although nothing is wrong: close other programs, and run it again.
+test can fail although nothing is wrong: close other programs, and run it again. Use `./gradlew test` and not the
+run buttons beside the tests in VS Code: those start in another folder, where some tests do not find the source files.
 On GitHub, the job `other-hardware` runs only in the template itself, and is skipped in yours: it checks that these tests accept other hardware.
 Among them:
 
@@ -1359,12 +1361,17 @@ before you trust them:
   alert about its two sides soon after it starts to rise. Check it by hand, before you enable the
   robot for the first time: robot **disabled** and elevator down, lift the carriage about 1 inch by
   hand and hold it. In the log, `Elevator/PositionInches` and `Elevator/FollowerPositionInches` must
-  both rise by about 1. If one of them falls, do not use the elevator, and tell us. Do the same after
-  you change `LEADER_INVERTED`, and with TalonFX motors too.
+  both rise by about 1. If the first one falls, or both, change `LEADER_INVERTED`. If only the second one
+  falls, change `FOLLOWER_OPPOSES_LEADER`. Test again after each change, and with TalonFX motors too. With SPARKs, two
+  rising numbers do not prove the direction: also look which way each motor shaft must turn to raise the
+  carriage. `FOLLOWER_OPPOSES_LEADER` must be `true` when they turn opposite ways, and `false` when they turn the
+  same way. If both constants fit how the motors are mounted, and a number still falls, do not use the elevator, and
+  tell us.
 - **The second motor of the elevator loses power for a moment while the elevator is raised.** It then
   counts from 0 up there, so the elevator stops, and it stops again after every enable, although the
-  first motor knows the height. An alert says so. Lower the elevator, and turn the whole robot off
-  and on.
+  first motor knows the height. An alert says so. Disable the robot. Two people hold the carriage and lower it,
+  and keep their hands out of the frame and the belt. With the power on, it moves slowly, because the motors
+  brake; with the power off, it can fall. When it is down, turn the whole robot off and on.
 - **Motor directions across vendors.** Whether a TalonFX and a SPARK spin the same
   way for the same setting is not confirmed. The swerve re-measures after a family
   swap; for the mechanisms, check each one's direction at low output after
@@ -1485,8 +1492,13 @@ this at home, not at an event, and keep your old folder until the robot has driv
 3. Open both `Constants.java` files side by side, and carry **your numbers** over, one section at a time: the Hardware block
    first, then the swerve, then each mechanism. Copy the numbers and not the whole file or a whole section, so that every new
    constant stays. If a number of ours is new, read its comment: it may need one from your robot.
-4. Copy your autos and paths in `src/main/deploy`, but not `pathplanner/settings.json`: the build writes it.
-5. Move over the packages of your own mechanisms, and then enter them again as in
+4. Copy your autos and paths in `src/main/deploy`, but not `pathplanner/settings.json`: the build writes the robot's
+   numbers into it. If you changed the default constraints or made folders in PathPlanner, set them again there.
+5. If a mechanism of yours began as a copy of one of ours, do **not** move its old package over. Copy our **new**
+   class again, and carry over your numbers and your own logic. The old one lacks two protections, and the compiler
+   does not say so: `ZeroWatch` switches a mechanism off when its motor controller forgot where it is, and
+   `unsafeWhileEnabled` on each preset keeps a new number from moving an enabled mechanism. A mechanism that you wrote
+   yourself needs both too, when it counts a position. Then enter each one as in
    [Adding or removing a mechanism](#adding-or-removing-a-mechanism): `RobotContainer`, `Superstructure`,
    `Dashboard`, `Backends`, `HardwareSelection`, `Resolved`, `LiveRanges`, and the tests. Do not
    copy these files as a whole. Your button bindings and named commands go over the same way.

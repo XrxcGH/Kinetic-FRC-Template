@@ -74,10 +74,9 @@ package frc.robot;
  *        boolean beamIntact = beamBreak.get();          // true = beam unbroken
  *        return TRUE_WHEN_BROKEN ? !beamIntact : beamIntact;
  *    }
- *    // Debounce single-loop noise:
- *    //   private final edu.wpi.first.math.filter.Debouncer db =
- *    //       new edu.wpi.first.math.filter.Debouncer(0.04, Debouncer.DebounceType.kBoth);
- *    //   ... hasPiece = db.calculate(rawReading);
+ *    // Debounce single-loop noise (import edu.wpi.first.math.filter.Debouncer;):
+ *    //   private final Debouncer db = new Debouncer(0.04, Debouncer.DebounceType.kBoth);
+ *    //   ... and in a method that runs once per loop: boolean steady = db.calculate(hasPiece());
  *
  * ---------------------------------------------------------------------------
  *  2) LIMIT SWITCH  (digital, DIO) - hard-stop / home detection
@@ -205,7 +204,9 @@ package frc.robot;
  *  360 degrees: with more, two places give the same reading. The shipped turret (-180 to
  *  180) must not start near its ends, because there the angle can be one turn off.
  *
+ *    import edu.wpi.first.wpilibj.DriverStation;
  *    import edu.wpi.first.wpilibj.DutyCycleEncoder;
+ *    private boolean seeded; // entries 7 and 8 use it, too
  *    private static final DutyCycleEncoder throughBore = new DutyCycleEncoder(DIO_PORT);
  *    public double angleDegrees() {
  *        // get() is 0 to 1 and jumps where it wraps around. This puts the jump on the far
@@ -219,7 +220,9 @@ package frc.robot;
  *    //   seeded = throughBore.isConnected() && PhoenixUtil.tryUntilOk(5, "Arm angle",
  *    //       () -> motor.setPosition(angleDegrees() / 360.0)); // did the motor controller take it?
  *    //   An ELEVATOR has two motors, and stops when they do not agree: set the follower to the same
- *    //   height, too, with a tryUntilOk of its own, as the constructor does with 0.
+ *    //   height, too, with a tryUntilOk of its own, as the constructor does with 0. With SPARKs and
+ *    //   FOLLOWER_OPPOSES_LEADER = true, to MINUS the height. That fits this code, but nobody has tried
+ *    //   on a real robot which way such a follower counts (README, "Known limits").
  *    //   if (seeded) { BootSeed.positionIsKnown(NAME); }
  *    //   else { DriverStation.reportError("No through-bore encoder, or the motor did not take its angle", false); }
  *    // With a SPARK: SparkUtil.tryUntilOk(...) and encoder.setPosition(angleDegrees()). All this
@@ -234,8 +237,16 @@ package frc.robot;
  *  7) CTRE CANcoder  (CAN absolute encoder)
  * ---------------------------------------------------------------------------
  *  Integration: the cleanest absolute angle option on a Phoenix bus. For an arm,
- *  prefer FUSING it into the TalonFX (FeedbackSensorSource = FusedCANcoder,
- *  FeedbackRemoteSensorID, RotorToSensorRatio) instead of reading it here.
+ *  prefer FUSING it into the TalonFX instead of reading it here. For a CANcoder that turns 1:1
+ *  with the arm, all four of these belong in the constructor, before the config is applied:
+ *    //   config.Feedback.FeedbackSensorSource = FeedbackSensorSourceValue.FusedCANcoder;
+ *    //   config.Feedback.FeedbackRemoteSensorID = CAN_ID;
+ *    //   config.Feedback.RotorToSensorRatio = ArmConstants.GEAR_RATIO;
+ *    //   config.Feedback.SensorToMechanismRatio = 1.0; // INSTEAD of the line there with GEAR_RATIO
+ *    // import com.ctre.phoenix6.signals.FeedbackSensorSourceValue;
+ *  Without the last one the angle is divided by GEAR_RATIO, and the travel limits protect nothing. At 0
+ *  that looks right. So before the first enable, robot DISABLED, move the arm by hand to a place well AWAY
+ *  from 0, and check that Arm/PositionDeg says the angle at which it really stands.
  *  Keep the BootSeed lines, and read entry 6. When you seed from it, do as there, with
  *  cancoder.isConnected(). When you FUSE it, the TalonFX always knows the angle: delete only
  *  the BootSeed.writeStart(...) part, and write this after the BootSeed lines:
@@ -260,7 +271,7 @@ package frc.robot;
  * ---------------------------------------------------------------------------
  *  Keep the BootSeed lines, and seed after them as in entry 6. Nothing says whether a
  *  potentiometer is there: seed only from an angle that is well inside its range. On an
- *  elevator, set the follower to the same height, too.
+ *  elevator, set the follower too, as entry 6 says: to MINUS the height with opposed SPARKs.
  *  Change: ANALOG_CHANNEL; FULL_RANGE (units across 0-5 V) and OFFSET.
  *
  *    import edu.wpi.first.wpilibj.AnalogPotentiometer;
