@@ -132,6 +132,12 @@ public final class HardwareValidation {
 
     private static String fmt(double v) { return Resolved.fmt(v); }
 
+    /** {@link Derived#lowestSpeedForAutosMps}, rounded up to a number that {@link #fmt} prints whole. */
+    private static double enoughForAutos(Resolved.SwerveValues sw, double currentLimit, double massKg) {
+        return Math.ceil(1000.0 * Derived.lowestSpeedForAutosMps(sw.driveDcMotor(1).withReduction(sw.driveGearRatio().value()),
+            currentLimit, sw.wheelRadiusMeters(), massKg)) / 1000.0;
+    }
+
     // ------------------------------------------------------------------
 
     private static void checkAutoMotors(HardwareSelection s, List<Problem> out, Set<String> reported) {
@@ -324,14 +330,20 @@ public final class HardwareValidation {
         }
 
         // PathPlanner takes a typed speed below free speed for friction, and plans with the force that is left.
-        double enough = speed.source() == Source.TYPED && sw.driveMotor() != Motor.AUTO && sw.driveMotor().isDriveMotor()
-            ? Derived.lowestSpeedForAutosMps(sw.driveDcMotor(1).withReduction(sw.driveGearRatio().value()),
-                sw.driveCurrentLimit().value(), sw.wheelRadiusMeters(), in.robotMassKg()) : 0.0;
-        if (speed.value() < enough) {
-            warn(out, speed.field(), "MAX_LINEAR_SPEED_MPS " + fmt(speed.value()) + " is so low that autos drive slowly or not at "
-                + "all: PathPlanner takes the difference to the free speed " + fmt(sw.theoreticalMaxSpeedMps()) + " for friction. With "
-                + "DRIVE_CURRENT_LIMIT " + fmt(sw.driveCurrentLimit().value()) + " A, type at least " + fmt(enough)
-                + ", or AUTO, or raise the current limit.");
+        if (speed.source() == Source.TYPED && sw.driveMotor() != Motor.AUTO && sw.driveMotor().isDriveMotor()) {
+            Value limit = sw.driveCurrentLimit();
+            double enough = enoughForAutos(sw, limit.value(), in.robotMassKg());
+            double usual = sw.driveMotor().currentLimits().swerveDrive();
+            // A higher limit does not repair a speed that is too low, so it is named only when somebody lowered it.
+            String orLimit = limit.value() < usual && speed.value() >= enoughForAutos(sw, usual, in.robotMassKg())
+                ? ", or type DRIVE_CURRENT_LIMIT " + fmt(usual) + " A, this motor's default" : "";
+            if (speed.value() < enough) {
+                warn(out, speed.field(), "MAX_LINEAR_SPEED_MPS " + fmt(speed.value()) + " is so low for DRIVE_CURRENT_LIMIT "
+                    + fmt(limit.value()) + " A that PathPlanner cannot plan with " + fmt(Derived.PATH_ACCELERATION) + " m/s^2: it takes "
+                    + "the difference to the free speed " + fmt(sw.theoreticalMaxSpeedMps()) + " for friction. PathPlanner autos and "
+                    + "AutoAlign that accelerate about that fast will be slow, or not drive at all. Choreo paths are not affected. "
+                    + "Type AUTO, or at least " + fmt(enough) + orLimit + ".");
+            }
         }
 
         // Typed current limits may lower the family default, never exceed the family ceiling.

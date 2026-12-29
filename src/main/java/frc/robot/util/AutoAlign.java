@@ -62,7 +62,7 @@ public final class AutoAlign {
         double length = VisionConstants.FIELD_LAYOUT.getFieldLength();
         double width = VisionConstants.FIELD_LAYOUT.getFieldWidth();
         if (!(target.getX() > 0 && target.getX() < length && target.getY() > 0 && target.getY() < width)) {
-            return say("the target " + target + " is outside the field");
+            return say("the target " + target + " is outside the field.");
         }
         Timer standing = new Timer();
         Command wait = Commands.startRun(standing::restart, () -> {
@@ -82,12 +82,12 @@ public final class AutoAlign {
 
     static String whyNoPath(Pose2d target, ModuleConfig module) {
         String noForce = PathJoins.noForce(module);
-        return noForce.isEmpty() ? "no path to " + target + " was found, or something blocks the way" : noForce;
+        return noForce.isEmpty() ? "no path to " + target + " was found, or something blocks the way." : noForce;
     }
 
     /** Ends at once, so an auto goes on with its next step. */
     private static Command say(String problem) {
         return Commands.runOnce(() ->
-            DriverStation.reportError("[AutoAlign] The robot does not drive: " + problem + ".", false));
+            DriverStation.reportError("[AutoAlign] The robot does not drive: " + problem, false));
     }
 }

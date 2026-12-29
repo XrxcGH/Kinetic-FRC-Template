@@ -62,7 +62,7 @@ public final class PathJoins {
     public static String noForce(ModuleConfig module) {
         return module.torqueLoss < 0.999 * module.driveMotor.getTorque(module.driveCurrentLimit) ? ""
             : "SwerveConstants.MAX_LINEAR_SPEED_MPS is too low for SwerveConstants.DRIVE_CURRENT_LIMIT, so PathPlanner thinks "
-                + "that the motors have no force left. Type AUTO for the speed, or raise the current limit. "
+                + "that the motors have no force left. Type AUTO for the speed. "
                 + "OperatorConstants.DRIVE_SPEED_SCALE slows the driver down.";
     }
 

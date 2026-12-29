@@ -35,7 +35,8 @@ public final class Derived {
      */
     public static final double STALL_FRACTION = 0.75;
 
-    /** What PathPlanner may plan with in the paths of the template, m/s^2: "defaultMaxAccel" in its settings.json. */
+    /** What PathPlanner may plan with in the paths of the template, m/s^2: "defaultMaxAccel" in its settings.json. A test
+     *  compares the two. */
     public static final double PATH_ACCELERATION = 4.0;
 
     /** Phoenix signal rate on a CANivore (CAN FD), Hz. */

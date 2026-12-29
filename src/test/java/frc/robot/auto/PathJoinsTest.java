@@ -96,6 +96,12 @@ class PathJoinsTest {
         assertTrue(!problem.contains("longer"), problem);
         assertTrue(problem.contains("DRIVE_CURRENT_LIMIT"), problem);
         assertEquals("", PathJoins.noForce(is));
+        double all = is.driveMotor.getTorque(is.driveCurrentLimit);
+        for (double lost : new double[] {0.9, 1.0}) { // that part of the torque is lost, so a tenth is left, or nothing
+            ModuleConfig module = new ModuleConfig(is.wheelRadiusMeters,
+                is.driveMotor.getSpeed(lost * all, 12.0) * is.wheelRadiusMeters, is.wheelCOF, is.driveMotor, is.driveCurrentLimit, 1);
+            assertEquals(lost == 1.0, !PathJoins.noForce(module).isEmpty(), lost + " of the torque is lost");
+        }
 
         problem = PathJoins.noTime(PathPlannerPath.fromPathFile("No Time"), robot);
         assertTrue(problem.contains("Make the path longer"), problem);

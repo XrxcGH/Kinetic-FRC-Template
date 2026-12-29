@@ -417,6 +417,53 @@ class HardwareValidationTest {
             .anyMatch(p -> p.field().equals("SwerveConstants.MAX_LINEAR_SPEED_MPS")), "AUTO");
     }
 
+    /** The warning about a typed top speed, or "" when there is none. */
+    private static String speedWarning(SwerveInputs in) {
+        HardwareSelection.Builder b = base();
+        b.swerve = in;
+        return HardwareValidation.check(b.build()).warnings().stream()
+            .filter(p -> p.field().equals("SwerveConstants.MAX_LINEAR_SPEED_MPS")).map(Problem::message).findFirst().orElse("");
+    }
+
+    /** The speed that the warning says to type, exactly as it is printed. */
+    private static double namedSpeed(SwerveInputs in) {
+        String text = speedWarning(in.withMaxLinearSpeedMps(3.0));
+        var number = java.util.regex.Pattern.compile("at least ([0-9.]*[0-9])").matcher(text);
+        assertTrue(number.find(), "it must say which speed is enough: " + text);
+        return Double.parseDouble(number.group(1));
+    }
+
+    @Test
+    void theSpeedThatTheWarningNamesIsEnough() {
+        for (double kg : new double[] {25, 45, 50, 55, 60, 68}) {
+            for (double amps : new double[] {20, 40, 50, 80, 90, 120}) {
+                SwerveInputs in = autoSwerve().withRobotMassKg(kg).withDriveCurrentLimit(amps);
+                double enough = namedSpeed(in);
+                String what = kg + " kg, " + amps + " A: " + enough;
+                assertEquals("", speedWarning(in.withMaxLinearSpeedMps(enough)), what);
+                assertFalse(speedWarning(in.withMaxLinearSpeedMps(enough - 0.01)).isEmpty(), what + " is the lowest one");
+            }
+        }
+        // A light robot needs less force, so its speed may be lower. A robot too weak for its paths still gets a number.
+        assertTrue(namedSpeed(autoSwerve().withRobotMassKg(45)) < namedSpeed(autoSwerve()) - 0.1);
+        assertEquals("", speedWarning(autoSwerve().withDriveCurrentLimit(20).withMaxLinearSpeedMps(0.995 * 5.958)), "a weak robot");
+    }
+
+    /** More current does not repair a speed that is too low, so the warning offers it only where it helps. */
+    @Test
+    void theWarningOffersTheCurrentLimitOnlyWhereItHelps() {
+        String text = speedWarning(autoSwerve().withDriveCurrentLimit(40).withMaxLinearSpeedMps(5.2));
+        assertTrue(text.contains("Type AUTO") && text.contains("DRIVE_CURRENT_LIMIT 90 A"), text);
+        assertEquals("", speedWarning(autoSwerve().withDriveCurrentLimit(90).withMaxLinearSpeedMps(5.2)), "as it says");
+        for (double amps : new double[] {40, 90, 120}) {
+            text = speedWarning(autoSwerve().withDriveCurrentLimit(amps).withMaxLinearSpeedMps(3.2));
+            assertTrue(text.contains("Type AUTO"), text);
+            assertFalse(text.contains("motor's default"), text);
+        }
+        text = speedWarning(autoSwerve().withMaxLinearSpeedMps(3.2));
+        assertFalse(text.contains("motor's default"), "it has the default already: " + text);
+    }
+
     @Test
     void aTypedCurrentLimitAboveTheFamilyCeilingIsRefused() {
         HardwareSelection.Builder b = base();
