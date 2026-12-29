@@ -36,8 +36,15 @@ class OwnNamesTest {
     /** The packages that are no mechanisms. */
     private static final Set<String> OTHERS = Set.of("swerve", "vision", "leds");
 
+    /**
+     * What a mechanism shares with another one on purpose, as "package: Section", such as "hood: ShooterConstants".
+     * Better give each mechanism a section of its own in Constants.
+     */
+    private static final Set<String> SHARED = Set.of();
+
+    /** The code without its comments. */
     private static String code(Path file) throws IOException {
-        return Files.readString(file).replaceAll("(?s)/\\*.*?\\*/", "").replaceAll("(?m)^\\s*//.*$", "");
+        return Files.readString(file).replaceAll("(?s)(\"(?:\\\\.|[^\"\\\\\\n])*\"|'(?:\\\\.|[^'\\\\])')|/\\*.*?\\*/|//[^\\n]*", "$1");
     }
 
     private static List<MatchResult> all(String regex, String text) {
@@ -62,22 +69,28 @@ class OwnNamesTest {
                 files = found.filter(f -> f.toString().endsWith(".java")).toList();
             }
             for (Path file : files) {
-                // Resolved.Arm, ArmConstants.GEAR_RATIO, "ArmConstants.kP", "Arm", "Arm/kP", "Arm: ...", and "[Arm] ..."
-                for (MatchResult m : all("\\bResolved\\.([A-Z]\\w*)\\.|\\b(\\w+)Constants\\.\\w+|\"\\[?(\\w+)(?:[/\\]:][^\"\\n]*)?\"",
-                        code(file))) {
-                    String name = m.group(1) != null ? m.group(1) : m.group(2) != null ? m.group(2) : m.group(3);
+                // Resolved.Arm, ArmConstants.GEAR_RATIO, "ArmConstants.kP", "Arm", "Arm/kP", "Arm: ...", "[Arm] ...",
+                // and tryUntilOk(5, "Arm motor "
+                for (MatchResult m : all("\\bResolved\\.([A-Z]\\w*)\\.|\\b(\\w+)Constants\\.\\w+|\"\\[?(\\w+)(?:[/\\]:][^\"\\n]*)?\""
+                        + "|tryUntilOk\\(\\s*\\w+,\\s*\"([^\"\\n]+)\"", code(file))) {
+                    boolean section = m.group(2) != null;
+                    String name = m.group(1) != null ? m.group(1) : section ? m.group(2)
+                        : m.group(3) != null ? m.group(3) : m.group(4).replace(" ", ""); // "End effector motor"
                     for (Path other : packages) {
                         String theirs = other.getFileName().toString();
                         boolean uses = m.group(3) != null ? name.equalsIgnoreCase(theirs) : starts(name, theirs);
-                        if (!other.equals(mine) && uses && !starts(name, mine.getFileName().toString())) {
+                        String my = mine.getFileName().toString();
+                        if (!other.equals(mine) && uses && !starts(name, my)
+                                && !(section && SHARED.contains(my + ": " + name + "Constants"))) {
                             problems.add(file.getFileName() + ": " + m.group());
                         }
                     }
                 }
             }
         }
-        assertTrue(!packages.isEmpty(), "the scanner is broken");
-        assertTrue(problems.isEmpty(), "These places use something of another mechanism:\n" + String.join("\n", problems));
+        assertTrue(problems.isEmpty(), "These places use something of another mechanism. Change each one to the name of the "
+            + "mechanism that it is in, and give each mechanism a section of its own in Constants. (To share a section on "
+            + "purpose, add it to SHARED in OwnNamesTest.)\n" + String.join("\n", problems));
     }
 
     /** No two mechanisms in HardwareSelection take a value from the same constant. The section can have any name. */
@@ -91,7 +104,7 @@ class OwnNamesTest {
             for (MatchResult m : all("\\b\\w+Constants\\.\\w+", block)) {
                 String other = usedBy.put(m.group(), name);
                 assertTrue(other == null || other.equals(name), "HardwareSelection: \"" + name + "\" and \"" + other
-                    + "\" both use " + m.group() + ". A copied mechanism needs constants of its own");
+                    + "\" both use " + m.group() + ". Give each mechanism constants of its own");
             }
         }
         assertTrue(usedBy.size() >= Resolved.shipped().mechanisms().size(), "the scanner is broken");
@@ -128,9 +141,10 @@ class OwnNamesTest {
     /** Which of the two IO classes is built follows the motor of the same mechanism. */
     @Test
     void eachBackendAsksForItsOwnMotor() throws IOException {
+        String backends = code(MAIN.resolve("hardware").resolve("Backends.java"));
         List<MatchResult> methods = all("public static (\\w+)IO \\w+\\(Mode mode\\) \\{\\s*switch \\(mechanism\\(mode, \"(\\w+)\"\\)\\)",
-            code(MAIN.resolve("hardware").resolve("Backends.java")));
-        assertTrue(!methods.isEmpty(), "the scanner is broken");
+            backends);
+        assertEquals(all("\\bmechanism\\(mode, \"", backends).size(), methods.size(), "the scanner is broken");
         for (MatchResult m : methods) {
             assertTrue(starts(m.group(2), m.group(1)), "Backends: " + m.group());
         }

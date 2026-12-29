@@ -134,7 +134,8 @@ public final class BootSeed {
     private static boolean warnedAboutWriting;
 
     // Tests put their own ones here.
-    static Path folder = folderFor(RobotBase.isReal());
+    static boolean realRobot = RobotBase.isReal();
+    static Path folder = folderFor(realRobot);
     static Supplier<String> bootId = BootSeed::readBootId;
     static Consumer<String> console = text -> DriverStation.reportError(text, false);
 
@@ -318,8 +319,7 @@ public final class BootSeed {
             return "the motor controller sent no position. Check its power and CAN wiring";
         }
         if (folder == null) {
-            // No test sees the first answer, because a test is never a real robot.
-            return RobotBase.isReal() ? "this robot keeps no notes about its mechanisms. BootSeed.folder is not set" : null;
+            return realRobot ? "this robot keeps no notes about its mechanisms. BootSeed.folder is not set" : null;
         }
         if (note == null) {
             boolean readsStart = Math.abs(reading - zero.start()) <= zero.tolerance();

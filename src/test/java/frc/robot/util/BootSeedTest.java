@@ -49,6 +49,7 @@ class BootSeedTest {
     @AfterEach
     void likeASimulation() {
         BootSeed.folder = null;
+        BootSeed.realRobot = false;
         BootSeed.console = REAL_CONSOLE;
         BootSeed.startOver();
     }
@@ -88,6 +89,14 @@ class BootSeedTest {
         staysOff("or its motor controller did not answer", ARM, 0.0, "its wire is back after the next deploy, but it never had a zero");
         BootSeed.folder = null;
         assertEquals("off", start(ARM, Double.NaN), "also without notes");
+    }
+
+    @Test
+    void aRealRobotWithoutAFolderForNotesTrustsNothing() {
+        BootSeed.folder = null;
+        assertEquals("sets the start", start(ARM, 0.0), "a simulation needs no notes");
+        BootSeed.realRobot = true;
+        staysOff("keeps no notes", ARM, 0.0, "");
     }
 
     @Test

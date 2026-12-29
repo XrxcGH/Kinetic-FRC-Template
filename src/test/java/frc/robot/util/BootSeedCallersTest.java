@@ -14,6 +14,7 @@ import java.util.function.ToDoubleFunction;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
+import com.ctre.phoenix6.configs.TalonFXConfiguration;
 import com.ctre.phoenix6.hardware.TalonFX;
 
 import org.junit.jupiter.api.AfterEach;
@@ -156,9 +157,12 @@ class BootSeedCallersTest {
 
     /** Turns the rotor, and waits until the motor says so. In which unit it says so does not matter here. */
     private static void turnTo(TalonFX motor, double turns, String name) {
+        // It still has the settings of the last simulated run, from the folder ctre_sim.
+        for (int i = 0; i < 5 && !motor.getConfigurator().apply(new TalonFXConfiguration(), 1.0).isOK(); i++) { }
         double before = positionWhen(motor, at -> true);
         motor.getSimState().setRawRotorPosition(turns);
-        assertTrue(positionWhen(motor, at -> Math.abs(at - before) > 1e-6) != before, name + ": the simulated motor did not turn");
+        assertTrue(positionWhen(motor, at -> Math.abs(at - before) > 1e-6) != before, name
+            + ": the simulated motor did not turn. Run the test again. If that does not help, delete the folder ctre_sim");
     }
 
     /**
@@ -188,20 +192,27 @@ class BootSeedCallersTest {
     /**
      * A simulated controller always takes its position, so this reads the code. Only the motor that counts decides
      * whether the mechanism stays off: the follower of the elevator copies the leader, wherever it counts from.
+     * The names of the variables and of the mechanism are free, and so are comments and line breaks.
      */
     @Test
     void theAnswerOfTheMotorThatCountsDecides() throws Exception {
-        Pattern looks = Pattern.compile("BootSeed\\.writeStart\\(NAME, \\(\\) -> (?!follower)\\w+\\.setPosition\\([^;&]+\\)"
-            + "(\\.isOK\\(\\)| == REVLibError\\.kOk)\\)\\)");
-        Pattern reports = Pattern.compile("Util\\.tryUntilOk\\(5, \"Elevator follower \" \\+ follower\\.getDeviceI[dD]\\(\\), "
-            + "\\(\\) -> follower(Encoder)?\\.setPosition\\(0\\)\\);");
+        Pattern looks = Pattern.compile("BootSeed\\.writeStart\\(NAME,\\(\\)->(\\{return)?(?!follower)\\w+\\.setPosition\\([^;&]+\\)"
+            + "(\\.isOK\\(\\)|==(REVLibError\\.)?kOk)(;\\})?\\)");
+        Pattern reports = Pattern.compile("tryUntilOk\\(\\d+,\"[^\"]+\"\\+follower\\.getDeviceI[dD]\\(\\),"
+            + "\\(\\)->(\\{return)?follower(Encoder)?\\.setPosition\\([^;&]+\\)(;\\})?\\)");
+        // A simulated SPARK always starts at 0, so no other test sees this one.
+        Pattern sparkReads = Pattern.compile("BootSeed\\.isFreshPowerCycle\\(\\w+,BootSeed\\.firstReading\\(\\w+,\\w+\\)\\)");
         try (Stream<Path> files = Files.walk(Path.of("src", "main", "java", "frc", "robot", "subsystems"))) {
             for (Path file : files.filter(f -> f.toString().endsWith(".java")).toList()) {
-                String code = Files.readString(file);
+                String code = Files.readString(file).replaceAll("(?s)(\"[^\"\\n]*\")|/\\*.*?\\*/|//[^\\n]*", "$1")
+                    .replaceAll("\\s|\\bthis\\.", "");
                 if (code.contains("BootSeed.isFreshPowerCycle(") && !code.contains("BootSeed.positionIsKnown(")) {
                     assertTrue(looks.matcher(code).find(), file + ": it must stay off when its motor does not take the start position");
                     assertTrue(!code.contains("follower.getDevice") || reports.matcher(code).find(),
-                        file + ": an alert must name a follower that does not take it");
+                        file + ": an alert must name a follower that does not take the start position, as in ElevatorIOTalonFX: "
+                            + "tryUntilOk(5, \"<your mechanism> follower \" + follower.getDeviceID(), ...)");
+                    assertTrue(!code.contains("newSparkMax(") || sparkReads.matcher(code).find(), file + ": BootSeed must get "
+                        + "the reading as it is. A SPARK already converts it to degrees or inches");
                 }
             }
         }
