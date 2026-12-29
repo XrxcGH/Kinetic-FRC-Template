@@ -295,8 +295,9 @@ public final class Constants {
         // limit, it is a statement of how fast this drivetrain CAN go: it scales
         // every commanded chassis speed and sizes what PathPlanner thinks is
         // achievable. Turning it down to slow a driver down changes the
-        // arithmetic of every path instead, and below about 80% of the free speed no
-        // auto runs at all, because PathPlanner takes the difference for friction.
+        // arithmetic of every path instead. Too far below the free speed, no auto runs
+        // at all (below about 80% of it with the shipped drive motor), because PathPlanner
+        // takes the difference for friction.
         // DRIVE_SPEED_SCALE in OperatorConstants is the one that means "slower".
         // AUTO: the drive motor's free speed through the ratio and the wheel
         // (5.958 m/s for the shipped Kraken X60 on L3+ with a 4 in wheel, on

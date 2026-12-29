@@ -89,7 +89,7 @@ class PathJoinsTest {
         RobotConfig robot = Swerve.pathPlannerConfig();
         ModuleConfig is = robot.moduleConfig;
         RobotConfig slow = new RobotConfig(robot.massKG, robot.MOI, new ModuleConfig(is.wheelRadiusMeters,
-            0.5 * Resolved.Swerve.theoreticalMaxSpeedMps(), is.wheelCOF, is.driveMotor, is.driveCurrentLimit, 1),
+            0.1 * Resolved.Swerve.theoreticalMaxSpeedMps(), is.wheelCOF, is.driveMotor, is.driveCurrentLimit, 1),
             robot.moduleLocations);
         String problem = PathJoins.noTime(PathPlannerPath.fromPathFile("Too Slow"), slow);
         assertTrue(problem.contains("SwerveConstants.MAX_LINEAR_SPEED_MPS"), problem);
