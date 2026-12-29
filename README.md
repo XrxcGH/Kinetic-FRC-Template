@@ -64,6 +64,7 @@ driving in simulation, and about an hour more to make a real robot drive straigh
 - [Known limits](#known-limits)
 - [Planned next](#planned-next)
 - [Adding or removing a mechanism](#adding-or-removing-a-mechanism)
+- [Updating your copy](#updating-your-copy)
 - [Dependencies](#dependencies)
 - [Moving to 2027](#moving-to-2027)
 - [First-setup checklist](#first-setup-checklist)
@@ -783,8 +784,8 @@ competition build if you want that guarantee written down rather than remembered
 
 ### What you can change
 
-Everything a team adjusts at an event: gains, feedforwards, setpoints and
-presets, speeds, tolerances, debounce times, current limits, and soft limits. In
+Everything a team adjusts at an event: gains, feedforwards, preset
+positions, speeds, tolerances, debounce times, current limits, and soft limits. In
 [`Constants.java`](src/main/java/frc/robot/Constants.java) each one carries a
 `LIVE` marker. On the robot each one is a NetworkTables topic under `/Tuning/`,
 named after the mechanism that owns it: `/Tuning/Shooter/kP`,
@@ -1191,8 +1192,9 @@ tracks in simulation.
 type in your own hardware: the ones that need exact numbers use a fixed robot
 (`ReferenceRobot`), and the ones that need a path use paths of their own (`TestDeploy`). So you can
 also delete the autos and paths that came with the template. A failure that names one of your
-constants is about your robot. On GitHub, the job `other-hardware` runs only in the template itself,
-and is skipped in yours: it checks that these tests accept other hardware.
+constants is about your robot. The simulated CTRE devices answer in real time, so on a busy computer a
+test can fail although nothing is wrong: close other programs, and run it again.
+On GitHub, the job `other-hardware` runs only in the template itself, and is skipped in yours: it checks that these tests accept other hardware.
 Among them:
 
 - **`StaleButtonTest`**, **`SysIdHoldTest`**, **`NobodyDrivesTest`**,
@@ -1206,6 +1208,8 @@ Among them:
   row of the table in `BootSeed.java`.
 - **`LateDriveReportTest`**: a drive that ends at the same pose, whether a drive motor reports
   its restart on time or late.
+- **`ElevatorFollowerTest`**: the second motor of the elevator follows the first one, has no travel limits of its
+  own, and with TalonFX motors counts the same way.
 - **`HomeSwitchTest`**: a wire of a limit switch that breaks while the mechanism is raised
   does not set the zero.
 - **`OwnNamesTest`**: finds most places where a copied mechanism still uses something of the original, such
@@ -1350,6 +1354,17 @@ before you trust them:
   already have, tell us.
 - **Enabling during calibration.** Enabling stops the routine and stores nothing;
   the modules stay refused until the next disable. Disable, and run it again.
+- **An elevator with SPARKs and `FOLLOWER_OPPOSES_LEADER = true`.** Which way the count of such a follower goes on a
+  real robot was never tried. If the code has it the wrong way around, the elevator stops with the
+  alert about its two sides soon after it starts to rise. Check it by hand, before you enable the
+  robot for the first time: robot **disabled** and elevator down, lift the carriage about 1 inch by
+  hand and hold it. In the log, `Elevator/PositionInches` and `Elevator/FollowerPositionInches` must
+  both rise by about 1. If one of them falls, do not use the elevator, and tell us. Do the same after
+  you change `LEADER_INVERTED`, and with TalonFX motors too.
+- **The second motor of the elevator loses power for a moment while the elevator is raised.** It then
+  counts from 0 up there, so the elevator stops, and it stops again after every enable, although the
+  first motor knows the height. An alert says so. Lower the elevator, and turn the whole robot off
+  and on.
 - **Motor directions across vendors.** Whether a TalonFX and a SPARK spin the same
   way for the same setting is not confirmed. The swerve re-measures after a family
   swap; for the mechanisms, check each one's direction at low output after
@@ -1404,7 +1419,8 @@ a **safe default for it at the top of `Superstructure.applyState`**. No test can
 one: without it, the mechanism keeps its last command when the state changes. If it goes to
 a place of its own for scoring, `applyState` must also wait for its `isAtTarget()` before
 the piece is let go, beside the elevator, the arm, and the wrist; `HoldStillTest` says
-`not arrived` when that is missing. Telemetry of its own goes into `Dashboard`.
+`not arrived` when that is missing. Telemetry of its own goes into `Dashboard`. A copy of the elevator needs
+the two alerts about its sides there too, and its `isStoppedForSides()` in `Driver/Ready`.
 
 **Give a copy its own name.** For a copy of the arm, change these strings:
 
@@ -1417,11 +1433,15 @@ the piece is let go, beside the elevator, the arm, and the wrist; `HoldStillTest
   the class looks up its motor and its current limits by its own name.
 - `ArmConstants` in every `.constant("...")` and description, and `"Arm: ..."` in every `.label(...)`. The snapshot
   of the live values tells you to type a number into the constant that is named there.
-- `"Arm"` in the console messages and in the names for `tryUntilOk` and `warnIfUnlicensed`.
+- `"Arm"` in the console messages and in the names for `tryUntilOk` and `warnIfUnlicensed`. In a copy of the elevator these
+  are `"Elevator leader "` and `"Elevator follower "`.
 
 `OwnNamesTest` names most places that you forgot. It reads only `HardwareSelection`, `Resolved`, `Backends`, and the
 package of the copy, and finds less when the copy lies in the package of the original. So give it a package of its
 own, search it for `Arm`, and run `./gradlew test` before you deploy.
+Give each mechanism a section of its own in `Constants`, too: `OwnNamesTest` fails when a hood takes its numbers from
+`ShooterConstants`, because a forgotten name looks the same. If two mechanisms share a section on purpose, add
+it to `SHARED` in that test.
 When two mechanisms use one `NAME`, both stay switched off, and an alert says so. Correct the
 name and deploy. **A new mechanism always stays switched off after its first deploy**: put it
 in its start position, and turn the whole robot off and on.
@@ -1438,7 +1458,7 @@ in its start position, and turn the whole robot off and on.
 - `TuningKeySnapshotTest`, `PresetsWaitForDisableTest`, and `AutoLogOutputTest` have lists
   of live tuning keys and log names. Add or delete the lines of your mechanism.
 - `SparkRestartTest` has one line for each SPARK. Add or delete yours.
-- Some tests are about one mechanism: `ElevatorSimTest`, `ElevatorSysIdTest`,
+- Some tests are about one mechanism: `ElevatorFollowerTest`, `ElevatorSimTest`, `ElevatorSysIdTest`,
   `IntakeJamTest`, `ShootingGateTest`, `ShotRefusalTest`, `StartAngleTest`,
   `TravelLimitsTest`, `TurretDeviceTest`, and single methods in `BootSeedCallersTest`,
   `ControllerRestartTest`,
@@ -1449,6 +1469,36 @@ in its start position, and turn the whole robot off and on.
 When you **remove** a mechanism, the compiler and `./gradlew test` name every place that
 you forgot. When you **add** one, they find a mechanism that is not in the list or in
 `FakeMechanisms`, but not a missing safe default in `applyState`.
+
+---
+
+## Updating your copy
+
+Your copy does not update itself. Do not paste single files of a new version over yours: the files belong
+together. An old `Constants.java`, for example, does not compile with new code, because new constants are missing in it. Do
+this at home, not at an event, and keep your old folder until the robot has driven with the new code:
+
+1. Get a fresh copy of the new version in a **new folder**, as in
+   [Get this code onto your computer](#2-get-this-code-onto-your-computer-5-minutes), and check that
+   `./gradlew build` works before you change anything.
+2. Set your team number as in [Put your team number in](#3-put-your-team-number-in-2-minutes).
+3. Open both `Constants.java` files side by side, and carry **your numbers** over, one section at a time: the Hardware block
+   first, then the swerve, then each mechanism. Copy the numbers and not the whole file or a whole section, so that every new
+   constant stays. If a number of ours is new, read its comment: it may need one from your robot.
+4. Copy your autos and paths in `src/main/deploy`, but not `pathplanner/settings.json`: the build writes it.
+5. Move over the packages of your own mechanisms, and then enter them again as in
+   [Adding or removing a mechanism](#adding-or-removing-a-mechanism): `RobotContainer`, `Superstructure`,
+   `Dashboard`, `Backends`, `HardwareSelection`, `Resolved`, `LiveRanges`, and the tests. Do not
+   copy these files as a whole. Your button bindings and named commands go over the same way.
+6. If you changed a file of ours, make the same change in the new one. This shows what you changed, when your
+   first commit was the untouched template: `git diff <first commit> --stat`.
+7. Run `./gradlew build`. A red test names what is still missing. Try the robot in the simulator.
+8. Read [docs/changelog.md](docs/changelog.md), and do what it says under **After this update**. For 1.0.1: put every mechanism in its
+   start position, and turn the whole robot off and on after the deploy. Then do
+   [the first hour on a real robot](#the-first-hour-on-a-real-robot) again.
+
+The swerve calibration stays on the roboRIO, so you do not need to repeat it. If you have pinned its lines in
+`Constants.java`, carry them over too.
 
 ---
 

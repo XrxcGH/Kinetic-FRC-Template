@@ -301,11 +301,12 @@ is a JSON boolean rather than a number. Its topics are boolean topics.
 ### `safeWhileEnabled`
 
 `true` for a value whose whole purpose is to be changed while the mechanism is
-running: a PID gain, a feedforward term, a setpoint, a trim. Live tuning would be
-pointless otherwise.
+running: a PID gain, a feedforward term, the speed of a wheel or a roller, a trim.
+Live tuning would be pointless otherwise.
 
 `false` for a value whose change is dangerous on a moving robot: a **current
-limit**, a **soft limit**, a **gear ratio**, a **mechanism zero**. The robot
+limit**, a **soft limit**, a **gear ratio**, a **mechanism zero**, and a **preset
+position** (a height or an angle that a button or an auto goes to). The robot
 freezes these while enabled and applies the pending edit at the next disable. A
 client must show such an entry as *pending* rather than applied while
 `_Status/Enabled` is true, and should say so in words, because the operator will
@@ -701,10 +702,12 @@ until the next time anything else moves.
   client the bounds are considered and safe to draw a slider across; a declared
   entry that quietly inherited the plus-or-minus-1000 backstop would be that
   promise, broken, on a control somebody drags.
-- **`.unsafeWhileEnabled()`** marks a current limit, a soft limit, a gear ratio or
-  a mechanism zero. The robot then freezes it while enabled. Gains, feedforwards,
-  setpoints and trims are not in this category, and marking one would defeat the
-  point of tuning it.
+- **`.unsafeWhileEnabled()`** marks a current limit, a soft limit, a gear ratio, a
+  mechanism zero, or a preset position. The robot then freezes it while enabled. **Mark
+  every preset position of your own mechanism**: without the mark, typing a new height or
+  angle moves an enabled mechanism at once. Gains, feedforwards, the speeds of wheels and
+  rollers, and trims are not in this category, and marking one would defeat the point of
+  tuning it.
 - **`TunableSpec.bool(key, default)`** is the boolean equivalent, used with
   `LoggedTunableBoolean`.
 - **The old two-argument constructors still work.** `new LoggedTunableNumber("Arm/kP", ArmConstants.kP)`
@@ -721,9 +724,11 @@ Every mechanism in the template now declares full specs, and
 [`Shooter.java`](src/main/java/frc/robot/subsystems/shooter/Shooter.java) is the
 worked example: copy it when you add a mechanism of your own. The values marked
 `unsafeWhileEnabled()` across the template are exactly the current limits (supply
-and stator) and the soft limits (minimum and maximum travel); everything else is a
-gain, a feedforward, a setpoint, a speed, a tolerance or a timing, and is applied
-immediately.
+and stator), the soft limits (minimum and maximum travel), and the preset positions of
+the arm, the elevator, the wrist, the climber, and the intake; everything else is a gain,
+a feedforward, a speed, a tolerance, or a timing, and is applied immediately. The shooter
+has no preset position, so for one, copy a preset of
+[`Arm.java`](src/main/java/frc/robot/subsystems/arm/Arm.java).
 
 ---
 

@@ -389,10 +389,10 @@ public final class TunableSpec {
 
         /**
          * Marks this value as one that must NOT change on a moving robot: a
-         * current limit, a soft limit, a gear ratio, a mechanism zero. The robot
-         * then freezes it while enabled and applies the pending edit at the next
-         * disable. Gains and setpoints are not in this category; freezing a gain
-         * would defeat the point of tuning one.
+         * current limit, a soft limit, a gear ratio, a mechanism zero, or a preset
+         * position. The robot then freezes it while enabled and applies the pending
+         * edit at the next disable. Gains and the speeds of wheels and rollers are
+         * not in this category; freezing a gain would defeat the point of tuning one.
          */
         public Builder unsafeWhileEnabled() { this.safeWhileEnabled = false; return this; }
 

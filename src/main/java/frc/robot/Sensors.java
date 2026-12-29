@@ -218,6 +218,8 @@ package frc.robot;
  *    // an encoder that is not there reads a number, too:
  *    //   seeded = throughBore.isConnected() && PhoenixUtil.tryUntilOk(5, "Arm angle",
  *    //       () -> motor.setPosition(angleDegrees() / 360.0)); // did the motor controller take it?
+ *    //   An ELEVATOR has two motors, and stops when they do not agree: set the follower to the same
+ *    //   height, too, with a tryUntilOk of its own, as the constructor does with 0.
  *    //   if (seeded) { BootSeed.positionIsKnown(NAME); }
  *    //   else { DriverStation.reportError("No through-bore encoder, or the motor did not take its angle", false); }
  *    // With a SPARK: SparkUtil.tryUntilOk(...) and encoder.setPosition(angleDegrees()). All this
@@ -236,7 +238,11 @@ package frc.robot;
  *  FeedbackRemoteSensorID, RotorToSensorRatio) instead of reading it here.
  *  Keep the BootSeed lines, and read entry 6. When you seed from it, do as there, with
  *  cancoder.isConnected(). When you FUSE it, the TalonFX always knows the angle: delete only
- *  the BootSeed.writeStart(...) part, and call BootSeed.positionIsKnown(NAME) when it is connected.
+ *  the BootSeed.writeStart(...) part, and write this after the BootSeed lines:
+ *    //   seeded = cancoder.getAbsolutePosition().waitForUpdate(0.5).getStatus().isOK();
+ *    //   if (seeded) { BootSeed.positionIsKnown(NAME); }
+ *    //   else { DriverStation.reportError("The CANcoder does not answer", false); }
+ *    // and in updateInputs(), instead of gaveNoPosition: inputs.noZeroAtBoot = !seeded;
  *  When the TalonFX has no power for more than about a second while the code runs, the mechanism is
  *  switched off all the same, although its angle is right: turn the whole robot off and on.
  *  Change: CAN_ID; MagnetOffset (rotations); SensorDirection.
@@ -253,7 +259,8 @@ package frc.robot;
  *  8) ANALOG POTENTIOMETER  (analog absolute-ish angle/position)
  * ---------------------------------------------------------------------------
  *  Keep the BootSeed lines, and seed after them as in entry 6. Nothing says whether a
- *  potentiometer is there: seed only from an angle that is well inside its range.
+ *  potentiometer is there: seed only from an angle that is well inside its range. On an
+ *  elevator, set the follower to the same height, too.
  *  Change: ANALOG_CHANNEL; FULL_RANGE (units across 0-5 V) and OFFSET.
  *
  *    import edu.wpi.first.wpilibj.AnalogPotentiometer;
