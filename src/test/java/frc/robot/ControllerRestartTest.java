@@ -142,6 +142,7 @@ class ControllerRestartTest {
             wheel.connected = true;
             wheel.stale = wheel.restarted = false;
         }
+        drive(0.5, 0.0, 10); // the wheels point forward again, wherever the last test left them
         drive(0.0, 0.0, 50);
         swerve.zeroHeading();
         enable(true);
@@ -1301,7 +1302,7 @@ class ControllerRestartTest {
     @Test
     void aLongGapWithARestartIsALostZeroWhateverItReads() {
         for (double gapSec : new double[] {0.1, 0.5, 0.9, 1.1, 5.0, 60.0}) {
-            for (int report : new int[] {-2, -1, 0, 1, 20}) { // never, in the gap, with the first answer, and later
+            for (int report : new int[] {-2, -1, 0, 1, 20, 200, 350}) { // never, in the gap, with the first answer, and later
                 String what = gapSec + " s without an answer, report " + report;
                 ZeroWatch zero = new ZeroWatch("test elevator");
                 assertFalse(lost(zero, 0.02, 0, 1, 0, 0), what);
@@ -1310,15 +1311,26 @@ class ControllerRestartTest {
                     SimHooks.stepTiming(0.02);
                     zero.update(false, report == -1 && i == gap / 2, false, 0.0, 0.0, 360.0, Timer.getTimestamp());
                 }
-                for (int i = 0; i < 100; i++) {
+                for (int i = 0; i < 400; i++) {
                     SimHooks.stepTiming(0.02);
                     zero.update(true, i == report, false, 0.0, 0.0, 360.0, Timer.getTimestamp());
                 }
-                assertEquals(gapSec > 1.0 && report != -2, zero.isLost(), what);
+                // 7 s later it has nothing to do with the gap.
+                assertEquals(gapSec > 1.0 && report != -2 && report != 350, zero.isLost(), what);
                 zero.zeroed();
                 assertFalse(lost(zero, 0.02, 0, 0, 0), what + ", and then the code found the hard stop");
             }
         }
+    }
+
+    /** The robot code was slow, and the controller answered before and after. That is no gap in its answers. */
+    @Test
+    void aSlowLoopNearZeroIsNoGap() {
+        ZeroWatch zero = new ZeroWatch("test elevator");
+        assertFalse(lost(zero, 0.02, 0, 1, 0, 0));
+        SimHooks.stepTiming(1.5);
+        zero.update(true, true, false, 0.0, 0.0, 360.0, Timer.getTimestamp());
+        assertFalse(zero.isLost());
     }
 
     /** The battery sags, and every controller restarts while its mechanism is down. That happens in a match. */

@@ -21,8 +21,8 @@ import frc.robot.Constants;
  * moved more than a quarter of its travel meanwhile (it sank, or somebody pushed it), it
  * is switched off too. That is on purpose, because nobody can tell the two apart.
  *
- * <p>A controller that sent nothing for more than a second and then reports a restart has
- * lost its zero, whatever it reads. Its mechanism stood at 0 and reads 0 again, but somebody
+ * <p>A controller that sent nothing for more than a second and reports a restart, no later than
+ * 5 seconds after that, has lost its zero, whatever it reads. Its mechanism stood at 0 and reads 0 again, but somebody
  * may have moved it by hand in between, for example to reach the loose wire. A shorter gap is
  * judged by what it reads, or a dip of the battery would switch off a mechanism that is down.
  *
@@ -44,6 +44,7 @@ public final class ZeroWatch {
     private static final double STEP_BEFORE_REPORT_SEC = 0.5;
     // After a gap longer than this and a restart, nobody knows where the mechanism is.
     private static final double LONG_GAP_SEC = 1.0;
+    private static final double LONG_GAP_REPORT_SEC = 5.0; // a later report has nothing to do with the gap
     // In a loop longer than this, every mechanism can have reached its zero by itself.
     private static final double LONGEST_JUDGED_LOOPS = 10.0;
 
@@ -122,7 +123,7 @@ public final class ZeroWatch {
             reportedAt = now;
         }
         // The report comes during the gap, with the first answer, or a little later.
-        if (connected && reportedAt > longGapFrom && reportedAt <= longGapTo + STEP_BEFORE_REPORT_SEC) {
+        if (connected && reportedAt > longGapFrom && reportedAt <= longGapTo + LONG_GAP_REPORT_SEC) {
             lost = true;
             beforeJump = Double.NaN;
         }
