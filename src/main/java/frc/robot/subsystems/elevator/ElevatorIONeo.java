@@ -102,7 +102,7 @@ public class ElevatorIONeo implements ElevatorIO {
             0.0, INCHES_PER_MOTOR_ROTATION, Constants.REDEPLOY_DETECT_INCHES, "in");
         if (BootSeed.isFreshPowerCycle(zero, BootSeed.firstReading(leader, leaderEncoder))
                 && BootSeed.writeStart(NAME, () -> leaderEncoder.setPosition(0) == REVLibError.kOk)) {
-            // Only the leader's count matters (see ElevatorIOTalonFX).
+            // Only the leader says where the elevator is, but the two counts are compared (see ElevatorIOTalonFX).
             SparkUtil.tryUntilOk(5, "Elevator follower " + follower.getDeviceId(), () -> followerEncoder.setPosition(0));
             System.out.println("[Elevator] Boot: encoders zeroed - the carriage must be fully lowered.");
         }
@@ -157,7 +157,8 @@ public class ElevatorIONeo implements ElevatorIO {
         inputs.positionInches = leaderEncoder.getPosition();
         // An OPPOSED follower spins (and counts) opposite its configured positive
         // direction - negate so both sides report carriage travel in the same
-        // convention, keeping sidesInSync() and the Dashboard alert meaningful.
+        // convention, keeping sidesInSync() and the Dashboard alert meaningful. Not tried on
+        // a real robot: check it by hand (see FOLLOWER_OPPOSES_LEADER in Constants).
         inputs.followerPositionInches = (ElevatorConstants.FOLLOWER_OPPOSES_LEADER ? -1.0 : 1.0)
             * followerEncoder.getPosition();
         inputs.velocityInchesPerSec = leaderEncoder.getVelocity();

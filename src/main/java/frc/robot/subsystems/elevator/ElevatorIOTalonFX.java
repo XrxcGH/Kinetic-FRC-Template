@@ -108,8 +108,10 @@ public class ElevatorIOTalonFX implements ElevatorIO {
             0.0, rotationsToInches(1.0 / ElevatorConstants.GEAR_RATIO), Constants.REDEPLOY_DETECT_INCHES, "in");
         if (BootSeed.isFreshPowerCycle(zero, rotationsToInches(BootSeed.firstReading(leader.getPosition())))
                 && BootSeed.writeStart(NAME, () -> leader.setPosition(0).isOK())) {
-            // The leader alone says where the elevator is. The follower copies the leader's power, wherever it
-            // counts from and also after a restart. So it gets an alert, and the elevator works.
+            // The leader alone says where the elevator is, and the follower copies its power. So when the follower does
+            // not take this 0, it gets an alert, and the elevator works. But the two counts are compared: a follower
+            // that loses power while the elevator is up counts from 0 there, and the elevator stops until it is
+            // lowered and the whole robot was turned off and on (Elevator.mustStop).
             PhoenixUtil.tryUntilOk(5, "Elevator follower " + follower.getDeviceID(), () -> follower.setPosition(0));
             System.out.println("[Elevator] Boot: encoders zeroed - the carriage must be fully lowered.");
         }

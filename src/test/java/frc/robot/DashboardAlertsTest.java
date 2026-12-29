@@ -122,6 +122,18 @@ class DashboardAlertsTest {
         h.run(0.1);
         assertFalse(ready(), "the elevator does not work");
         assertTrue(alerts().contains("The elevator is switched off, because its two sides"), alerts());
+        assertTrue(alerts().contains("disable and enable the robot"), alerts());
+        try {
+            var forgot = Elevator.class.getDeclaredField("followerForgot");
+            forgot.setAccessible(true);
+            forgot.setBoolean(elevator, true);
+            h.run(0.1);
+            assertTrue(alerts().contains("Lower the elevator, and turn the whole robot off and on"), alerts());
+            assertFalse(alerts().contains("disable and enable the robot"), alerts());
+            forgot.setBoolean(elevator, false);
+        } catch (ReflectiveOperationException ex) {
+            throw new IllegalStateException(ex);
+        }
         h.setMode(Mode.DISABLED);
         h.run(0.1);
         assertTrue(ready(), alerts());

@@ -42,6 +42,7 @@ public class Elevator implements Subsystem, Mechanism {
 
     private ControlMode mode = ControlMode.NEUTRAL;
     private boolean sidesStopped = false;
+    private boolean followerForgot = false; // it restarted, so it counts from another place until both are zeroed
     private final Debouncer apartDebouncer = new Debouncer(0.1); // one late reading is not a fault
     private final ZeroWatch zero = new ZeroWatch(ElevatorIO.NAME);
     private double targetInches = 0.0;
@@ -335,6 +336,7 @@ public class Elevator implements Subsystem, Mechanism {
         zero.update(inputs.leaderConnected, inputs.leaderRestarted, inputs.noZeroAtBoot, inputs.positionInches,
             inputs.velocityInchesPerSec, travel.length(), inputs.readTimeSec);
 
+        followerForgot |= inputs.followerRestarted;
         // A SPARK that lost power has forgotten the live values, so it gets them all again.
         boolean restarted = inputs.leaderRestarted || inputs.followerRestarted;
         // Non-short-circuit OR so every tunable's change edge is consumed each
@@ -444,7 +446,7 @@ public class Elevator implements Subsystem, Mechanism {
     @Override
     public void stop() { mode = ControlMode.NEUTRAL; }
 
-    public void resetEncoder() { io.resetPosition(0); targetInches = 0.0; zero.zeroed(); }
+    public void resetEncoder() { io.resetPosition(0); targetInches = 0.0; followerForgot = false; zero.zeroed(); }
 
     private static double clamp(double v, double limit) { return Math.max(-limit, Math.min(limit, v)); }
 
@@ -480,6 +482,9 @@ public class Elevator implements Subsystem, Mechanism {
 
     /** True after the sides were too far apart, until the robot is disabled: the elevator gets no power. */
     public boolean isStoppedForSides() { return sidesStopped; }
+
+    /** True after the follower lost power: its count is wrong by the height at which that happened. */
+    public boolean followerForgotItsHeight() { return followerForgot; }
 
     private double sidesApartInches() {
         return inputs.leaderConnected && inputs.followerConnected

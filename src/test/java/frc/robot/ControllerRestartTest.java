@@ -81,10 +81,12 @@ class ControllerRestartTest {
         boolean connected = true;
         boolean followerConnected = true;
         boolean restarted;
+        boolean followerRestarted;
         boolean noZeroAtBoot;
 
         @Override
         public void updateInputs(ElevatorIOInputs in) {
+            in.followerRestarted = followerRestarted;
             in.noZeroAtBoot = noZeroAtBoot;
             in.leaderConnected = connected;
             in.followerConnected = followerConnected;
@@ -244,6 +246,29 @@ class ControllerRestartTest {
         loop(elevator::periodic, 1);
         assertEquals("position", told);
         assertFalse(elevator.isStoppedForSides());
+    }
+
+    /** Its count stays wrong by the whole height, so disabling does not help. The drive team must hear what does. */
+    @Test
+    void aFollowerThatRestartsWhileRaisedStopsTheElevatorAndIsNamed() {
+        raiseTo(20.0);
+        assertFalse(elevator.followerForgotItsHeight());
+        io.follower = 0.0;
+        io.followerRestarted = true;
+        loop(elevator::periodic, 1);
+        io.followerRestarted = false;
+        loop(elevator::periodic, 20);
+        assertEquals("neutral", told);
+        assertTrue(elevator.isStoppedForSides());
+        enable(false);
+        loop(elevator::periodic, 20);
+        enable(true);
+        loop(elevator::periodic, 20);
+        assertEquals("neutral", told, "the sides still count differently");
+        assertTrue(elevator.isStoppedForSides());
+        assertTrue(elevator.followerForgotItsHeight());
+        elevator.resetEncoder();
+        assertFalse(elevator.followerForgotItsHeight(), "both count from here");
     }
 
     /** A wheel that does what it is told at once. What it says can be spoiled. */
