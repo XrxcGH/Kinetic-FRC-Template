@@ -80,6 +80,10 @@ import frc.robot.subsystems.wrist.Wrist;
  * WHEN TELEOP STARTS, a button pressed earlier does nothing, and a button that is
  *   still held does nothing until it is let go and pressed again. The sticks and
  *   the driver's A (X-lock, which only stops the robot) work at once.
+ * OPERATOR X releases the piece in a SCORE state and shoots otherwise. A light
+ *   touch of an operator stick starts MANUAL, where X does nothing: press the
+ *   D-pad again to release, or B before you shoot. A D-pad, A, B, Start, bumper,
+ *   or stick used while X shoots ends that press of X.
  * ===========================================================================
  */
 public class RobotContainer {
@@ -127,8 +131,11 @@ public class RobotContainer {
     // hold-to-run button and the D-pad (see forgetButtonPresses).
     private boolean operatorMustRelease = true;
     // A press of X stays what it began as until the operator lets go: a release in a SCORE_* state, or a SHOOT.
+    // A newer choice ends a SHOOT press early, and the rest of that press does nothing.
     private boolean xWasHeld = false;
     private boolean xIsRelease = false;
+    private boolean xIsSpent = false;
+    private int lastDpad = -1;
     private boolean driverWasConnected = false;
     private boolean operatorWasConnected = false;
 
@@ -251,6 +258,7 @@ public class RobotContainer {
         }
         if (operator.isConnected() && !operatorWasConnected) {
             forgetPresses(operator);
+            operatorMustRelease = true; // or an X that was held all along counts as a new press
         }
         driverWasConnected = driver.isConnected();
         operatorWasConnected = operator.isConnected();
@@ -345,12 +353,30 @@ public class RobotContainer {
             dpad = -1;
         }
 
+        boolean aPressed = operator.getAButtonPressed();
+        boolean bPressed = operator.getBButtonPressed();
+        boolean startPressed = operator.getStartButtonPressed();
+        boolean rbPressed = operator.getRightBumperButtonPressed();
+        boolean lbPressed = operator.getLeftBumperButtonPressed();
+        double elevatorStick = -deadband(operator.getLeftY());
+        double armStick = -deadband(operator.getRightY());
+        boolean dpadScores = dpad == 0 || dpad == 180 || dpad == 270;
+        boolean newChoice = aPressed || bPressed || startPressed || rbPressed || lbPressed
+            || (dpadScores && dpad != lastDpad) || elevatorStick != 0 || armStick != 0;
+        lastDpad = dpad;
+
         // X while in a SCORE_* state is the RELEASE control (spit the piece once
         // the mechanisms have arrived), NOT momentary SHOOT. The start of the press
         // decides: an X that is still held after scoring must not begin a shot, and
         // one that began as SHOOT must not spit the piece out at a scoring height.
+        // A D-pad that is down in the same loop counts first. In MANUAL, which one
+        // touch of a stick starts, X does nothing: a SHOOT would bring the elevator down.
         if (xHeld && !xWasHeld) {
-            xIsRelease = superstructure.isScoreState();
+            xIsRelease = dpadScores || superstructure.isScoreState();
+            xIsSpent = !xIsRelease && superstructure.getState() == SuperState.MANUAL;
+        }
+        if (xHeld && !xIsRelease && newChoice) {
+            xIsSpent = true; // the newest press wins, and its state stays
         }
         xWasHeld = xHeld;
         superstructure.setScoreRelease(xHeld && xIsRelease && superstructure.isScoreState());
@@ -358,7 +384,7 @@ public class RobotContainer {
         // Momentary AIM/SHOOT/EJECT (hold-to-run). Processed BEFORE the discrete
         // state buttons so a discrete press in the same loop as a momentary
         // release wins instead of being overwritten by the fall-back to HOLD.
-        boolean shootHeld = xHeld && !xIsRelease;
+        boolean shootHeld = xHeld && !xIsRelease && !xIsSpent;
         boolean momentaryHeld = yHeld || shootHeld || backHeld;
         if (yHeld) {
             superstructure.setState(SuperState.AIM);
@@ -371,11 +397,11 @@ public class RobotContainer {
         }
         momentaryWasHeld = momentaryHeld;
 
-        if (operator.getAButtonPressed()) superstructure.setState(SuperState.INTAKE);
-        if (operator.getBButtonPressed()) superstructure.setState(SuperState.HOLD);
-        if (operator.getStartButtonPressed()) superstructure.setState(SuperState.IDLE);
-        if (operator.getRightBumperButtonPressed()) superstructure.setState(SuperState.CLIMB_DEPLOY);
-        if (operator.getLeftBumperButtonPressed()) superstructure.setState(SuperState.CLIMB);
+        if (aPressed) superstructure.setState(SuperState.INTAKE);
+        if (bPressed) superstructure.setState(SuperState.HOLD);
+        if (startPressed) superstructure.setState(SuperState.IDLE);
+        if (rbPressed) superstructure.setState(SuperState.CLIMB_DEPLOY);
+        if (lbPressed) superstructure.setState(SuperState.CLIMB);
         switch (dpad) {
             case 180: superstructure.setState(SuperState.SCORE_LOW); break;
             case 270: superstructure.setState(SuperState.SCORE_MID); break;
@@ -383,8 +409,6 @@ public class RobotContainer {
             default: break;
         }
 
-        double elevatorStick = -deadband(operator.getLeftY());
-        double armStick = -deadband(operator.getRightY());
         superstructure.setManualInputs(elevatorStick, armStick);
         if (elevatorStick != 0 || armStick != 0) {
             superstructure.setState(SuperState.MANUAL);
@@ -517,7 +541,8 @@ public class RobotContainer {
             () -> setStateCommand(SuperState.AIM));
         registerAction("Shoot", "Aim and fire as soon as the shooter is at speed and on target.",
             () -> setStateCommand(SuperState.SHOOT));
-        registerAction("ScoreHigh", "Move the elevator, arm and wrist to the high scoring pose.",
+        registerAction("ScoreHigh", "Move the elevator, arm, and wrist to the high scoring pose. It does not release "
+                + "the piece.",
             () -> setStateCommand(SuperState.SCORE_HIGH));
         registerAction("Idle", "Stop everything and stow. Nothing is held.",
             () -> setStateCommand(SuperState.IDLE));

@@ -124,6 +124,7 @@ class DashboardAlertsTest {
         assertFalse(ready(), "the elevator does not work");
         assertTrue(alerts().contains("The elevator is switched off, because its two sides"), alerts());
         assertTrue(alerts().contains("disable and enable the robot"), alerts());
+        assertTrue(alerts().contains("If it stops again, disable, hold the carriage, and lower it."), alerts());
         try {
             var forgot = Elevator.class.getDeclaredField("followerForgot");
             forgot.setAccessible(true);

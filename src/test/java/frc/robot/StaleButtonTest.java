@@ -188,6 +188,103 @@ class StaleButtonTest {
         scoreAndHoldX();
     }
 
+    private static void stick(double up) {
+        h.operator.setRawAxis(1, -up); // the left stick, which a gamepad reads as -1 when pushed up
+        h.operator.notifyNewData();
+        h.run(Constants.LOOP_PERIOD_SECS);
+    }
+
+    private static void x(boolean down) {
+        button(h.operator, X, down);
+        h.run(0.1);
+    }
+
+    @Test
+    void theNewestChoiceEndsAnXThatShoots() {
+        h.setMode(Mode.TELEOP);
+        h.run(0.1);
+        x(true);
+        assertEquals(SuperState.SHOOT, h.robot.superstructureState());
+        dpad(0);
+        dpad(-1);
+        assertEquals(SuperState.SCORE_HIGH, h.robot.superstructureState(), "the D-pad tap stays, with X still held");
+        assertFalse(releases());
+        x(false);
+        assertEquals(SuperState.SCORE_HIGH, h.robot.superstructureState());
+        x(true);
+        assertTrue(releases(), "a new press releases");
+        x(false);
+
+        int[] buttons = {B, A, START, LB};
+        SuperState[] states = {SuperState.HOLD, SuperState.INTAKE, SuperState.IDLE, SuperState.CLIMB};
+        for (int i = 0; i < buttons.length; i++) {
+            tap(h.operator, B);
+            x(true);
+            tap(h.operator, buttons[i]);
+            assertEquals(states[i], h.robot.superstructureState(), "X is still held");
+            x(false);
+        }
+    }
+
+    @Test
+    void aDpadAndAnXInTheSameLoopRelease() {
+        h.setMode(Mode.TELEOP);
+        h.run(0.1);
+        tap(h.operator, B);
+        h.operator.setPOV(0);
+        x(true);
+        dpad(-1);
+        assertEquals(SuperState.SCORE_HIGH, h.robot.superstructureState());
+        assertTrue(releases());
+    }
+
+    @Test
+    void aTouchedStickDoesNotTurnXIntoAShot() {
+        h.setMode(Mode.TELEOP);
+        h.run(0.1);
+        dpad(0);
+        dpad(-1);
+        stick(0.11);
+        stick(0.0);
+        x(true);
+        assertEquals(SuperState.MANUAL, h.robot.superstructureState(), "X does nothing in MANUAL");
+        assertFalse(releases());
+        dpad(0);
+        dpad(-1);
+        assertEquals(SuperState.SCORE_HIGH, h.robot.superstructureState(), "and that press stays spent");
+        assertFalse(releases());
+        x(false);
+        x(true);
+        assertTrue(releases());
+        x(false);
+
+        tap(h.operator, B);
+        x(true);
+        stick(0.11);
+        stick(0.0);
+        h.run(0.1);
+        assertEquals(SuperState.MANUAL, h.robot.superstructureState(), "a stick touched while X shoots ends the shot");
+    }
+
+    @Test
+    void anXHeldWhileTheControllerDropsOutIsNotANewPress() {
+        h.setMode(Mode.TELEOP);
+        h.run(0.1);
+        scoreAndHoldX();
+        tap(h.operator, B);
+        DriverStationSim.setJoystickButtonCount(1, 0);
+        DriverStationSim.setJoystickAxisCount(1, 0);
+        DriverStationSim.setJoystickPOVCount(1, 0);
+        DriverStationSim.notifyNewData();
+        h.run(Constants.LOOP_PERIOD_SECS);
+        DriverStationSim.setJoystickButtonCount(1, 10);
+        DriverStationSim.setJoystickAxisCount(1, 6);
+        DriverStationSim.setJoystickPOVCount(1, 1);
+        DriverStationSim.notifyNewData();
+        h.run(0.2);
+        assertEquals(SuperState.HOLD, h.robot.superstructureState(), "X was never let go");
+    }
+
     /** Or a later autonomous with a SCORE_* state lets go of the piece, although nobody touches a button. */
     @Test
     void aReleaseIsForgottenWhenTheModeChanges() {

@@ -140,10 +140,11 @@ public class Dashboard {
         "Battery resting voltage is low - swap the battery before the next match.", AlertType.kWarning);
     private final Alert elevatorSyncAlert = new Alert(
         "Elevator sides out of sync. If they get farther apart, the elevator stops. Check for a slipped belt, binding, "
-            + "or a motor controller that lost power for a moment. After lost power, lower the elevator, and turn the whole "
-            + "robot off and on.", AlertType.kWarning);
+            + "or a motor controller that lost power for a moment. After lost power, disable, hold the carriage, and lower it. "
+            + "Then turn the whole robot off and on.", AlertType.kWarning);
     private static final String SIDES_APART = "The elevator is switched off, because its two sides were too far apart. Check "
-        + "the belt, then disable and enable the robot. If it stops again, lower it, and turn the whole robot off and on.";
+        + "the belt, then disable and enable the robot. If it stops again, disable, hold the carriage, "
+        + "and lower it. Then turn the whole robot off and on.";
     private static final String FOLLOWER_FORGOT = "The elevator is switched off, because its second motor lost power for a "
         + "moment and forgot its height. Disable, hold the carriage, and lower it. Then turn the whole robot off and on. "
         + "Disabling and enabling alone does not help.";

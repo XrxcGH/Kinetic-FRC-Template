@@ -276,7 +276,8 @@ public class Shooter implements Mechanism {
             io.setCurrentLimits(supplyCurrentLimit.get(), statorCurrentLimit.get());
         }
 
-        boolean rawAtSpeed = running && !(targetTopRps == 0.0 && targetBottomRps == 0.0)
+        // isConnected() is in here too, so that a motor that answers again has to earn "at speed" again.
+        boolean rawAtSpeed = isConnected() && running && !(targetTopRps == 0.0 && targetBottomRps == 0.0)
             && withinWindow(inputs.topRps, targetTopRps)
             && withinWindow(inputs.bottomRps, targetBottomRps);
         atSpeed = atSpeedDebouncer.calculate(rawAtSpeed);

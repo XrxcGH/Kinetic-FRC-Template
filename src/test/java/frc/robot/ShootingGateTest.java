@@ -208,6 +208,16 @@ class ShootingGateTest {
         }
     }
 
+    /** The last numbers of a silent motor controller must not count when it answers again. */
+    @Test
+    void aWheelThatSlowedDownWhileSilentHasToBeAtSpeedAgain() {
+        silent = "top";
+        feeds(50, new ChassisSpeeds());
+        silent = "";
+        flywheelFactor = 0.8;
+        assertEquals(0, feeds());
+    }
+
     @Test
     void aTurretBesideTheTargetHoldsThePiece() {
         turretErrorDeg = 15.0;
