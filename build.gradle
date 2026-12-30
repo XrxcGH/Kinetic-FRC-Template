@@ -182,7 +182,7 @@ test {
     // single process.
     forkEvery = 1
     // A safety net: a test that loops forever must end the build with a message, not hang it.
-    timeout = Duration.ofMinutes(30)
+    timeout = java.time.Duration.ofMinutes(30)
 }
 
 // Simulation configuration (e.g. environment variables).
