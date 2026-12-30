@@ -25,6 +25,7 @@ class AutoAlignMessageTest {
             is.wheelCOF, is.driveMotor, is.driveCurrentLimit, 1);
         String why = AutoAlign.whyNoPath(new Pose2d(), slow);
         assertTrue(why.contains("MAX_LINEAR_SPEED_MPS"), why);
+        assertFalse(why.contains("raise"), "a higher current limit does not repair this: " + why);
         why = AutoAlign.whyNoPath(new Pose2d(), is);
         assertTrue(why.contains("something blocks the way"), why);
         assertTrue(why.endsWith(".") && AutoAlign.whyNoPath(new Pose2d(), slow).endsWith("."), why);

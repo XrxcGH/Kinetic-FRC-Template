@@ -32,7 +32,12 @@ class PresetsWaitForDisableTest {
         try {
             int found = 0;
             for (JsonNode entry : new ObjectMapper().readTree(TuningManifest.toJson()).get("entries")) {
-                if (PRESETS.contains(entry.get("key").asText())) {
+                String key = entry.get("key").asText();
+                // Also a preset that is not in the list yet, for example of a copied mechanism. Travel limits are not presets.
+                if (key.matches(".*(Height|Angle|Position)") && !key.matches(".*(Min|Max)[A-Za-z]*")) {
+                    assertFalse(entry.get("safeWhileEnabled").asBoolean(), "a preset position needs unsafeWhileEnabled: " + entry);
+                }
+                if (PRESETS.contains(key)) {
                     found++;
                     assertFalse(entry.get("safeWhileEnabled").asBoolean(), entry.toString());
                 }

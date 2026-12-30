@@ -67,9 +67,10 @@ class MechanismListTest {
             boolean counts = List.of(mechanism.getClass().getDeclaredFields()).stream()
                 .anyMatch(f -> f.getType() == ZeroWatch.class);
             boolean known = fake.parts.stream().anyMatch(p -> p.name.equalsIgnoreCase(mechanism.getName()));
-            assertTrue(counts || !known, mechanism.getName() + " has a Part in FakeMechanisms, so it counts a position, but its class "
-                + "has no ZeroWatch: when its motor controller restarts, it drives on with a wrong zero. Leave the Part in, and "
-                + "copy our Arm again, or add a ZeroWatch as in Arm.java (README, \"Updating your copy\", step 5)");
+            assertTrue(counts || !known, mechanism.getName() + " has a Part in FakeMechanisms, but its class has no ZeroWatch. "
+                + "If it holds a position, leave the Part in, and copy our Arm again, or add a ZeroWatch as in Arm.java (README, "
+                + "\"Updating your copy\", step 5): without one, it drives on with a wrong zero after its motor controller "
+                + "restarts. If it only spins, like a shooter or rollers, take its Part out.");
             assertTrue(known || !counts, mechanism.getName() + " counts a position: add a Part for it in FakeMechanisms");
         }
     }

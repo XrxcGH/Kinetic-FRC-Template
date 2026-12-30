@@ -200,8 +200,6 @@ class BootSeedCallersTest {
         String ok = "(REVLibError\\.)?kOk";
         // The motor or encoder that BootSeed reads. The same one must take the start position.
         Pattern counts = Pattern.compile("BootSeed\\.firstReading\\((?:(\\w+)\\.getPosition\\(\\)|\\w+,(\\w+))\\)");
-        Pattern reports = Pattern.compile("tryUntilOk\\(\\d+,\"[^\"]+\"\\+\\w+\\.getDeviceI[dD]\\(\\),"
-            + "\\(\\)->(\\{return)?\\w+\\.setPosition\\([^;&]+\\)(;\\})?\\)");
         // A simulated SPARK always starts at 0, so no other test sees this one.
         Pattern sparkReads = Pattern.compile("BootSeed\\.isFreshPowerCycle\\(\\w+,BootSeed\\.firstReading\\(\\w+,\\w+\\)\\)");
         try (Stream<Path> files = Files.walk(Path.of("src", "main", "java", "frc", "robot", "subsystems"))) {
@@ -216,14 +214,44 @@ class BootSeedCallersTest {
                         + ok + ")|" + ok + "==" + write + ")(;\\})?\\)").matcher(code).find(), file + ": it must stay off when its "
                         + "motor does not take the start position. Or it does, and is written in another way than in ArmIOTalonFX or "
                         + "ArmIONeo: then write it like there");
-                    assertTrue(!code.contains("newFollower(") && !code.contains(".follow(") || reports.matcher(code).find(),
-                        file + ": an alert must name a follower that does not take the start position, as in ElevatorIOTalonFX: "
+                    assertTrue(!code.matches("(?s).*(new(Strict)?Follower\\(|\\.follow\\().*") || followerReports(code,
+                        reads.group(1) != null ? reads.group(1) : reads.group(2)), file + ": an alert must name a follower "
+                            + "that does not take the start position, as in ElevatorIOTalonFX: "
                             + "tryUntilOk(5, \"<your mechanism> follower \" + follower.getDeviceID(), ...)");
                     assertTrue(!code.contains("newSparkMax(") || sparkReads.matcher(code).find(), file + ": BootSeed must get "
                         + "the reading as it is. A SPARK already converts it to degrees or inches");
                 }
             }
         }
+    }
+
+    /**
+     * True when the motor that is told to follow is the one that gets the start position in a tryUntilOk that names it,
+     * and BootSeed does not read that one.
+     */
+    private static boolean followerReports(String code, String counted) {
+        Matcher follows = Pattern.compile("(\\w+)\\.setControl\\(new(Strict)?Follower\\(").matcher(code);
+        String follower = null;
+        if (follows.find()) {
+            follower = follows.group(1);
+        } else { // a SPARK follows through its config
+            Matcher config = Pattern.compile("(\\w+)\\.follow\\(").matcher(code);
+            if (config.find()) {
+                Matcher motor = Pattern.compile("(\\w+)\\.configure\\(" + config.group(1) + ",").matcher(code);
+                follower = motor.find() ? motor.group(1) : null;
+            }
+        }
+        if (follower == null) {
+            return false;
+        }
+        String written = follower; // or its encoder
+        Matcher encoder = Pattern.compile("(\\w+)=" + follower + "\\.getEncoder\\(\\)").matcher(code);
+        if (encoder.find()) {
+            written = encoder.group(1);
+        }
+        return !follower.equals(counted) && !written.equals(counted)
+            && Pattern.compile("tryUntilOk\\(\\d+,\"[^\"]+\"\\+" + follower + "\\.getDeviceI[dD]\\(\\),\\(\\)->(\\{return)?"
+                + written + "\\.setPosition\\([^;&]+\\)(;\\})?\\)").matcher(code).find();
     }
 
     @Test
