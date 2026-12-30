@@ -247,6 +247,12 @@ package frc.robot;
  *  Without the last one the angle is divided by GEAR_RATIO, and the travel limits protect nothing. At 0
  *  that looks right. So before the first enable, robot DISABLED, move the arm by hand to a place well AWAY
  *  from 0, and check that Arm/PositionDeg says the angle at which it really stands.
+ *  This check does not test the motor's direction. With a CANcoder, a wrong INVERTED drives the arm to its
+ *  hard stop. So then enable with everyone clear of the arm and a finger on the key that disables, push the
+ *  operator's right stick up only a little, and check that the arm goes up and Arm/PositionDeg rises. If it
+ *  goes down, disable at once, and change INVERTED.
+ *  FusedCANcoder needs Phoenix Pro. Without it (the template ships PHOENIX_PRO = false) the TalonFX falls
+ *  back to RemoteCANcoder and reports a fault.
  *  Keep the BootSeed lines, and read entry 6. When you seed from it, do as there, with
  *  cancoder.isConnected(). When you FUSE it, the TalonFX always knows the angle: delete only
  *  the BootSeed.writeStart(...) part, and write this after the BootSeed lines:

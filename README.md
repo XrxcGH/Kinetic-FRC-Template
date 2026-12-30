@@ -1003,6 +1003,12 @@ and press again for the other one); right/left bumper = climber
 DEPLOY / CLIMB; left/right stick Y = MANUAL elevator / arm; (Test mode) hold
 Back/Start + Y/X = elevator SysId.
 
+**The newest choice wins.** A D-pad, A, B, Start, bumper, or stick that you use while X shoots ends
+that press of X: the new choice stays, and X does nothing until you let go. **Even a light touch of
+an operator stick starts MANUAL**, and that ends scoring. X does nothing in MANUAL, so the elevator
+does not come down by surprise. Press the D-pad again and then X to release the piece, or B and then
+X to shoot.
+
 ---
 
 ## Autonomous and the swerve test suite
@@ -1012,7 +1018,9 @@ PathPlanner autos live in `deploy/pathplanner/autos`; drop Choreo `.traj` files 
 `deploy/choreo` and they appear as **"Choreo: &lt;name&gt;"**. Named commands are
 thin state-setters. The robot's PathPlanner model (mass, MOI, modules, top speed,
 current limit) is built in code from `Constants.java`, and the build keeps
-`settings.json` in step for the GUI.
+`settings.json` in step for the GUI. The `ScoreHigh` action only raises the elevator, arm, and wrist.
+No action releases the piece at a scoring height, so write one of your own before you count on an
+auto to score there.
 
 **Compose one at an event, without a redeploy** (`frc-auto/1.0`). Alongside the
 `.auto` files there is a third source: type an ordered list of steps into the
