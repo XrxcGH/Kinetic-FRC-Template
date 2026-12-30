@@ -24,6 +24,8 @@ import edu.wpi.first.wpilibj2.command.Commands;
 import frc.robot.RobotHarness.Mode;
 import frc.robot.Superstructure.SuperState;
 import frc.robot.auto.AutoGuard;
+import frc.robot.auto.PathJoins;
+import frc.robot.subsystems.swerve.Swerve;
 import frc.robot.util.DriveToPose;
 
 /**
@@ -150,12 +152,14 @@ class NobodyDrivesTest {
     void twoPathsWithAnActionBetweenDoNotStopInTheMiddle() {
         auto(Commands.sequence(follow(2, 5, 0, 1.5), Commands.runOnce(() -> {}), follow(5, 8, 1.5, 0)));
         double slowest = 99;
-        while (h.pose().getX() < 4.0) {
+        for (int loops = 0; h.pose().getX() < 6.0; loops++) {
+            // A robot that never gets there must fail the test, and not run it forever.
+            assertTrue(loops < 500, () -> "the robot did not get to the end of the path in 10 s. "
+                + PathJoins.noForce(Swerve.pathPlannerConfig().moduleConfig));
             h.run(0.02);
-        }
-        while (h.pose().getX() < 6.0) {
-            h.run(0.02);
-            slowest = Math.min(slowest, h.speed());
+            if (h.pose().getX() > 4.0) {
+                slowest = Math.min(slowest, h.speed());
+            }
         }
         assertTrue(slowest > 1.1, "slowest " + slowest + " m/s");
     }

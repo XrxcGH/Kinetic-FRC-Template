@@ -14,6 +14,7 @@ import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.Test;
 
+import frc.robot.Constants;
 import frc.robot.hardware.PathPlannerSettingsWriter.Result;
 
 /**
@@ -169,8 +170,14 @@ class PathPlannerSettingsWriterTest {
     @Test
     void theCommittedFileIsUpToDate() throws Exception {
         String json = Files.readString(Path.of("src", "main", "deploy", "pathplanner", "settings.json"));
-        Result result = PathPlannerSettingsWriter.rewrite(json, PathPlannerSettingsWriter.shippedFields(), "KRAKEN_X60");
+        Motor drive = Constants.Hardware.DRIVE_MOTOR;
+        Result result = PathPlannerSettingsWriter.rewrite(json, PathPlannerSettingsWriter.shippedFields(), drive.name());
         assertTrue(result.changed().isEmpty(), "settings.json is stale: " + result.changed());
-        assertTrue(result.warnings().isEmpty(), result.warnings().toString());
+        List<String> warnings = new ArrayList<>(result.warnings());
+        // The PathPlanner GUI has no name for some motors. The writer says so, and that is all right.
+        if (drive.pathPlannerName(Derived.usesFoc(Constants.Hardware.PHOENIX_PRO, drive)) == null) {
+            warnings.removeIf(w -> w.startsWith(drive.name() + " has no driveMotorType"));
+        }
+        assertTrue(warnings.isEmpty(), warnings.toString());
     }
 }

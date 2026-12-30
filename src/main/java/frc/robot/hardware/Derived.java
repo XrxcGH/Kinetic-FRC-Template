@@ -131,13 +131,14 @@ public final class Derived {
     /**
      * The lowest typed top speed with which PathPlanner still plans full autos, m/s. It takes the difference to the free
      * speed for friction: the torque that the motor makes at the typed speed with 12 V is lost, and the rest of the torque
-     * at the current limit must be enough for {@link #PATH_ACCELERATION}. A robot that is too weak for that may lose a
-     * quarter of its torque, so a measured speed just below the free speed does not warn.
+     * at the current limit must be enough for {@code pathAcceleration} ({@link #PATH_ACCELERATION} on the
+     * robot). A robot that is too weak for that may lose a quarter of its torque, so a measured speed just below the free
+     * speed does not warn.
      */
     public static double lowestSpeedForAutosMps(DCMotor atTheWheel, double currentLimit, double wheelRadiusMeters,
-            double massKg) {
+            double massKg, double pathAcceleration) {
         double torque = atTheWheel.getTorque(currentLimit);
-        double needed = Math.min(massKg / 4.0 * PATH_ACCELERATION * wheelRadiusMeters, 0.75 * torque);
+        double needed = Math.min(massKg / 4.0 * pathAcceleration * wheelRadiusMeters, 0.75 * torque);
         return atTheWheel.getSpeed(torque - needed, NOMINAL_VOLTAGE) * wheelRadiusMeters;
     }
 

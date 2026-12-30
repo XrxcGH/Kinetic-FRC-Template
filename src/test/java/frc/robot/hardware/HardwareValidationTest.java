@@ -389,6 +389,9 @@ class HardwareValidationTest {
             .getIdealTrajectory(new RobotConfig(68.0, 8.19, module, wheels)).get().getTotalTimeSeconds();
     }
 
+    /** The paths of these tests are planned with 4 m/s^2, whatever the team types for PATH_ACCELERATION. */
+    private static final double ACCELERATION = 4.0;
+
     /** PathPlanner takes the missing speed for friction, so autos get slow long before they do not run at all. */
     @Test
     void aTypedMaxSpeedThatMakesTheAutosSlowIsWarnedAbout() {
@@ -401,7 +404,7 @@ class HardwareValidationTest {
                 double sec = plannedSec(typed);
                 HardwareSelection.Builder b = base();
                 b.swerve = typed;
-                Result result = HardwareValidation.check(b.build());
+                Result result = HardwareValidation.check(b.build(), ACCELERATION);
                 boolean warned = result.warnings().stream().anyMatch(p -> p.field().equals("SwerveConstants.MAX_LINEAR_SPEED_MPS"));
                 String what = String.format("%.0f A, %.1f %%: %.2f s instead of %.2f", amps, part * 100, sec, best);
                 assertFalse(result.hasErrors(), what);
@@ -421,7 +424,7 @@ class HardwareValidationTest {
     private static String speedWarning(SwerveInputs in) {
         HardwareSelection.Builder b = base();
         b.swerve = in;
-        return HardwareValidation.check(b.build()).warnings().stream()
+        return HardwareValidation.check(b.build(), ACCELERATION).warnings().stream()
             .filter(p -> p.field().equals("SwerveConstants.MAX_LINEAR_SPEED_MPS")).map(Problem::message).findFirst().orElse("");
     }
 
@@ -441,6 +444,12 @@ class HardwareValidationTest {
                 double enough = namedSpeed(in);
                 assertTrue(enough <= 5.958, "the check refuses more than the free speed: " + enough);
                 String what = kg + " kg, " + amps + " A: " + enough;
+                HardwareSelection.Builder b = base();
+                b.swerve = in;
+                var sw = Resolved.of(b.build()).swerve();
+                double exact = Derived.lowestSpeedForAutosMps(sw.driveDcMotor(1).withReduction(sw.driveGearRatio().value()),
+                    amps, sw.wheelRadiusMeters(), kg, ACCELERATION);
+                assertTrue(enough >= Math.min(exact, 5.958), what + " is rounded up, not down, from " + exact);
                 assertEquals("", speedWarning(in.withMaxLinearSpeedMps(enough)), what);
                 assertFalse(speedWarning(in.withMaxLinearSpeedMps(enough - 0.01)).isEmpty(), what + " is the lowest one");
             }

@@ -86,8 +86,13 @@ public final class HardwareValidation {
 
     /** Checks a selection against its live ranges ({@link LiveRanges}), outside a real robot. */
     public static Result check(HardwareSelection s) {
+        return check(s, Derived.PATH_ACCELERATION);
+    }
+
+    /** {@link #check(HardwareSelection)} with another acceleration of the paths, so that a test has a fixed one. */
+    static Result check(HardwareSelection s, double pathAcceleration) {
         Resolved r = Resolved.of(s);
-        return check(r, LiveRanges.of(r), false);
+        return check(r, LiveRanges.of(r), false, pathAcceleration);
     }
 
     /**
@@ -97,11 +102,11 @@ public final class HardwareValidation {
      * @param real   true on a real robot, where simulation-only choices are errors
      */
     public static Result check(HardwareSelection s, List<LiveRange> ranges, boolean real) {
-        return check(Resolved.of(s), ranges, real);
+        return check(Resolved.of(s), ranges, real, Derived.PATH_ACCELERATION);
     }
 
     /** {@link #check(HardwareSelection, List, boolean)} on a selection already resolved, so it resolves once. */
-    private static Result check(Resolved r, List<LiveRange> ranges, boolean real) {
+    private static Result check(Resolved r, List<LiveRange> ranges, boolean real, double pathAcceleration) {
         HardwareSelection s = r.selection();
         List<Problem> out = new ArrayList<>();
         SwerveValues sw = r.swerve();
@@ -110,7 +115,7 @@ public final class HardwareValidation {
         checkAutoMotors(s, out, reported);
         checkSwerveHardware(s, sw, real, out, reported);
         checkVendorLibraries(s, sw, out);
-        checkSwerveValues(s, sw, out, reported);
+        checkSwerveValues(s, sw, out, reported, pathAcceleration);
         checkMechanisms(r, out, reported);
         checkIntakeFamilies(s, out);
         checkLiveRanges(r, ranges, out);
@@ -136,9 +141,10 @@ public final class HardwareValidation {
      * {@link Derived#lowestSpeedForAutosMps}, rounded up to a number that {@link #fmt} prints whole, but never above the
      * free speed: the check above refuses that.
      */
-    private static double enoughForAutos(Resolved.SwerveValues sw, double currentLimit, double massKg) {
+    private static double enoughForAutos(Resolved.SwerveValues sw, double currentLimit, double massKg,
+            double pathAcceleration) {
         double enough = Derived.lowestSpeedForAutosMps(sw.driveDcMotor(1).withReduction(sw.driveGearRatio().value()),
-            currentLimit, sw.wheelRadiusMeters(), massKg);
+            currentLimit, sw.wheelRadiusMeters(), massKg, pathAcceleration);
         return Math.min(Math.ceil(1000.0 * enough), Math.floor(1000.0 * sw.theoreticalMaxSpeedMps())) / 1000.0;
     }
 
@@ -277,7 +283,7 @@ public final class HardwareValidation {
     }
 
     private static void checkSwerveValues(HardwareSelection s, SwerveValues sw, List<Problem> out,
-            Set<String> reported) {
+            Set<String> reported, double pathAcceleration) {
         SwerveModule module = s.swerveModule();
         SwerveInputs in = s.swerve();
 
@@ -336,16 +342,18 @@ public final class HardwareValidation {
         // PathPlanner takes a typed speed below free speed for friction, and plans with the force that is left.
         if (speed.source() == Source.TYPED && sw.driveMotor() != Motor.AUTO && sw.driveMotor().isDriveMotor()) {
             Value limit = sw.driveCurrentLimit();
-            double enough = enoughForAutos(sw, limit.value(), in.robotMassKg());
+            double enough = enoughForAutos(sw, limit.value(), in.robotMassKg(), pathAcceleration);
             double usual = sw.driveMotor().currentLimits().swerveDrive();
             // A higher limit does not repair a speed that is too low, so it is named only when somebody lowered it.
-            String orLimit = limit.value() < usual && speed.value() >= enoughForAutos(sw, usual, in.robotMassKg())
+            String orLimit = limit.value() < usual && speed.value()
+                    >= enoughForAutos(sw, usual, in.robotMassKg(), pathAcceleration)
                 ? ", or type DRIVE_CURRENT_LIMIT " + fmt(usual) + " A, this motor's default" : "";
             if (speed.value() < enough) {
                 warn(out, speed.field(), "MAX_LINEAR_SPEED_MPS " + fmt(speed.value()) + " is so low for DRIVE_CURRENT_LIMIT "
-                    + fmt(limit.value()) + " A that PathPlanner cannot plan with " + fmt(Derived.PATH_ACCELERATION) + " m/s^2: it takes "
+                    + fmt(limit.value()) + " A that PathPlanner cannot plan with " + fmt(pathAcceleration) + " m/s^2: it takes "
                     + "the difference to the free speed " + fmt(sw.theoreticalMaxSpeedMps()) + " for friction. PathPlanner autos and "
-                    + "AutoAlign that accelerate about that fast will be slow, or not drive at all. Choreo paths are not affected. "
+                    + "AutoAlign that accelerate about that fast will be slow, or not drive at all. Choreo plans its own paths, "
+                    + "but the robot never drives faster than this number. "
                     + "Type AUTO, or at least " + fmt(enough) + orLimit + ".");
             }
         }
