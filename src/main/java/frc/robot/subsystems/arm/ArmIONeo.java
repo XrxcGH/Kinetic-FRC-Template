@@ -1,5 +1,6 @@
 package frc.robot.subsystems.arm;
 
+import com.revrobotics.REVLibError;
 import com.revrobotics.PersistMode;
 import com.revrobotics.RelativeEncoder;
 import com.revrobotics.ResetMode;
@@ -63,6 +64,7 @@ public class ArmIONeo implements ArmIO {
             // to set here. See ElevatorConstants for what the two limits mean.
             .smartCurrentLimit((int) Math.round(Resolved.Arm.supplyCurrentLimit()))
             .voltageCompensation(12.0);
+        config.signals.warningsPeriodMs(SparkUtil.RESTART_REPORT_MS);
         config.encoder
             .positionConversionFactor(DEGREES_PER_MOTOR_ROTATION)
             .velocityConversionFactor(DEGREES_PER_MOTOR_ROTATION / 60.0);
@@ -78,16 +80,17 @@ public class ArmIONeo implements ArmIO {
         config.softLimit
             .forwardSoftLimit(ArmConstants.MAX_ANGLE).forwardSoftLimitEnabled(true)
             .reverseSoftLimit(ArmConstants.MIN_ANGLE).reverseSoftLimitEnabled(true);
-        SparkUtil.tryUntilOk(5, () ->
+        SparkUtil.tryUntilOk(5, "Arm motor " + motor.getDeviceId(), () ->
             motor.configure(config, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters));
 
         encoder = motor.getEncoder();
         controller = motor.getClosedLoopController();
         // A Spark MAX keeps its encoder position across a code redeploy just
         // like a TalonFX does, so the same guard applies. See BootSeed.
-        if (BootSeed.isFreshPowerCycle("Arm", encoder.getPosition(),
-                Constants.REDEPLOY_DETECT_DEG, "deg")) {
-            encoder.setPosition(ArmConstants.START_ANGLE);
+        BootSeed.Zero zero = BootSeed.spark(NAME, motor.getDeviceId(), ArmConstants.INVERTED,
+            ArmConstants.START_ANGLE, DEGREES_PER_MOTOR_ROTATION, Constants.REDEPLOY_DETECT_DEG, "deg");
+        if (BootSeed.isFreshPowerCycle(zero, BootSeed.firstReading(motor, encoder))
+                && BootSeed.writeStart(NAME, () -> encoder.setPosition(ArmConstants.START_ANGLE) == REVLibError.kOk)) {
             System.out.println("[Arm] Boot: encoder seeded to START_ANGLE ("
                 + ArmConstants.START_ANGLE + " deg) - the arm must be resting on its hard stop.");
         }
@@ -135,6 +138,8 @@ public class ArmIONeo implements ArmIO {
         // A disconnected Spark reads ~0 V bus voltage; in sim the SparkSim
         // supplies it. (REV has no cheap explicit "connected" signal.)
         inputs.connected = sim != null || motor.getBusVoltage() > 4.0;
+        inputs.restarted = SparkUtil.restarted(motor);
+        inputs.noZeroAtBoot = BootSeed.gaveNoPosition(NAME);
         inputs.positionDeg = encoder.getPosition();
         inputs.velocityDegPerSec = encoder.getVelocity();
         inputs.appliedVolts = motor.getAppliedOutput() * motor.getBusVoltage();
@@ -157,7 +162,7 @@ public class ArmIONeo implements ArmIO {
         kGVolts = kG; // applied per-cycle as arbitrary FF
         SparkMaxConfig config = new SparkMaxConfig();
         applyGains(config, kP, kI, kD, kS, kV);
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Arm motor " + motor.getDeviceId(), () ->
             motor.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }
 
@@ -167,7 +172,7 @@ public class ArmIONeo implements ArmIO {
         config.closedLoop.maxMotion
             .cruiseVelocity(maxVelocityDegPerSec)
             .maxAcceleration(maxAccelDegPerSec2);
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Arm motor " + motor.getDeviceId(), () ->
             motor.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }
 
@@ -175,7 +180,7 @@ public class ArmIONeo implements ArmIO {
     public void setProfileTolerance(double toleranceDegrees) {
         SparkMaxConfig config = new SparkMaxConfig();
         config.closedLoop.maxMotion.allowedProfileError(toleranceDegrees);
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Arm motor " + motor.getDeviceId(), () ->
             motor.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }
 
@@ -187,7 +192,7 @@ public class ArmIONeo implements ArmIO {
         // 30 A). The stator value is for the TalonFX IOs and is not applied here.
         SparkMaxConfig config = new SparkMaxConfig();
         config.smartCurrentLimit((int) Math.round(supplyAmps));
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Arm motor " + motor.getDeviceId(), () ->
             motor.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }
 
@@ -197,7 +202,7 @@ public class ArmIONeo implements ArmIO {
         config.softLimit
             .forwardSoftLimit(maxDegrees).forwardSoftLimitEnabled(true)
             .reverseSoftLimit(minDegrees).reverseSoftLimitEnabled(true);
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Arm motor " + motor.getDeviceId(), () ->
             motor.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }
 

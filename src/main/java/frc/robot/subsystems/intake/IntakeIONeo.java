@@ -1,5 +1,6 @@
 package frc.robot.subsystems.intake;
 
+import com.revrobotics.REVLibError;
 import com.revrobotics.PersistMode;
 import com.revrobotics.RelativeEncoder;
 import com.revrobotics.ResetMode;
@@ -55,6 +56,7 @@ public class IntakeIONeo implements IntakeIO {
             .idleMode(IdleMode.kBrake)
             .smartCurrentLimit((int) Math.round(Resolved.IntakePivot.supplyCurrentLimit()))
             .voltageCompensation(12.0);
+        pivotConfig.signals.warningsPeriodMs(SparkUtil.RESTART_REPORT_MS);
         pivotConfig.encoder
             .positionConversionFactor(DEGREES_PER_MOTOR_ROTATION)
             .velocityConversionFactor(DEGREES_PER_MOTOR_ROTATION / 60.0);
@@ -67,7 +69,7 @@ public class IntakeIONeo implements IntakeIO {
         pivotConfig.softLimit
             .forwardSoftLimit(IntakeConstants.PIVOT_MAX_ANGLE).forwardSoftLimitEnabled(true)
             .reverseSoftLimit(IntakeConstants.PIVOT_MIN_ANGLE).reverseSoftLimitEnabled(true);
-        SparkUtil.tryUntilOk(5, () ->
+        SparkUtil.tryUntilOk(5, "Intake pivot " + pivot.getDeviceId(), () ->
             pivot.configure(pivotConfig, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters));
 
         SparkMaxConfig rollerConfig = new SparkMaxConfig();
@@ -76,7 +78,7 @@ public class IntakeIONeo implements IntakeIO {
             .idleMode(IdleMode.kBrake)
             .smartCurrentLimit((int) Math.round(Resolved.IntakeRoller.supplyCurrentLimit()))
             .voltageCompensation(12.0);
-        SparkUtil.tryUntilOk(5, () ->
+        SparkUtil.tryUntilOk(5, "Intake roller " + roller.getDeviceId(), () ->
             roller.configure(rollerConfig, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters));
 
         pivotEncoder = pivot.getEncoder();
@@ -85,9 +87,10 @@ public class IntakeIONeo implements IntakeIO {
         // A Spark MAX keeps its encoder position across a code redeploy - see
         // BootSeed. Redeploying with the intake deployed would call "down" the
         // retracted angle.
-        if (BootSeed.isFreshPowerCycle("Intake", pivotEncoder.getPosition(),
-                Constants.REDEPLOY_DETECT_DEG, "deg")) {
-            pivotEncoder.setPosition(IntakeConstants.PIVOT_START_ANGLE);
+        BootSeed.Zero zero = BootSeed.spark(NAME, pivot.getDeviceId(), IntakeConstants.PIVOT_INVERTED,
+            IntakeConstants.PIVOT_START_ANGLE, DEGREES_PER_MOTOR_ROTATION, Constants.REDEPLOY_DETECT_DEG, "deg");
+        if (BootSeed.isFreshPowerCycle(zero, BootSeed.firstReading(pivot, pivotEncoder))
+                && BootSeed.writeStart(NAME, () -> pivotEncoder.setPosition(IntakeConstants.PIVOT_START_ANGLE) == REVLibError.kOk)) {
             System.out.println("[Intake] Boot: pivot encoder seeded to PIVOT_START_ANGLE ("
                 + IntakeConstants.PIVOT_START_ANGLE + " deg) - the intake must be resting on its hard stop.");
         }
@@ -123,11 +126,14 @@ public class IntakeIONeo implements IntakeIO {
                 RobotController.getBatteryVoltage(), Constants.LOOP_PERIOD_SECS);
         }
         inputs.pivotConnected = pivotSim != null || pivot.getBusVoltage() > 4.0;
+        inputs.pivotRestarted = SparkUtil.restarted(pivot);
+        inputs.noZeroAtBoot = BootSeed.gaveNoPosition(NAME);
         inputs.pivotPositionDeg = pivotEncoder.getPosition();
         inputs.pivotVelocityDegPerSec = pivotEncoder.getVelocity();
         inputs.pivotAppliedVolts = pivot.getAppliedOutput() * pivot.getBusVoltage();
         inputs.pivotSupplyCurrentAmps = pivot.getOutputCurrent();
 
+        inputs.rollerRestarted = SparkUtil.restarted(roller);
         inputs.rollerConnected = pivotSim != null || roller.getBusVoltage() > 4.0;
         inputs.rollerAppliedVolts = roller.getAppliedOutput() * roller.getBusVoltage();
         // A Spark MAX reports MOTOR current, so this one reading is both the
@@ -153,7 +159,7 @@ public class IntakeIONeo implements IntakeIO {
         kGVolts = kG;
         SparkMaxConfig config = new SparkMaxConfig();
         applyPivotGains(config, kP, kI, kD);
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Intake pivot " + pivot.getDeviceId(), () ->
             pivot.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }
 
@@ -163,7 +169,7 @@ public class IntakeIONeo implements IntakeIO {
         config.closedLoop.maxMotion
             .cruiseVelocity(maxVelocityDegPerSec)
             .maxAcceleration(maxAccelDegPerSec2);
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Intake pivot " + pivot.getDeviceId(), () ->
             pivot.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }
 
@@ -171,7 +177,7 @@ public class IntakeIONeo implements IntakeIO {
     public void setPivotProfileTolerance(double toleranceDegrees) {
         SparkMaxConfig config = new SparkMaxConfig();
         config.closedLoop.maxMotion.allowedProfileError(toleranceDegrees);
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Intake pivot " + pivot.getDeviceId(), () ->
             pivot.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }
 
@@ -181,7 +187,7 @@ public class IntakeIONeo implements IntakeIO {
         config.softLimit
             .forwardSoftLimit(maxDegrees).forwardSoftLimitEnabled(true)
             .reverseSoftLimit(minDegrees).reverseSoftLimitEnabled(true);
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Intake pivot " + pivot.getDeviceId(), () ->
             pivot.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }
 
@@ -194,11 +200,11 @@ public class IntakeIONeo implements IntakeIO {
         // 30 A). The stator value is for the TalonFX IOs and is not applied here.
         SparkMaxConfig pivotConfig = new SparkMaxConfig();
         pivotConfig.smartCurrentLimit((int) Math.round(pivotSupplyAmps));
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Intake pivot " + pivot.getDeviceId(), () ->
             pivot.configure(pivotConfig, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
         SparkMaxConfig rollerConfig = new SparkMaxConfig();
         rollerConfig.smartCurrentLimit((int) Math.round(rollerSupplyAmps));
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Intake roller " + roller.getDeviceId(), () ->
             roller.configure(rollerConfig, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }
 

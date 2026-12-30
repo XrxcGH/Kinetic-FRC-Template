@@ -10,7 +10,18 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import com.pathplanner.lib.config.ModuleConfig;
+import com.pathplanner.lib.config.RobotConfig;
+import com.pathplanner.lib.path.GoalEndState;
+import com.pathplanner.lib.path.IdealStartingState;
+import com.pathplanner.lib.path.PathConstraints;
+import com.pathplanner.lib.path.PathPlannerPath;
+
 import org.junit.jupiter.api.Test;
+
+import edu.wpi.first.math.geometry.Pose2d;
+import edu.wpi.first.math.geometry.Rotation2d;
+import edu.wpi.first.math.geometry.Translation2d;
 
 import frc.robot.hardware.HardwareSelection.Quantity;
 import frc.robot.hardware.HardwareSelection.SwerveInputs;
@@ -20,21 +31,33 @@ import frc.robot.hardware.HardwareValidation.Problem;
 import frc.robot.hardware.HardwareValidation.Result;
 
 /**
- * One case per row of the validation table in the backends design (2.7), the
+ * One case per rule of HardwareValidation, the
  * shipped Constants passing, and a sweep over every swerve combination.
  */
 class HardwareValidationTest {
 
+    private static final String CAMERAS = "VisionConstants.LIMELIGHT_NAMES";
+
+    @Test
+    void aProblemNamesAFieldThatExists() throws Exception {
+        for (String name : new String[] {"LIMELIGHT_NAMES", "PHOTON_CAMERA_NAMES"}) {
+            frc.robot.Constants.VisionConstants.class.getField(name);
+        }
+        var problem = new HardwareValidation.Problem(HardwareValidation.Level.ERROR, CAMERAS, "Two are called front.");
+        assertTrue(problem.toString().contains(CAMERAS), problem.toString());
+    }
+
+
     /** The shipped selection with every vendor present, so a test is about one thing. */
     private static HardwareSelection.Builder base() {
-        HardwareSelection.Builder b = HardwareSelection.shipped().toBuilder();
+        HardwareSelection.Builder b = ReferenceRobot.selection().toBuilder();
         b.vendorLibraries = EnumSet.allOf(VendorLibrary.class);
         return b;
     }
 
     /**
      * The mechanism with every derivable field AUTO. A kV, a cruise speed, and
-     * an acceleration are never derived (U6), so they keep their typed values.
+     * an acceleration are never derived, so they keep their typed values.
      */
     private static HardwareSelection.MechanismInputs allAuto(HardwareSelection.MechanismInputs m) {
         for (Quantity q : m.typed().keySet()) {
@@ -67,16 +90,108 @@ class HardwareValidationTest {
     }
 
     @Test
-    void theShippedConstantsPass() {
-        Result r = HardwareValidation.check(HardwareSelection.shipped());
-        assertTrue(r.errors().isEmpty(), "the shipped Constants must validate:\n" + dump(r));
+    void theHardwareInConstantsPasses() {
+        // The same check the robot makes at boot, with the live ranges it uses.
+        Result real = HardwareValidation.check(HardwareSelection.shipped(),
+            LiveRanges.of(Resolved.shipped()), true);
+        assertTrue(real.errors().isEmpty(), "Constants must describe a robot that boots:\n" + dump(real));
+    }
+
+    @Test
+    void theReferenceRobotPassesWithoutAWarning() {
+        Result r = HardwareValidation.check(ReferenceRobot.selection());
+        assertTrue(r.errors().isEmpty(), dump(r));
         // The shipped elevator cruise of 20 in/s is under its 24.4 in/s free speed, so a new team sees no warning.
         assertTrue(r.warnings().stream().noneMatch(p -> p.field().equals("ElevatorConstants.MAX_VELOCITY")),
             "the shipped elevator cruise must be reachable:\n" + dump(r));
-        // The same check on a real robot, with the live ranges the boot check uses.
-        Result real = HardwareValidation.check(HardwareSelection.shipped(),
-            LiveRanges.of(Resolved.shipped()), true);
-        assertTrue(real.errors().isEmpty(), "the shipped Constants must validate on a robot:\n" + dump(real));
+        assertTrue(r.warnings().stream().noneMatch(p -> p.field().equals("SwerveConstants.DRIVE_kV")), dump(r));
+    }
+
+    /** The number typed for one robot does not follow a new ratio or motor by itself. */
+    @Test
+    void aDriveKvFromAnotherRobotWarnsAndNamesTheNumberToType() {
+        HardwareSelection.Builder b = base();
+        b.moduleRatio = ModuleRatio.L1;
+        assertWarning(HardwareValidation.check(b.build()), "SwerveConstants.DRIVE_kV", "type 0.1555");
+        HardwareSelection.Builder neo = base();
+        neo.driveMotor = Motor.NEO;
+        neo.moduleRatio = ModuleRatio.L2;
+        assertWarning(HardwareValidation.check(neo.build()), "SwerveConstants.DRIVE_kV", "type 0.136");
+    }
+
+    /** Without the right one the turret lags behind a moving aim, and SHOOT holds the piece. */
+    @Test
+    void aTurretKvFromAnotherRobotWarnsToo() {
+        assertTrue(HardwareValidation.check(base().build()).warnings().stream()
+            .noneMatch(p -> p.field().equals("TurretConstants.kV")));
+        HardwareSelection.Builder b = base();
+        b.mechanism("Turret", t -> t.withGearRatio(40.0));
+        assertWarning(HardwareValidation.check(b.build()), "TurretConstants.kV", "TurretConstants.kP by the same factor");
+    }
+
+    /** With a kV that is too small the flywheel never gets to its speed, and the robot never shoots. */
+    @Test
+    void aShooterKvFromAnotherRobotWarnsToo() {
+        assertTrue(HardwareValidation.check(base().build()).warnings().stream()
+            .noneMatch(p -> p.field().equals("ShooterConstants.kV")));
+        HardwareSelection.Builder b = base();
+        b.mechanism("Shooter", s -> s.withGearRatio(1.5));
+        assertWarning(HardwareValidation.check(b.build()), "ShooterConstants.kV", "type 0.18");
+    }
+
+    @Test
+    void aBootErrorStopsTheRobotCode() {
+        HardwareSelection.Builder b = base();
+        b.driveMotor = Motor.NEO_550;
+        var stop = assertThrows(IllegalStateException.class, () -> HardwareStartup.check(Resolved.of(b.build()), false));
+        assertTrue(stop.getMessage().contains("NEO_550"), stop.getMessage());
+    }
+
+    /** A SPARK has one limit, and the dashboard must not send a student with a hot motor to the other one. */
+    @Test
+    void theCurrentLimitTextsFitTheMotorController() {
+        HardwareSelection.Builder b = base();
+        for (var m : ReferenceRobot.selection().mechanisms()) {
+            b.mechanism(m.name(), x -> x.withMotor(Motor.NEO));
+        }
+        Resolved neo = Resolved.of(b.build());
+        for (var m : ReferenceRobot.selection().mechanisms()) {
+            String supply = m.typed().get(Quantity.SUPPLY_LIMIT).key();
+            String stator = m.typed().get(Quantity.STATOR_LIMIT).key();
+            assertEquals("text", ReferenceRobot.resolved().limitText(supply, "text"), "a TalonFX has both");
+            assertEquals("text", ReferenceRobot.resolved().limitText(stator, "text"));
+            assertTrue(neo.limitText(supply, "text").contains("protects the motor"), supply);
+            assertTrue(neo.limitText(stator, "text").contains("Does NOTHING"), stator);
+            assertTrue(neo.limitText(stator, "text").contains(supply), stator + " names the one that works");
+        }
+        assertTrue(neo.limitText("Intake/RollerSupplyCurrentLimit", "").contains("Intake/StallCurrent"));
+    }
+
+    /** Every mechanism has to use that text for its own two limits. */
+    @Test
+    void everyCurrentLimitUsesThatText() throws java.io.IOException {
+        var key = java.util.regex.Pattern.compile("TunableSpec\\.number\\(\"((?!Swerve/)\\w+/\\w*CurrentLimit)\"");
+        int limits = 0;
+        try (var files = java.nio.file.Files.walk(java.nio.file.Path.of("src", "main", "java", "frc", "robot", "subsystems"))) {
+            for (var file : files.filter(f -> f.toString().endsWith(".java")).toList()) {
+                String source = java.nio.file.Files.readString(file);
+                var m = key.matcher(source);
+                while (m.find()) {
+                    limits++;
+                    assertTrue(source.contains("Resolved.currentLimitText(\"" + m.group(1) + "\""), m.group(1));
+                }
+            }
+        }
+        assertTrue(limits >= 2, "found only " + limits);
+    }
+
+    @Test
+    void aRobotWithoutLightsIsAllowed() {
+        HardwareSelection.Builder b = base();
+        b.leds = LedBackend.NONE;
+        Result r = HardwareValidation.check(b.build());
+        assertFalse(r.hasErrors(), dump(r));
+        assertTrue(BackendChoice.notBuiltYet(b.build()).isEmpty());
     }
 
     @Test
@@ -259,6 +374,106 @@ class HardwareValidationTest {
         assertFalse(HardwareValidation.check(b.build()).hasErrors(), "a measured speed below free speed is fine");
     }
 
+    /** How long PathPlanner plans for 3 m with 4 m/s^2, with this top speed and current limit. */
+    private static double plannedSec(SwerveInputs in) {
+        HardwareSelection.Builder b = base();
+        b.swerve = in;
+        var sw = Resolved.of(b.build()).swerve();
+        ModuleConfig module = new ModuleConfig(sw.wheelRadiusMeters(), sw.maxLinearSpeedMps().value(), 1.1,
+            sw.driveDcMotor(1).withReduction(sw.driveGearRatio().value()), sw.driveCurrentLimit().value(), 1);
+        Translation2d[] wheels = {new Translation2d(0.31, 0.31), new Translation2d(0.31, -0.31),
+            new Translation2d(-0.31, 0.31), new Translation2d(-0.31, -0.31)};
+        var points = PathPlannerPath.waypointsFromPoses(new Pose2d(2, 4, Rotation2d.kZero), new Pose2d(5, 4, Rotation2d.kZero));
+        return new PathPlannerPath(points, new PathConstraints(3.0, 4.0, 9.0, 12.0), new IdealStartingState(0.0, Rotation2d.kZero),
+            new GoalEndState(0.0, Rotation2d.kZero))
+            .getIdealTrajectory(new RobotConfig(68.0, 8.19, module, wheels)).get().getTotalTimeSeconds();
+    }
+
+    /** The paths of these tests are planned with 4 m/s^2, whatever the team types for PATH_ACCELERATION. */
+    private static final double ACCELERATION = 4.0;
+
+    /** PathPlanner takes the missing speed for friction, so autos get slow long before they do not run at all. */
+    @Test
+    void aTypedMaxSpeedThatMakesTheAutosSlowIsWarnedAbout() {
+        for (double amps : new double[] {90.0, 60.0, 40.0}) {
+            SwerveInputs auto = autoSwerve().withDriveCurrentLimit(amps);
+            double free = 5.958;
+            double best = plannedSec(auto);
+            for (double part = 0.999; part > 0.7; part -= 0.01) {
+                SwerveInputs typed = auto.withMaxLinearSpeedMps(part * free);
+                double sec = plannedSec(typed);
+                HardwareSelection.Builder b = base();
+                b.swerve = typed;
+                Result result = HardwareValidation.check(b.build(), ACCELERATION);
+                boolean warned = result.warnings().stream().anyMatch(p -> p.field().equals("SwerveConstants.MAX_LINEAR_SPEED_MPS"));
+                String what = String.format("%.0f A, %.1f %%: %.2f s instead of %.2f", amps, part * 100, sec, best);
+                assertFalse(result.hasErrors(), what);
+                if (sec < 0.02 || sec > 1.15 * best) {
+                    assertTrue(warned, what);
+                    assertWarning(result, "SwerveConstants.MAX_LINEAR_SPEED_MPS", "DRIVE_CURRENT_LIMIT");
+                } else if (plannedSec(auto.withMaxLinearSpeedMps((part - 0.01) * free)) < 1.02 * best) {
+                    assertFalse(warned, what + ", also with 1 % less");
+                }
+            }
+        }
+        assertFalse(HardwareValidation.check(base().build()).warnings().stream()
+            .anyMatch(p -> p.field().equals("SwerveConstants.MAX_LINEAR_SPEED_MPS")), "AUTO");
+    }
+
+    /** The warning about a typed top speed, or "" when there is none. */
+    private static String speedWarning(SwerveInputs in) {
+        HardwareSelection.Builder b = base();
+        b.swerve = in;
+        return HardwareValidation.check(b.build(), ACCELERATION).warnings().stream()
+            .filter(p -> p.field().equals("SwerveConstants.MAX_LINEAR_SPEED_MPS")).map(Problem::message).findFirst().orElse("");
+    }
+
+    /** The speed that the warning says to type, exactly as it is printed. */
+    private static double namedSpeed(SwerveInputs in) {
+        String text = speedWarning(in.withMaxLinearSpeedMps(3.0));
+        var number = java.util.regex.Pattern.compile("at least ([0-9.]*[0-9])").matcher(text);
+        assertTrue(number.find(), "it must say which speed is enough: " + text);
+        return Double.parseDouble(number.group(1));
+    }
+
+    @Test
+    void theSpeedThatTheWarningNamesIsEnough() {
+        for (double kg : new double[] {25, 45, 50, 55, 60, 68}) {
+            for (double amps : new double[] {5, 20, 40, 50, 80, 90, 120}) {
+                SwerveInputs in = autoSwerve().withRobotMassKg(kg).withDriveCurrentLimit(amps);
+                double enough = namedSpeed(in);
+                assertTrue(enough <= 5.958, "the check refuses more than the free speed: " + enough);
+                String what = kg + " kg, " + amps + " A: " + enough;
+                HardwareSelection.Builder b = base();
+                b.swerve = in;
+                var sw = Resolved.of(b.build()).swerve();
+                double exact = Derived.lowestSpeedForAutosMps(sw.driveDcMotor(1).withReduction(sw.driveGearRatio().value()),
+                    amps, sw.wheelRadiusMeters(), kg, ACCELERATION);
+                assertTrue(enough >= Math.min(exact, 5.958), what + " is rounded up, not down, from " + exact);
+                assertEquals("", speedWarning(in.withMaxLinearSpeedMps(enough)), what);
+                assertFalse(speedWarning(in.withMaxLinearSpeedMps(enough - 0.01)).isEmpty(), what + " is the lowest one");
+            }
+        }
+        // A light robot needs less force, so its speed may be lower. A robot too weak for its paths still gets a number.
+        assertTrue(namedSpeed(autoSwerve().withRobotMassKg(45)) < namedSpeed(autoSwerve()) - 0.1);
+        assertEquals("", speedWarning(autoSwerve().withDriveCurrentLimit(20).withMaxLinearSpeedMps(0.995 * 5.958)), "a weak robot");
+    }
+
+    /** More current does not repair a speed that is too low, so the warning offers it only where it helps. */
+    @Test
+    void theWarningOffersTheCurrentLimitOnlyWhereItHelps() {
+        String text = speedWarning(autoSwerve().withDriveCurrentLimit(40).withMaxLinearSpeedMps(5.2));
+        assertTrue(text.contains("Type AUTO") && text.contains("DRIVE_CURRENT_LIMIT 90 A"), text);
+        assertEquals("", speedWarning(autoSwerve().withDriveCurrentLimit(90).withMaxLinearSpeedMps(5.2)), "as it says");
+        for (double amps : new double[] {40, 90, 120}) {
+            text = speedWarning(autoSwerve().withDriveCurrentLimit(amps).withMaxLinearSpeedMps(3.2));
+            assertTrue(text.contains("Type AUTO"), text);
+            assertFalse(text.contains("motor's default"), text);
+        }
+        text = speedWarning(autoSwerve().withMaxLinearSpeedMps(3.2));
+        assertFalse(text.contains("motor's default"), "it has the default already: " + text);
+    }
+
     @Test
     void aTypedCurrentLimitAboveTheFamilyCeilingIsRefused() {
         HardwareSelection.Builder b = base();
@@ -347,11 +562,11 @@ class HardwareValidationTest {
                 }
             }
         }
-        assertEquals(9, mechanisms, "the nine SPARK mechanism IOs");
+        assertTrue(mechanisms > 0, "this test found no SPARK mechanism to look at");
         assertTrue(problems.isEmpty(), String.join("\n", problems));
     }
 
-    /** U6: an untyped kV is an error that names the datasheet seed, never a derived gain. */
+    /** An untyped kV is an error that names the datasheet seed, never a derived gain. */
     @Test
     void anUntypedKvIsAnErrorThatNamesTheSeed() {
         HardwareSelection.Builder b = base();
@@ -363,7 +578,7 @@ class HardwareValidationTest {
         assertError(HardwareValidation.check(b.build()), "SwerveConstants.DRIVE_kV", "never derived");
     }
 
-    /** U6: a typed ratio more than 5% from the catalog's is a warning; the typed value still wins. */
+    /** A typed ratio more than 5% from the catalog's is a warning; the typed value still wins. */
     @Test
     void aTypedRatioFarFromTheCatalogIsAWarning() {
         HardwareSelection.Builder b = base();
@@ -381,12 +596,12 @@ class HardwareValidationTest {
     void camerasAndMassAndMoi() {
         HardwareSelection.Builder b = base();
         b.cameraNames = new ArrayList<>(List.of("front", "front"));
-        assertError(HardwareValidation.check(b.build()), "VisionConstants.CAMERAS", "duplicated: front");
+        assertError(HardwareValidation.check(b.build()), CAMERAS, "duplicated: front");
         b.cameraNames = new ArrayList<>();
-        assertWarning(HardwareValidation.check(b.build()), "VisionConstants.CAMERAS", "no camera is listed");
+        assertWarning(HardwareValidation.check(b.build()), CAMERAS, "no camera is listed");
         b.vision = VisionBackend.NONE;
         assertTrue(HardwareValidation.check(b.build()).warnings().stream()
-            .noneMatch(p -> p.field().equals("VisionConstants.CAMERAS")));
+            .noneMatch(p -> p.field().equals(CAMERAS)));
 
         HardwareSelection.Builder m = base();
         m.swerve = autoSwerve();

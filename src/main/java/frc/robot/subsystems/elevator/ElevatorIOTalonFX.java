@@ -89,18 +89,30 @@ public class ElevatorIOTalonFX implements ElevatorIO {
         config.SoftwareLimitSwitch.ReverseSoftLimitThreshold = inchesToRotations(ElevatorConstants.MIN_POSITION);
         config.SoftwareLimitSwitch.ReverseSoftLimitEnable = true;
 
-        PhoenixUtil.tryUntilOk(5, () -> leader.getConfigurator().apply(config));
-        PhoenixUtil.tryUntilOk(5, () -> follower.getConfigurator().apply(config));
+        PhoenixUtil.tryUntilOk(5, "Elevator leader " + leader.getDeviceID(), () -> leader.getConfigurator().apply(config));
+        // A follower stops at its OWN soft limits too. Only the leader's may decide, or a follower with another
+        // count does not help any more.
+        config.SoftwareLimitSwitch.ForwardSoftLimitEnable = false;
+        config.SoftwareLimitSwitch.ReverseSoftLimitEnable = false;
+        // The Follower request sets the direction of the follower, and turns its count around with it. The same
+        // direction here means that it always counts like the leader, also when it is opposed.
+        config.MotorOutput.Inverted = ElevatorConstants.LEADER_INVERTED != ElevatorConstants.FOLLOWER_OPPOSES_LEADER
+            ? InvertedValue.Clockwise_Positive : InvertedValue.CounterClockwise_Positive;
+        PhoenixUtil.tryUntilOk(5, "Elevator follower " + follower.getDeviceID(), () -> follower.getConfigurator().apply(config));
         PhoenixUtil.warnIfUnlicensed(Resolved.Elevator.foc(), "Elevator", leader, follower);
         appliedSlot0 = config.Slot0;
         // Seed ONLY on a real power-up - see BootSeed. Zeroing a raised carriage
         // after a redeploy moves MIN_POSITION and MAX_POSITION up with it, so the
         // soft limits stop protecting the top of the travel.
-        if (BootSeed.isFreshPowerCycle("Elevator",
-                rotationsToInches(leader.getPosition().getValueAsDouble()),
-                Constants.REDEPLOY_DETECT_INCHES, "in")) {
-            leader.setPosition(0);
-            follower.setPosition(0);
+        BootSeed.Zero zero = BootSeed.talonFX(NAME, leader.getDeviceID(), ElevatorConstants.LEADER_INVERTED,
+            0.0, rotationsToInches(1.0 / ElevatorConstants.GEAR_RATIO), Constants.REDEPLOY_DETECT_INCHES, "in");
+        if (BootSeed.isFreshPowerCycle(zero, rotationsToInches(BootSeed.firstReading(leader.getPosition())))
+                && BootSeed.writeStart(NAME, () -> leader.setPosition(0).isOK())) {
+            // The leader alone says where the elevator is, and the follower copies its power. So when the follower does
+            // not take this 0, it gets an alert, and the elevator works. But the two counts are compared: a follower
+            // that loses power while the elevator is up counts from 0 there, and the elevator stops until it is
+            // lowered and the whole robot was turned off and on (Elevator.mustStop).
+            PhoenixUtil.tryUntilOk(5, "Elevator follower " + follower.getDeviceID(), () -> follower.setPosition(0));
             System.out.println("[Elevator] Boot: encoders zeroed - the carriage must be fully lowered.");
         }
         follower.setControl(new Follower(ElevatorConstants.LEADER_ID,
@@ -147,20 +159,20 @@ public class ElevatorIOTalonFX implements ElevatorIO {
             double rotorVel = inchesToRotations(Units.metersToInches(sim.getVelocityMetersPerSecond())) * ElevatorConstants.GEAR_RATIO;
             leaderSim.setRawRotorPosition(rotorPos);
             leaderSim.setRotorVelocity(rotorVel);
-            followerSim.setRawRotorPosition(rotorPos);
-            followerSim.setRotorVelocity(rotorVel);
+            double way = ElevatorConstants.FOLLOWER_OPPOSES_LEADER ? -1.0 : 1.0;
+            followerSim.setRawRotorPosition(way * rotorPos);
+            followerSim.setRotorVelocity(way * rotorVel);
         }
         inputs.leaderConnected = BaseStatusSignal.refreshAll(
             position, velocity, appliedVolts, leaderSupplyCurrent).isOK();
+        inputs.leaderRestarted = PhoenixUtil.restarted(leader);
+        inputs.noZeroAtBoot = BootSeed.gaveNoPosition(NAME);
+        inputs.followerRestarted = PhoenixUtil.restarted(follower);
         inputs.followerConnected = BaseStatusSignal.refreshAll(
             followerPosition, followerSupplyCurrent).isOK();
         temperature.refresh();
         inputs.positionInches = rotationsToInches(position.getValueAsDouble());
-        // An OPPOSED follower spins (and counts) opposite its configured positive
-        // direction - negate so both sides report carriage travel in the same
-        // convention, keeping sidesInSync() and the Dashboard alert meaningful.
-        inputs.followerPositionInches = (ElevatorConstants.FOLLOWER_OPPOSES_LEADER ? -1.0 : 1.0)
-            * rotationsToInches(followerPosition.getValueAsDouble());
+        inputs.followerPositionInches = rotationsToInches(followerPosition.getValueAsDouble()); // it counts like the leader
         inputs.velocityInchesPerSec = rotationsToInches(velocity.getValueAsDouble());
         inputs.appliedVolts = appliedVolts.getValueAsDouble();
         inputs.leaderSupplyCurrentAmps = leaderSupplyCurrent.getValueAsDouble();
@@ -182,8 +194,8 @@ public class ElevatorIOTalonFX implements ElevatorIO {
         appliedSlot0.kS = kS;
         appliedSlot0.kV = kV;
         appliedSlot0.kG = kG;
-        PhoenixUtil.tryUntilOk(3, () -> leader.getConfigurator().apply(appliedSlot0));
-        PhoenixUtil.tryUntilOk(3, () -> follower.getConfigurator().apply(appliedSlot0));
+        PhoenixUtil.tryUntilOk(3, "Elevator leader " + leader.getDeviceID(), () -> leader.getConfigurator().apply(appliedSlot0));
+        PhoenixUtil.tryUntilOk(3, "Elevator follower " + follower.getDeviceID(), () -> follower.getConfigurator().apply(appliedSlot0));
     }
 
     @Override
@@ -191,7 +203,7 @@ public class ElevatorIOTalonFX implements ElevatorIO {
         MotionMagicConfigs profile = new MotionMagicConfigs();
         profile.MotionMagicCruiseVelocity = inchesToRotations(maxVelocityInchesPerSec);
         profile.MotionMagicAcceleration = inchesToRotations(maxAccelInchesPerSec2);
-        PhoenixUtil.tryUntilOk(3, () -> leader.getConfigurator().apply(profile));
+        PhoenixUtil.tryUntilOk(3, "Elevator leader " + leader.getDeviceID(), () -> leader.getConfigurator().apply(profile));
     }
 
     @Override
@@ -203,8 +215,8 @@ public class ElevatorIOTalonFX implements ElevatorIO {
         limits.StatorCurrentLimitEnable = true;
         // BOTH motors: the follower carries its own share of the load, so a limit
         // applied only to the leader protects half the elevator.
-        PhoenixUtil.tryUntilOk(3, () -> leader.getConfigurator().apply(limits));
-        PhoenixUtil.tryUntilOk(3, () -> follower.getConfigurator().apply(limits));
+        PhoenixUtil.tryUntilOk(3, "Elevator leader " + leader.getDeviceID(), () -> leader.getConfigurator().apply(limits));
+        PhoenixUtil.tryUntilOk(3, "Elevator follower " + follower.getDeviceID(), () -> follower.getConfigurator().apply(limits));
     }
 
     @Override
@@ -214,7 +226,7 @@ public class ElevatorIOTalonFX implements ElevatorIO {
         limits.ForwardSoftLimitEnable = true;
         limits.ReverseSoftLimitThreshold = inchesToRotations(minInches);
         limits.ReverseSoftLimitEnable = true;
-        PhoenixUtil.tryUntilOk(3, () -> leader.getConfigurator().apply(limits));
-        PhoenixUtil.tryUntilOk(3, () -> follower.getConfigurator().apply(limits));
+        // Only the leader: the constructor turned the follower's limits off, and says why.
+        PhoenixUtil.tryUntilOk(3, "Elevator leader " + leader.getDeviceID(), () -> leader.getConfigurator().apply(limits));
     }
 }

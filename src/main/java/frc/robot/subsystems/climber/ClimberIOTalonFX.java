@@ -69,15 +69,15 @@ public class ClimberIOTalonFX implements ClimberIO {
         config.SoftwareLimitSwitch.ForwardSoftLimitEnable = true;
         config.SoftwareLimitSwitch.ReverseSoftLimitThreshold = ClimberConstants.MIN_POSITION;
         config.SoftwareLimitSwitch.ReverseSoftLimitEnable = true;
-        PhoenixUtil.tryUntilOk(5, () -> motor.getConfigurator().apply(config));
+        PhoenixUtil.tryUntilOk(5, "Climber motor " + motor.getDeviceID(), () -> motor.getConfigurator().apply(config));
         PhoenixUtil.warnIfUnlicensed(Resolved.Climber.foc(), "Climber", motor);
         appliedSlot0 = config.Slot0;
         // Seed ONLY on a real power-up - see BootSeed. Zeroing a partly extended
         // winch after a redeploy moves both soft limits with it.
-        if (BootSeed.isFreshPowerCycle("Climber",
-                motor.getPosition().getValueAsDouble(),
-                Constants.REDEPLOY_DETECT_ROTATIONS, "rot")) {
-            motor.setPosition(0);
+        BootSeed.Zero zero = BootSeed.talonFX(NAME, motor.getDeviceID(), ClimberConstants.INVERTED,
+            0.0, 1.0 / ClimberConstants.GEAR_RATIO, Constants.REDEPLOY_DETECT_ROTATIONS, "rot");
+        if (BootSeed.isFreshPowerCycle(zero, BootSeed.firstReading(motor.getPosition()))
+                && BootSeed.writeStart(NAME, () -> motor.setPosition(0).isOK())) {
             System.out.println("[Climber] Boot: encoder zeroed - the climber must be fully retracted.");
         }
 
@@ -108,6 +108,8 @@ public class ClimberIOTalonFX implements ClimberIO {
             simState.setRotorVelocity(Units.radiansToRotations(sim.getAngularVelocityRadPerSec()) * ClimberConstants.GEAR_RATIO);
         }
         inputs.connected = BaseStatusSignal.refreshAll(position, velocity, appliedVolts, supplyCurrent).isOK();
+        inputs.restarted = PhoenixUtil.restarted(motor);
+        inputs.noZeroAtBoot = BootSeed.gaveNoPosition(NAME);
         temperature.refresh();
         inputs.positionRotations = position.getValueAsDouble();
         inputs.velocityRps = velocity.getValueAsDouble();
@@ -125,7 +127,7 @@ public class ClimberIOTalonFX implements ClimberIO {
         appliedSlot0.kP = kP;
         appliedSlot0.kI = kI;
         appliedSlot0.kD = kD;
-        PhoenixUtil.tryUntilOk(3, () -> motor.getConfigurator().apply(appliedSlot0));
+        PhoenixUtil.tryUntilOk(3, "Climber motor " + motor.getDeviceID(), () -> motor.getConfigurator().apply(appliedSlot0));
     }
 
     @Override
@@ -135,7 +137,7 @@ public class ClimberIOTalonFX implements ClimberIO {
         limits.SupplyCurrentLimitEnable = true;
         limits.StatorCurrentLimit = statorAmps;
         limits.StatorCurrentLimitEnable = true;
-        PhoenixUtil.tryUntilOk(3, () -> motor.getConfigurator().apply(limits));
+        PhoenixUtil.tryUntilOk(3, "Climber motor " + motor.getDeviceID(), () -> motor.getConfigurator().apply(limits));
     }
 
     @Override
@@ -145,6 +147,6 @@ public class ClimberIOTalonFX implements ClimberIO {
         limits.ForwardSoftLimitEnable = true;
         limits.ReverseSoftLimitThreshold = minRotations;
         limits.ReverseSoftLimitEnable = true;
-        PhoenixUtil.tryUntilOk(3, () -> motor.getConfigurator().apply(limits));
+        PhoenixUtil.tryUntilOk(3, "Climber motor " + motor.getDeviceID(), () -> motor.getConfigurator().apply(limits));
     }
 }

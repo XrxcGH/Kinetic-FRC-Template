@@ -6,6 +6,7 @@ import org.littletonrobotics.junction.Logger;
 import frc.robot.Constants.EndEffectorConstants;
 import frc.robot.hardware.LiveRanges;
 import frc.robot.hardware.Resolved;
+import frc.robot.subsystems.Mechanism;
 import frc.robot.util.LoggedTunableNumber;
 import frc.robot.util.TunableSpec;
 
@@ -15,7 +16,7 @@ import frc.robot.util.TunableSpec;
  * detection is NOT owned here - wire a sensor from the {@link frc.robot.Sensors}
  * catalog into the {@link frc.robot.Superstructure}.
  */
-public class EndEffector {
+public class EndEffector implements Mechanism {
 
     private final EndEffectorIO io;
     private final EndEffectorIOInputsAutoLogged inputs = new EndEffectorIOInputsAutoLogged();
@@ -73,7 +74,7 @@ public class EndEffector {
                     + "minus one throws harder.")
             .build());
 
-    // ---- Frozen while the robot is enabled (safety contract rule 3) ----
+    // ---- Frozen while the robot is enabled ----
     private final LoggedTunableNumber supplyCurrentLimit = new LoggedTunableNumber(
         TunableSpec.number("EndEffector/SupplyCurrentLimit", Resolved.EndEffector.supplyCurrentLimit())
             .label("Claw: battery current limit")
@@ -83,9 +84,10 @@ public class EndEffector {
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("EndEffectorConstants.SUPPLY_CURRENT_LIMIT")
-            .describe("How much current the claw may draw from the battery. Protects the "
+            .describe(Resolved.currentLimitText("EndEffector/SupplyCurrentLimit",
+                    "How much current the claw may draw from the battery. Protects the "
                     + "battery and the breaker, not the motor. Takes effect the next time the "
-                    + "robot is disabled.")
+                    + "robot is disabled."))
             .build());
     private final LoggedTunableNumber statorCurrentLimit = new LoggedTunableNumber(
         TunableSpec.number("EndEffector/StatorCurrentLimit", Resolved.EndEffector.statorCurrentLimit())
@@ -96,23 +98,30 @@ public class EndEffector {
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("EndEffectorConstants.STATOR_CURRENT_LIMIT")
-            .describe("This is the number a claw actually squeezes at, because a claw holding "
+            .describe(Resolved.currentLimitText("EndEffector/StatorCurrentLimit",
+                    "This is the number a claw actually squeezes at, because a claw holding "
                     + "a piece is a stalled motor by definition. Lower it if the motor gets "
                     + "hot while just holding something. Takes effect the next time the robot "
-                    + "is disabled.")
+                    + "is disabled."))
             .build());
 
     public EndEffector(EndEffectorIO io) {
         this.io = io;
     }
 
+    @Override public String getName() { return "EndEffector"; }
+    @Override public void holdStill() { stop(); }
+    @Override public boolean isZeroLost() { return false; } // it counts no position
+    @Override public boolean isNearStowed() { return true; } // it only spins
+
+    @Override
     public void periodic() {
         io.updateInputs(inputs);
         Logger.processInputs("EndEffector", inputs);
         // Declared unsafeWhileEnabled, so these only ever report a change while
         // the robot is DISABLED; the edit is held until then. Re-applying a config
-        // does not command motion (safety contract rule 4).
-        if (supplyCurrentLimit.hasChanged() | statorCurrentLimit.hasChanged()) {
+        // does not command motion.
+        if (supplyCurrentLimit.hasChanged() | statorCurrentLimit.hasChanged() | inputs.restarted) {
             io.setCurrentLimits(supplyCurrentLimit.get(), statorCurrentLimit.get());
         }
         io.setDutyCycle(commandedSpeed);
@@ -121,6 +130,7 @@ public class EndEffector {
     public void intake() { setSpeed(intakeSpeed.get()); }
     public void hold() { setSpeed(holdSpeed.get()); }
     public void score() { setSpeed(scoreSpeed.get()); }
+    @Override
     public void stop() { setSpeed(0); }
 
     public void setSpeed(double dutyCycle) { commandedSpeed = dutyCycle; }
@@ -128,5 +138,6 @@ public class EndEffector {
     @AutoLogOutput(key = "EndEffector/CommandedSpeed")
     public double getCommandedSpeed() { return commandedSpeed; }
     public double getCurrent() { return inputs.supplyCurrentAmps; }
+    @Override
     public boolean isConnected() { return inputs.connected; }
 }

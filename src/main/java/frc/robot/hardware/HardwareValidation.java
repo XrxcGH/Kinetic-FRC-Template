@@ -43,7 +43,8 @@ public final class HardwareValidation {
     public record Problem(Level level, String field, String message) {
         @Override
         public String toString() {
-            return level + ": " + message;
+            String name = field.substring(field.lastIndexOf('.') + 1);
+            return level + ": " + message + (message.contains(name) ? "" : " Change " + field + ".");
         }
     }
 
@@ -85,8 +86,13 @@ public final class HardwareValidation {
 
     /** Checks a selection against its live ranges ({@link LiveRanges}), outside a real robot. */
     public static Result check(HardwareSelection s) {
+        return check(s, Derived.PATH_ACCELERATION);
+    }
+
+    /** {@link #check(HardwareSelection)} with another acceleration of the paths, so that a test has a fixed one. */
+    static Result check(HardwareSelection s, double pathAcceleration) {
         Resolved r = Resolved.of(s);
-        return check(r, LiveRanges.of(r), false);
+        return check(r, LiveRanges.of(r), false, pathAcceleration);
     }
 
     /**
@@ -96,11 +102,11 @@ public final class HardwareValidation {
      * @param real   true on a real robot, where simulation-only choices are errors
      */
     public static Result check(HardwareSelection s, List<LiveRange> ranges, boolean real) {
-        return check(Resolved.of(s), ranges, real);
+        return check(Resolved.of(s), ranges, real, Derived.PATH_ACCELERATION);
     }
 
     /** {@link #check(HardwareSelection, List, boolean)} on a selection already resolved, so it resolves once. */
-    private static Result check(Resolved r, List<LiveRange> ranges, boolean real) {
+    private static Result check(Resolved r, List<LiveRange> ranges, boolean real, double pathAcceleration) {
         HardwareSelection s = r.selection();
         List<Problem> out = new ArrayList<>();
         SwerveValues sw = r.swerve();
@@ -109,7 +115,7 @@ public final class HardwareValidation {
         checkAutoMotors(s, out, reported);
         checkSwerveHardware(s, sw, real, out, reported);
         checkVendorLibraries(s, sw, out);
-        checkSwerveValues(s, sw, out, reported);
+        checkSwerveValues(s, sw, out, reported, pathAcceleration);
         checkMechanisms(r, out, reported);
         checkIntakeFamilies(s, out);
         checkLiveRanges(r, ranges, out);
@@ -130,6 +136,17 @@ public final class HardwareValidation {
     }
 
     private static String fmt(double v) { return Resolved.fmt(v); }
+
+    /**
+     * {@link Derived#lowestSpeedForAutosMps}, rounded up to a number that {@link #fmt} prints whole, but never above the
+     * free speed: the check above refuses that.
+     */
+    private static double enoughForAutos(Resolved.SwerveValues sw, double currentLimit, double massKg,
+            double pathAcceleration) {
+        double enough = Derived.lowestSpeedForAutosMps(sw.driveDcMotor(1).withReduction(sw.driveGearRatio().value()),
+            currentLimit, sw.wheelRadiusMeters(), massKg, pathAcceleration);
+        return Math.min(Math.ceil(1000.0 * enough), Math.floor(1000.0 * sw.theoreticalMaxSpeedMps())) / 1000.0;
+    }
 
     // ------------------------------------------------------------------
 
@@ -255,6 +272,9 @@ public final class HardwareValidation {
         }
     }
 
+    /** A drive kV this far from the motor's datasheet number was probably typed for another robot. */
+    private static final double KV_SEED_FRACTION = 0.15;
+
     private static void need(HardwareSelection s, List<Problem> out, Set<String> seen, String field, String what,
             VendorLibrary lib) {
         if (lib != null && !s.vendorLibraries().contains(lib) && seen.add(what)) {
@@ -263,7 +283,7 @@ public final class HardwareValidation {
     }
 
     private static void checkSwerveValues(HardwareSelection s, SwerveValues sw, List<Problem> out,
-            Set<String> reported) {
+            Set<String> reported, double pathAcceleration) {
         SwerveModule module = s.swerveModule();
         SwerveInputs in = s.swerve();
 
@@ -308,12 +328,34 @@ public final class HardwareValidation {
             }
         }
 
+        // A kV is typed, so it does not follow a new motor or ratio by itself.
+        warnAboutKv(out, sw.driveKv(), " until you have measured your own with SysId.");
+
         // A typed max speed may sit below free speed (a measured value), never above it.
         Value speed = sw.maxLinearSpeedMps();
         if (speed.source() == Source.TYPED && Double.isFinite(sw.theoreticalMaxSpeedMps())
                 && speed.value() > sw.theoreticalMaxSpeedMps() * (1.0 + 1e-9)) {
             error(out, speed.field(), "MAX_LINEAR_SPEED_MPS " + fmt(speed.value()) + " is above the free speed "
                 + fmt(sw.theoreticalMaxSpeedMps()) + " for " + s.driveMotor() + " on " + s.moduleRatio() + ".");
+        }
+
+        // PathPlanner takes a typed speed below free speed for friction, and plans with the force that is left.
+        if (speed.source() == Source.TYPED && sw.driveMotor() != Motor.AUTO && sw.driveMotor().isDriveMotor()) {
+            Value limit = sw.driveCurrentLimit();
+            double enough = enoughForAutos(sw, limit.value(), in.robotMassKg(), pathAcceleration);
+            double usual = sw.driveMotor().currentLimits().swerveDrive();
+            // A higher limit does not repair a speed that is too low, so it is named only when somebody lowered it.
+            String orLimit = limit.value() < usual && speed.value()
+                    >= enoughForAutos(sw, usual, in.robotMassKg(), pathAcceleration)
+                ? ", or type DRIVE_CURRENT_LIMIT " + fmt(usual) + " A, this motor's default" : "";
+            if (speed.value() < enough) {
+                warn(out, speed.field(), "MAX_LINEAR_SPEED_MPS " + fmt(speed.value()) + " is so low for DRIVE_CURRENT_LIMIT "
+                    + fmt(limit.value()) + " A that PathPlanner cannot plan with " + fmt(pathAcceleration) + " m/s^2: it takes "
+                    + "the difference to the free speed " + fmt(sw.theoreticalMaxSpeedMps()) + " for friction. PathPlanner autos and "
+                    + "AutoAlign that accelerate about that fast will be slow, or not drive at all. Choreo plans its own paths, "
+                    + "but the robot never drives faster than this number. "
+                    + "Type AUTO, or at least " + fmt(enough) + orLimit + ".");
+            }
         }
 
         // Typed current limits may lower the family default, never exceed the family ceiling.
@@ -341,6 +383,15 @@ public final class HardwareValidation {
         if (moi.source() == Source.DERIVED) {
             warn(out, moi.field(), "ROBOT_MOI is the box estimate " + fmt(moi.value())
                 + "; measure it or use SysId.");
+        }
+    }
+
+    private static void warnAboutKv(List<Problem> out, Value kV, String until) {
+        if (kV.source() == Source.TYPED && kV.hasSeed()
+                && Math.abs(kV.value() - kV.derived()) > KV_SEED_FRACTION * kV.derived()) {
+            warn(out, kV.field(), kV.field() + " " + fmt(kV.value()) + " is more than "
+                + Math.round(KV_SEED_FRACTION * 100) + "% from " + fmt(kV.derived()) + ", the datasheet number for "
+                + kV.basis() + ". If you changed the motor or the ratio, type " + fmt(kV.derived()) + until);
         }
     }
 
@@ -410,6 +461,14 @@ public final class HardwareValidation {
                         + "; the profile cannot be followed.");
                 }
             }
+            // SHOOT needs it: with a wrong one the turret lags behind a moving aim, and the piece is held.
+            if (mv.name().equals("Turret")) {
+                warnAboutKv(out, mv.kV(), ", and raise or lower TurretConstants.kP by the same factor. Then tune both.");
+            }
+            // The flywheel runs almost on kV alone: with a wrong one it never gets to its speed, and nothing is fed.
+            if (mv.name().equals("Shooter")) {
+                warnAboutKv(out, mv.kV(), ". Then tune it until the flywheel turns at the speed that it is asked for.");
+            }
             if (mv.has(Quantity.STALL_CURRENT)) {
                 Value stall = mv.stallCurrent();
                 Value applied = mv.appliedCurrentLimit();
@@ -447,6 +506,10 @@ public final class HardwareValidation {
         }
     }
 
+    private static String cameraField(HardwareSelection s) {
+        return "VisionConstants." + (s.vision() == VisionBackend.PHOTONVISION ? "PHOTON_CAMERA_NAMES" : "LIMELIGHT_NAMES");
+    }
+
     private static void checkElectronics(HardwareSelection s, List<Problem> out) {
         List<String> cams = s.cameraNames();
         Set<String> seen = new HashSet<>();
@@ -458,10 +521,10 @@ public final class HardwareValidation {
         }
         if (!dupes.isEmpty()) {
             Collections.sort(dupes);
-            error(out, "VisionConstants.CAMERAS", "Camera names are duplicated: " + String.join(", ", dupes) + ".");
+            error(out, cameraField(s), "Camera names are duplicated: " + String.join(", ", dupes) + ".");
         }
         if (s.vision() != VisionBackend.NONE && cams.isEmpty()) {
-            warn(out, "VisionConstants.CAMERAS", "VISION = " + s.vision() + " but no camera is listed; "
+            warn(out, cameraField(s), "VISION = " + s.vision() + " but no camera is listed; "
                 + "vision will publish nothing. Add a camera or set VISION = NONE.");
         }
         if (s.leds() != LedBackend.NONE && s.ledStripLength() < 0) {

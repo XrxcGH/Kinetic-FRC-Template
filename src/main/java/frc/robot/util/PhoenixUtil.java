@@ -1,5 +1,6 @@
 package frc.robot.util;
 
+import com.ctre.phoenix6.hardware.ParentDevice;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
@@ -18,7 +19,7 @@ import edu.wpi.first.wpilibj.RobotBase;
  *
  * Usage in an IO constructor:
  * <pre>
- *   PhoenixUtil.tryUntilOk(5, () -> motor.getConfigurator().apply(config));
+ *   PhoenixUtil.tryUntilOk(5, "Arm motor", () -> motor.getConfigurator().apply(config));
  * </pre>
  */
 public final class PhoenixUtil {
@@ -27,14 +28,29 @@ public final class PhoenixUtil {
     /** Held so the license alerts stay raised for the whole run. */
     private static final List<Alert> LICENSE_ALERTS = new ArrayList<>();
 
-    /** Runs {@code command} until it returns an OK StatusCode or attempts run out. */
-    public static void tryUntilOk(int maxAttempts, Supplier<StatusCode> command) {
+    /** The same, and raises a lasting alert that names {@code device} when it never worked. */
+    public static boolean tryUntilOk(int maxAttempts, String device, Supplier<StatusCode> command) {
+        boolean ok = tryUntilOk(maxAttempts, command);
+        if (!ok) {
+            ConfigProblems.report(device);
+        }
+        return ok;
+    }
+
+    /** Runs {@code command} until it returns an OK StatusCode or attempts run out. False means it never worked. */
+    public static boolean tryUntilOk(int maxAttempts, Supplier<StatusCode> command) {
         for (int i = 0; i < maxAttempts; i++) {
             if (command.get().isOK()) {
-                return;
+                return true;
             }
         }
         System.err.println("[PhoenixUtil] config did not apply cleanly after " + maxAttempts + " attempts");
+        return false;
+    }
+
+    /** True once after a device lost power and came back. It then forgot its position. */
+    public static boolean restarted(ParentDevice device) {
+        return RobotBase.isReal() && device.hasResetOccurred();
     }
 
     /**

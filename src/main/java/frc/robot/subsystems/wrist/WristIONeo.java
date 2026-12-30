@@ -1,5 +1,6 @@
 package frc.robot.subsystems.wrist;
 
+import com.revrobotics.REVLibError;
 import com.revrobotics.PersistMode;
 import com.revrobotics.RelativeEncoder;
 import com.revrobotics.ResetMode;
@@ -54,6 +55,7 @@ public class WristIONeo implements WristIO {
             .idleMode(IdleMode.kBrake)
             .smartCurrentLimit((int) Math.round(Resolved.Wrist.supplyCurrentLimit()))
             .voltageCompensation(12.0);
+        config.signals.warningsPeriodMs(SparkUtil.RESTART_REPORT_MS);
         config.encoder
             .positionConversionFactor(DEGREES_PER_MOTOR_ROTATION)
             .velocityConversionFactor(DEGREES_PER_MOTOR_ROTATION / 60.0);
@@ -67,15 +69,16 @@ public class WristIONeo implements WristIO {
         config.softLimit
             .forwardSoftLimit(WristConstants.MAX_ANGLE).forwardSoftLimitEnabled(true)
             .reverseSoftLimit(WristConstants.MIN_ANGLE).reverseSoftLimitEnabled(true);
-        SparkUtil.tryUntilOk(5, () ->
+        SparkUtil.tryUntilOk(5, "Wrist motor " + motor.getDeviceId(), () ->
             motor.configure(config, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters));
 
         encoder = motor.getEncoder();
         controller = motor.getClosedLoopController();
         // A Spark MAX keeps its encoder position across a code redeploy - see BootSeed.
-        if (BootSeed.isFreshPowerCycle("Wrist", encoder.getPosition(),
-                Constants.REDEPLOY_DETECT_DEG, "deg")) {
-            encoder.setPosition(WristConstants.START_ANGLE);
+        BootSeed.Zero zero = BootSeed.spark(NAME, motor.getDeviceId(), WristConstants.INVERTED,
+            WristConstants.START_ANGLE, DEGREES_PER_MOTOR_ROTATION, Constants.REDEPLOY_DETECT_DEG, "deg");
+        if (BootSeed.isFreshPowerCycle(zero, BootSeed.firstReading(motor, encoder))
+                && BootSeed.writeStart(NAME, () -> encoder.setPosition(WristConstants.START_ANGLE) == REVLibError.kOk)) {
             System.out.println("[Wrist] Boot: encoder seeded to START_ANGLE ("
                 + WristConstants.START_ANGLE + " deg) - the wrist must be resting on its hard stop.");
         }
@@ -114,6 +117,8 @@ public class WristIONeo implements WristIO {
                 RobotController.getBatteryVoltage(), Constants.LOOP_PERIOD_SECS);
         }
         inputs.connected = sim != null || motor.getBusVoltage() > 4.0;
+        inputs.restarted = SparkUtil.restarted(motor);
+        inputs.noZeroAtBoot = BootSeed.gaveNoPosition(NAME);
         inputs.positionDeg = encoder.getPosition();
         inputs.velocityDegPerSec = encoder.getVelocity();
         inputs.appliedVolts = motor.getAppliedOutput() * motor.getBusVoltage();
@@ -134,7 +139,7 @@ public class WristIONeo implements WristIO {
         kGVolts = kG;
         SparkMaxConfig config = new SparkMaxConfig();
         applyGains(config, kP, kI, kD, kS, kV);
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Wrist motor " + motor.getDeviceId(), () ->
             motor.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }
 
@@ -144,7 +149,7 @@ public class WristIONeo implements WristIO {
         config.closedLoop.maxMotion
             .cruiseVelocity(maxVelocityDegPerSec)
             .maxAcceleration(maxAccelDegPerSec2);
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Wrist motor " + motor.getDeviceId(), () ->
             motor.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }
 
@@ -152,7 +157,7 @@ public class WristIONeo implements WristIO {
     public void setProfileTolerance(double toleranceDegrees) {
         SparkMaxConfig config = new SparkMaxConfig();
         config.closedLoop.maxMotion.allowedProfileError(toleranceDegrees);
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Wrist motor " + motor.getDeviceId(), () ->
             motor.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }
 
@@ -164,7 +169,7 @@ public class WristIONeo implements WristIO {
         // 30 A). The stator value is for the TalonFX IOs and is not applied here.
         SparkMaxConfig config = new SparkMaxConfig();
         config.smartCurrentLimit((int) Math.round(supplyAmps));
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Wrist motor " + motor.getDeviceId(), () ->
             motor.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }
 
@@ -174,7 +179,7 @@ public class WristIONeo implements WristIO {
         config.softLimit
             .forwardSoftLimit(maxDegrees).forwardSoftLimitEnabled(true)
             .reverseSoftLimit(minDegrees).reverseSoftLimitEnabled(true);
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Wrist motor " + motor.getDeviceId(), () ->
             motor.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }
 

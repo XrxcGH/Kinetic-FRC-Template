@@ -5,9 +5,15 @@ import org.littletonrobotics.junction.AutoLog;
 /** Hardware-abstraction layer for the {@link Wrist}. See {@code arm.ArmIO} for the pattern. */
 public interface WristIO {
 
+    /** Its name in BootSeed and ZeroWatch. A copy of this mechanism needs another one, here only. */
+    String NAME = "Wrist";
+
     @AutoLog
     class WristIOInputs {
         public boolean connected = false;
+        public boolean restarted = false; // it lost power and came back
+        public boolean noZeroAtBoot = false; // its position at startup could not be trusted, see BootSeed
+        public double readTimeSec = 0.0; // when these values were read; the subsystem sets it
         public double positionDeg = 0.0;
         public double velocityDegPerSec = 0.0;
         public double appliedVolts = 0.0;

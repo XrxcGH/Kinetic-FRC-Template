@@ -15,6 +15,7 @@ public interface GyroIO {
     @AutoLog
     class GyroIOInputs {
         public boolean connected = false;
+        public boolean restarted = false; // it lost power and came back, so its yaw starts at 0 again
         public Rotation2d yawPosition = new Rotation2d();
         public double yawVelocityRadPerSec = 0.0;
 
@@ -24,7 +25,4 @@ public interface GyroIO {
     }
 
     default void updateInputs(GyroIOInputs inputs) {}
-
-    /** Re-zero the yaw to the given heading (degrees). */
-    default void setYaw(double degrees) {}
 }

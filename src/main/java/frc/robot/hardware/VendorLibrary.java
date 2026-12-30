@@ -7,7 +7,7 @@ package frc.robot.hardware;
  *
  * <p>Presence is checked by class name, without loading or initializing the
  * class, so nothing in this package imports a vendor. When the vendor fence
- * lands (design step B14) the marker becomes each vendor's provider class.
+ * lands, the marker becomes each vendor's provider class.
  */
 public enum VendorLibrary {
     PHOENIX6("Phoenix6", "com.ctre.phoenix6.hardware.TalonFX"),

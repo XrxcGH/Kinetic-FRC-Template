@@ -20,6 +20,7 @@ public interface ModuleIO {
     @AutoLog
     class ModuleIOInputs {
         public boolean driveConnected = false;
+        public boolean driveRestarted = false; // it lost power and came back, so it counts from 0 again
         public double drivePositionRad = 0.0;
         public double driveVelocityRadPerSec = 0.0;
         public double driveAppliedVolts = 0.0;
@@ -36,6 +37,12 @@ public interface ModuleIO {
         // its positive output turns it (not the absolute encoder). Read by the
         // swerve calibration routine to measure the steer inversion.
         public double turnMotorPositionRad = 0.0;
+
+        // Why this module must not drive (a setting that did not reach a device,
+        // or a steering angle nobody knows), or "". Swerve refuses to drive then.
+        public String problem = "";
+        // The steer motor restarted and has no angle yet. Only this module gets no power then.
+        public boolean steerLost = false;
 
         // High-frequency odometry samples for this loop (one entry per sample).
         public double[] odometryTimestamps = new double[0];
@@ -95,4 +102,7 @@ public interface ModuleIO {
      * runs with when it finishes or stops. Never called while enabled.
      */
     default void setCalibration(double encoderOffsetRotations, boolean driveInverted, boolean turnInverted) {}
+
+    /** True while the calibration routine compares the steer motor with the encoder, so neither may be re-seeded. */
+    default void setMeasuring(boolean measuring) {}
 }

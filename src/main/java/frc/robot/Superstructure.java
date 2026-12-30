@@ -1,11 +1,16 @@
 package frc.robot;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
 import org.littletonrobotics.junction.AutoLogOutput;
 
 import edu.wpi.first.math.filter.LinearFilter;
 import edu.wpi.first.math.geometry.Pose2d;
 import edu.wpi.first.math.geometry.Translation2d;
 import edu.wpi.first.math.kinematics.ChassisSpeeds;
+import edu.wpi.first.wpilibj.DriverStation;
 import edu.wpi.first.wpilibj.Timer;
 
 import frc.robot.Constants.ArmConstants;
@@ -13,6 +18,7 @@ import frc.robot.Constants.ElevatorConstants;
 import frc.robot.Constants.IntakeConstants;
 import frc.robot.Constants.ShooterConstants;
 import frc.robot.Constants.WristConstants;
+import frc.robot.subsystems.Mechanism;
 import frc.robot.subsystems.arm.Arm;
 import frc.robot.subsystems.climber.Climber;
 import frc.robot.subsystems.elevator.Elevator;
@@ -43,6 +49,7 @@ import frc.robot.util.AllianceFlipUtil;
 public class Superstructure {
 
     public enum SuperState {
+        START,       // just enabled: everything stays where it is until the first button or auto action
         IDLE,        // everything stowed / stopped
         INTAKE,      // deploy + run rollers (operator presses HOLD when captured*)
         HOLD,        // piece secured, everything stowed
@@ -59,6 +66,7 @@ public class Superstructure {
     }
 
     private final Swerve swerve;
+    private final List<Mechanism> mechanisms;
     private final Elevator elevator;
     private final Arm arm;
     private final Wrist wrist;
@@ -78,7 +86,7 @@ public class Superstructure {
         ShooterConstants.LAUNCH_HEIGHT_METERS,
         ShooterConstants.RELEASE_LATENCY_SEC);
 
-    private SuperState state = SuperState.IDLE;
+    private SuperState state = SuperState.START;
     private SuperState prevState = null; // last state applied; null until the first loop
     private double manualElevator = 0.0;
     private double manualArm = 0.0;
@@ -102,9 +110,11 @@ public class Superstructure {
     private AimingCalculator.ShotParameters lastShot =
         new AimingCalculator.ShotParameters(0, 0, 0, 0, false);
 
-    public Superstructure(Swerve swerve, Elevator elevator, Arm arm, Wrist wrist, Turret turret,
-            Shooter shooter, Intake intake, Indexer indexer, EndEffector endEffector, Climber climber) {
+    /** @param mechanisms every mechanism, also the ones that are named one by one here */
+    public Superstructure(Swerve swerve, List<Mechanism> mechanisms, Elevator elevator, Arm arm, Wrist wrist,
+            Turret turret, Shooter shooter, Intake intake, Indexer indexer, EndEffector endEffector, Climber climber) {
         this.swerve = swerve;
+        this.mechanisms = mechanisms;
         this.elevator = elevator;
         this.arm = arm;
         this.wrist = wrist;
@@ -125,20 +135,12 @@ public class Superstructure {
 
     /**
      * Operator-held release for the SCORE_* states (X button while scoring): the
-     * end effector spits the piece while held, and only once the elevator and arm
-     * have actually reached the scoring pose. Without this, a piece could never
+     * end effector spits the piece while held, and only once the elevator, arm,
+     * and wrist have actually reached the scoring pose. Without this, a piece could never
      * leave the robot from a score state.
      */
     public void setScoreRelease(boolean release) { scoreRelease = release; }
     private boolean scoreRelease = false;
-
-    /**
-     * Re-arms the state-entry latch so on-entry actions (e.g. the climber hold
-     * capture in IDLE) fire again on the next loop. Called on disable: without
-     * this, disabling while ALREADY in IDLE would leave the climber in neutral
-     * for the rest of the match (the entry event was consumed long ago).
-     */
-    public void resetStateEntry() { prevState = null; }
 
     @AutoLogOutput(key = "Superstructure/State")
     public SuperState getState() { return state; }
@@ -168,6 +170,15 @@ public class Superstructure {
     private void applyState(SuperState s, boolean onEntry) {
         // TEST: hands-off - SysId / characterization commands own the actuators.
         if (s == SuperState.TEST) {
+            return;
+        }
+        // START: somebody may have moved a mechanism by hand while the robot was
+        // disabled, and must not get a finger caught when it is enabled. So the
+        // targets follow the mechanisms until the robot is enabled, and stay there.
+        if (s == SuperState.START) {
+            if (onEntry || DriverStation.isDisabled()) {
+                holdStill();
+            }
             return;
         }
 
@@ -260,6 +271,25 @@ public class Superstructure {
     }
 
     /**
+     * The mechanisms that are not near their stowed position and that HOLD and IDLE would
+     * stow. Not the climber: they leave it where it is, so the Dashboard has its own alert for it.
+     */
+    public List<String> notStowed() {
+        List<String> names = new ArrayList<>();
+        for (Mechanism mechanism : mechanisms) {
+            if (!mechanism.isNearStowed()) {
+                names.add(mechanism.getName().toLowerCase(Locale.ROOT));
+            }
+        }
+        return names;
+    }
+
+    /** Every mechanism stays where it is now, held against gravity, and everything that spins stops. */
+    public void holdStill() {
+        mechanisms.forEach(Mechanism::holdStill);
+    }
+
+    /**
      * The gate that decides whether a ball may be fed. Four questions, and all
      * four have to be yes.
      *
@@ -308,7 +338,7 @@ public class Superstructure {
         wrist.setGoal(WristConstants.Preset.SCORE);
         // Release gate: the operator holds X (see RobotContainer) AND the
         // mechanisms have arrived - otherwise the default hold keeps the piece.
-        if (scoreRelease && elevator.isAtTarget() && arm.isAtTarget()) {
+        if (scoreRelease && elevator.isAtTarget() && arm.isAtTarget() && wrist.isAtTarget()) {
             endEffector.score();
         }
     }

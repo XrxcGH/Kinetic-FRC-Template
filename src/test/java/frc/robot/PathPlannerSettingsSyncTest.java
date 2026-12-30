@@ -57,6 +57,14 @@ class PathPlannerSettingsSyncTest {
         return m.group(1);
     }
 
+    /** This one is yours: PathPlanner writes it, and the build does not. */
+    @Test
+    void theBootCheckKnowsTheAccelerationOfThePaths() throws Exception {
+        assertEquals(jsonNumber(settingsJson(), "defaultMaxAccel"), Derived.PATH_ACCELERATION, 1e-9,
+            "you changed the default acceleration in PathPlanner. Type the same number for PATH_ACCELERATION in"
+                + " hardware/Derived.java: the boot check for a typed MAX_LINEAR_SPEED_MPS uses it");
+    }
+
     @Test
     void settingsJsonAgreesWithSwerveConstants() throws Exception {
         String json = settingsJson();

@@ -1,5 +1,7 @@
 package frc.robot.hardware;
 
+import edu.wpi.first.math.system.plant.DCMotor;
+
 import frc.robot.Constants;
 
 /**
@@ -33,6 +35,10 @@ public final class Derived {
      */
     public static final double STALL_FRACTION = 0.75;
 
+    /** What PathPlanner may plan with in the paths of the template, m/s^2: "defaultMaxAccel" in its settings.json. A test
+     *  compares the two. */
+    public static final double PATH_ACCELERATION = 4.0;
+
     /** Phoenix signal rate on a CANivore (CAN FD), Hz. */
     public static final double ODOMETRY_HZ_CANIVORE = 250.0;
 
@@ -63,7 +69,7 @@ public final class Derived {
     /**
      * True when the speed math uses the FOC curve: Phoenix Pro is licensed and
      * the motor is a TalonFX motor with an FOC curve. The TalonFX IOs request
-     * FOC under the same condition (design steps B5 and B6), so the math and
+     * FOC under the same condition, so the math and
      * the motors always agree.
      */
     public static boolean usesFoc(boolean phoenixPro, Motor motor) {
@@ -120,6 +126,20 @@ public final class Derived {
     /** Theoretical free speed at the wheel, m/s: {@code f / G * pi * d}. */
     public static double maxLinearSpeedMps(Motor drive, boolean foc, double driveRatio, double wheelDiameterMeters) {
         return drive.freeSpeedRps(foc) / driveRatio * Math.PI * wheelDiameterMeters;
+    }
+
+    /**
+     * The lowest typed top speed with which PathPlanner still plans full autos, m/s. It takes the difference to the free
+     * speed for friction: the torque that the motor makes at the typed speed with 12 V is lost, and the rest of the torque
+     * at the current limit must be enough for {@code pathAcceleration} ({@link #PATH_ACCELERATION} on the
+     * robot). A robot that is too weak for that may lose a quarter of its torque, so a measured speed just below the free
+     * speed does not warn.
+     */
+    public static double lowestSpeedForAutosMps(DCMotor atTheWheel, double currentLimit, double wheelRadiusMeters,
+            double massKg, double pathAcceleration) {
+        double torque = atTheWheel.getTorque(currentLimit);
+        double needed = Math.min(massKg / 4.0 * pathAcceleration * wheelRadiusMeters, 0.75 * torque);
+        return atTheWheel.getSpeed(torque - needed, NOMINAL_VOLTAGE) * wheelRadiusMeters;
     }
 
     /**

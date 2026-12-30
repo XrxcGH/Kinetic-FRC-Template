@@ -8,8 +8,11 @@ import edu.wpi.first.wpilibj.Timer;
 import frc.robot.Constants.IntakeConstants;
 import frc.robot.hardware.LiveRanges;
 import frc.robot.hardware.Resolved;
+import frc.robot.subsystems.Mechanism;
 import frc.robot.util.LoggedTunableNumber;
+import frc.robot.util.TravelLimits;
 import frc.robot.util.TunableSpec;
+import frc.robot.util.ZeroWatch;
 
 /**
  * EXAMPLE MECHANISM (state-based + AdvantageKit IO): a deploy-and-roll intake, a
@@ -17,12 +20,13 @@ import frc.robot.util.TunableSpec;
  * detection is NOT owned here - wire a sensor from the {@link frc.robot.Sensors}
  * catalog into the {@link frc.robot.Superstructure}.
  */
-public class Intake {
+public class Intake implements Mechanism {
 
     private final IntakeIO io;
     private final IntakeIOInputsAutoLogged inputs = new IntakeIOInputsAutoLogged();
 
     private boolean pivotActive = false;
+    private final ZeroWatch zero = new ZeroWatch(IntakeIO.NAME);
     private double pivotTargetDegrees = IntakeConstants.PIVOT_START_ANGLE;
     private double rollerSpeed = 0.0;
 
@@ -54,7 +58,7 @@ public class Intake {
     // two constants itself and passes the number to setRollerSpeed, so a live
     // knob here would be a control that moved nothing - which is worse than no
     // control at all. Publishing them means the Superstructure calling a named
-    // method instead, and the Superstructure is outside this pass.
+    // method instead.
     // ------------------------------------------------------------------
     private static final String GROUP = "Picking up game pieces";
 
@@ -188,8 +192,8 @@ public class Intake {
             .step(1.0)
             .constant("IntakeConstants.ROLLER_STALL_CURRENT_AMPS")
             .describe("How hard the roller has to be straining before the robot calls it a "
-                    + "jam. Keep it BELOW the roller motor current limit with room to spare, "
-                    + "because a real jam pins at that limit. Lower it if jams are not being "
+                    + "jam. Keep it BELOW " + Resolved.IntakeRoller.appliedCurrentLimitKey()
+                    + " with room to spare, because a real jam pins at that limit. Lower it if jams are not being "
                     + "noticed; raise it if the intake reverses when nothing is stuck.")
             .build());
     private final LoggedTunableNumber stallVelocityRps = new LoggedTunableNumber(
@@ -241,7 +245,7 @@ public class Intake {
                     + "spends too long spitting pieces back out.")
             .build());
 
-    // ---- Frozen while the robot is enabled (safety contract rule 3) ----
+    // ---- Frozen while the robot is enabled ----
     private final LoggedTunableNumber pivotSupplyCurrentLimit = new LoggedTunableNumber(
         TunableSpec.number("Intake/PivotSupplyCurrentLimit", Resolved.IntakePivot.supplyCurrentLimit())
             .label("Intake arm: battery current limit")
@@ -251,9 +255,10 @@ public class Intake {
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("IntakeConstants.PIVOT_SUPPLY_CURRENT_LIMIT")
-            .describe("How much current the intake arm may draw from the battery. Protects the "
+            .describe(Resolved.currentLimitText("Intake/PivotSupplyCurrentLimit",
+                    "How much current the intake arm may draw from the battery. Protects the "
                     + "battery and the breaker, not the motor. Takes effect the next time the "
-                    + "robot is disabled.")
+                    + "robot is disabled."))
             .build());
     private final LoggedTunableNumber pivotStatorCurrentLimit = new LoggedTunableNumber(
         TunableSpec.number("Intake/PivotStatorCurrentLimit", Resolved.IntakePivot.statorCurrentLimit())
@@ -264,9 +269,10 @@ public class Intake {
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("IntakeConstants.PIVOT_STATOR_CURRENT_LIMIT")
-            .describe("The limit that protects the arm motor when it drives into a hard stop, "
+            .describe(Resolved.currentLimitText("Intake/PivotStatorCurrentLimit",
+                    "The limit that protects the arm motor when it drives into a hard stop, "
                     + "which this mechanism does at both ends of its travel every cycle. Takes "
-                    + "effect the next time the robot is disabled.")
+                    + "effect the next time the robot is disabled."))
             .build());
     private final LoggedTunableNumber rollerSupplyCurrentLimit = new LoggedTunableNumber(
         TunableSpec.number("Intake/RollerSupplyCurrentLimit", Resolved.IntakeRoller.supplyCurrentLimit())
@@ -277,9 +283,10 @@ public class Intake {
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("IntakeConstants.ROLLER_SUPPLY_CURRENT_LIMIT")
-            .describe("How much current the roller may draw from the battery. Protects the "
+            .describe(Resolved.currentLimitText("Intake/RollerSupplyCurrentLimit",
+                    "How much current the roller may draw from the battery. Protects the "
                     + "battery and the breaker, not the motor. Takes effect the next time the "
-                    + "robot is disabled.")
+                    + "robot is disabled."))
             .build());
     private final LoggedTunableNumber rollerStatorCurrentLimit = new LoggedTunableNumber(
         TunableSpec.number("Intake/RollerStatorCurrentLimit", Resolved.IntakeRoller.statorCurrentLimit())
@@ -290,10 +297,11 @@ public class Intake {
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("IntakeConstants.ROLLER_STATOR_CURRENT_LIMIT")
-            .describe("The number a jammed roller pins at, so it protects the motor AND sets "
+            .describe(Resolved.currentLimitText("Intake/RollerStatorCurrentLimit",
+                    "The number a jammed roller pins at, so it protects the motor AND sets "
                     + "the ceiling the jam detector works under. If you change it, move the "
                     + "\"current that means jammed\" knob to match, keeping that one lower. "
-                    + "Takes effect the next time the robot is disabled.")
+                    + "Takes effect the next time the robot is disabled."))
             .build());
     private final LoggedTunableNumber pivotMinAngle = new LoggedTunableNumber(
         TunableSpec.number("Intake/PivotMinAngle", IntakeConstants.PIVOT_MIN_ANGLE)
@@ -320,6 +328,7 @@ public class Intake {
                     + "intake physically clears the bumpers before you widen it. Takes effect "
                     + "the next time the robot is disabled.")
             .build());
+    private final TravelLimits travel = new TravelLimits("Intake", pivotMinAngle, pivotMaxAngle);
 
     /** One pivot angle, bounded by the shipped travel. */
     private static LoggedTunableNumber presetAngle(
@@ -331,6 +340,7 @@ public class Intake {
                 .unit("degrees")
                 .range(IntakeConstants.PIVOT_MIN_ANGLE, IntakeConstants.PIVOT_MAX_ANGLE)
                 .step(0.5)
+                .unsafeWhileEnabled() // the state machine asks for it every loop, so an edit would move it
                 .constant("IntakeConstants." + constantName)
                 .describe(description)
                 .build());
@@ -340,37 +350,54 @@ public class Intake {
         this.io = io;
     }
 
+    @Override public String getName() { return "Intake"; }
+
+    @Override
+    public void holdStill() {
+        holdCurrentPivotAngle();
+        setRollerSpeed(0);
+    }
+
+    @Override
     public void periodic() {
         io.updateInputs(inputs);
+        inputs.readTimeSec = Timer.getFPGATimestamp();
         Logger.processInputs("Intake", inputs);
+        zero.update(inputs.pivotConnected, inputs.pivotRestarted, inputs.noZeroAtBoot, inputs.pivotPositionDeg,
+            inputs.pivotVelocityDegPerSec, travel.length(), inputs.readTimeSec);
 
         // Non-short-circuit OR so every tunable's change edge is consumed each loop.
-        if (pivotKP.hasChanged() | pivotKI.hasChanged() | pivotKD.hasChanged() | pivotKG.hasChanged()) {
+        // A SPARK that lost power has forgotten the live values, so "restarted" sends them all again.
+        if (pivotKP.hasChanged() | pivotKI.hasChanged() | pivotKD.hasChanged() | pivotKG.hasChanged()
+                | inputs.pivotRestarted) {
             io.setPivotGains(pivotKP.get(), pivotKI.get(), pivotKD.get(), pivotKG.get());
         }
-        if (pivotMaxVelocity.hasChanged() | pivotMaxAcceleration.hasChanged()) {
+        if (pivotMaxVelocity.hasChanged() | pivotMaxAcceleration.hasChanged() | inputs.pivotRestarted) {
             io.setPivotMotionProfile(pivotMaxVelocity.get(), pivotMaxAcceleration.get());
         }
-        if (pivotProfileTolerance.hasChanged()) {
+        if (pivotProfileTolerance.hasChanged() | inputs.pivotRestarted) {
             io.setPivotProfileTolerance(pivotProfileTolerance.get());
         }
         // Declared unsafeWhileEnabled, so these only ever report a change while
         // the robot is DISABLED; the edit is held until then. Re-applying a config
-        // does not command motion (safety contract rule 4).
+        // does not command motion.
         if (pivotSupplyCurrentLimit.hasChanged() | pivotStatorCurrentLimit.hasChanged()
-                | rollerSupplyCurrentLimit.hasChanged() | rollerStatorCurrentLimit.hasChanged()) {
+                | rollerSupplyCurrentLimit.hasChanged() | rollerStatorCurrentLimit.hasChanged()
+                | inputs.pivotRestarted | inputs.rollerRestarted) {
             io.setCurrentLimits(pivotSupplyCurrentLimit.get(), pivotStatorCurrentLimit.get(),
                 rollerSupplyCurrentLimit.get(), rollerStatorCurrentLimit.get());
         }
-        if (pivotMinAngle.hasChanged() | pivotMaxAngle.hasChanged()) {
-            io.setPivotSoftLimits(pivotMinAngle.get(), pivotMaxAngle.get());
+        if (travel.hasChanged()) {
+            io.setPivotSoftLimits(travel.min(), travel.max());
             // Pull the standing target back into the new travel, or the pivot
             // would keep asking for an angle the controller now refuses and never
             // report "at target" again.
             pivotTargetDegrees = clampToTravel(pivotTargetDegrees);
+        } else if (inputs.pivotRestarted) {
+            io.setPivotSoftLimits(travel.min(), travel.max());
         }
 
-        if (pivotActive) {
+        if (pivotActive && !zero.isLost()) {
             io.setPivotAngle(pivotTargetDegrees);
         } else {
             io.setPivotNeutral();
@@ -411,6 +438,9 @@ public class Intake {
         jammed = stallStartTime >= 0.0
             && now - stallStartTime >= stallDebounceSec.get();
 
+        if (!intaking) {
+            unjamming = false; // somebody asked for something else, so do that at once
+        }
         if (unjamming) {
             if (now - unjamStartTime >= unjamDurationSec.get()) {
                 unjamming = false;
@@ -431,6 +461,18 @@ public class Intake {
     public void deploy() { setPivotAngle(deployedAngle.get()); }
     public void retract() { setPivotAngle(retractedAngle.get()); }
 
+    /** Holds exactly here, also when it was pushed past a soft limit by hand: holding must not move it. */
+    public void holdCurrentPivotAngle() {
+        pivotTargetDegrees = getPivotAngleDegrees();
+        pivotActive = true;
+    }
+
+    /** True within a tenth of its travel from the stowed position. */
+    @Override
+    public boolean isNearStowed() {
+        return Math.abs(getPivotAngleDegrees() - retractedAngle.get()) <= 0.1 * travel.length();
+    }
+
     public void setPivotAngle(double degrees) {
         pivotTargetDegrees = clampToTravel(degrees);
         pivotActive = true;
@@ -438,11 +480,12 @@ public class Intake {
 
     /** The travel bounds, which are themselves live (and frozen while enabled). */
     private double clampToTravel(double degrees) {
-        return Math.max(pivotMinAngle.get(), Math.min(pivotMaxAngle.get(), degrees));
+        return travel.clamp(degrees);
     }
 
     public void setRollerSpeed(double dutyCycle) { rollerSpeed = dutyCycle; }
 
+    @Override
     public void stop() {
         pivotActive = false;
         rollerSpeed = 0.0;
@@ -457,7 +500,11 @@ public class Intake {
 
     public double getPivotAngleDegrees() { return inputs.pivotPositionDeg; }
     public double getRollerCurrent() { return inputs.rollerSupplyCurrentAmps; }
+    @Override
     public boolean isConnected() { return inputs.pivotConnected && inputs.rollerConnected; }
+    /** True after its motor controller restarted and forgot the position. */
+    @Override
+    public boolean isZeroLost() { return zero.isLost(); }
 
     @AutoLogOutput(key = "Intake/PivotTargetDeg")
     public double getPivotTargetDegrees() { return pivotTargetDegrees; }

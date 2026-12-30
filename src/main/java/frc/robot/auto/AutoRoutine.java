@@ -24,8 +24,10 @@ import edu.wpi.first.wpilibj2.command.Commands;
  *   action: Aim
  *   action: Shoot
  *   action: Wait(0.5)
- *   choreo: Demo
  * </pre>
+ *
+ * <p>A Choreo trajectory is {@code choreo: Demo}. Each path starts where the one
+ * before it ends (see {@link PathJoins}).
  *
  * <p>It is text, one step per line, rather than JSON, because the person editing
  * it is standing in a pit with a laptop and a text box. A line they can read out
@@ -36,14 +38,16 @@ import edu.wpi.first.wpilibj2.command.Commands;
  * <h2>Validated while DISABLED, before anything runs</h2>
  * {@link #compile} resolves every name against {@link AutoCatalog} and loads
  * every path file. A misspelled step, a path that was deleted from the deploy
- * directory, a path that will not parse, an action given the wrong number of
- * numbers, or an empty routine are all reported on the dashboard while the robot
- * is still sitting still. An auto that fails silently at second three of a match
- * is the worst possible outcome, and it is the thing this pass exists to prevent.
+ * directory, a path that will not parse, two paths that do not join, an action
+ * given the wrong number of numbers, or an empty routine are all reported on the
+ * dashboard while the robot is still sitting still. An auto that fails silently at
+ * second three of a match is the worst possible outcome, and it is the thing this
+ * check exists to prevent.
  *
- * <p>Compiling touches nothing but files and strings. It builds no command, and
- * it schedules nothing. See {@link #toCommand()} for the one place a command is
- * made, and {@code Robot.autonomousInit} for the one place it is ever scheduled.
+ * <p>Compiling schedules nothing. It builds each action once, only to ask whether
+ * it drives, and throws it away. See {@link #toCommand()} for the one place the
+ * routine's command is made, and {@code Robot.autonomousInit} for the one place it
+ * is ever scheduled.
  */
 public final class AutoRoutine {
 
@@ -58,7 +62,7 @@ public final class AutoRoutine {
     /**
      * The most steps one routine may have.
      *
-     * <p>Autonomous is fifteen seconds long. Thirty-two steps is already more than
+     * <p>Autonomous is twenty seconds long. Thirty-two steps is already more than
      * anybody can drive in that time, so this is not a limit a real routine meets;
      * it is a limit that keeps a pasted novel, a client bug, or a stuck key from
      * turning into a validation pass that loads a thousand path files every time
@@ -127,7 +131,37 @@ public final class AutoRoutine {
                 validate(step, catalog, problems, warnings);
             }
         }
+        if (problems.isEmpty()) {
+            checkJoins(steps, catalog, problems);
+        }
         return new AutoRoutine(source, catalog, steps, problems, warnings);
+    }
+
+    /** Each path must start where the path before it ends, unless an action between them drives. */
+    private static void checkJoins(List<AutoStep> steps, AutoCatalog catalog, List<String> problems) {
+        PathPlannerPath last = null;
+        for (AutoStep step : steps) {
+            boolean drives;
+            try { // building it runs nothing, and finds here what would stop the routine at the start of the match
+                drives = PathJoins.drives(step.path() == null ? catalog.action(step.name()).build(step.params())
+                    : AutoBuilder.isConfigured() ? AutoBuilder.followPath(step.path()) : Commands.none());
+            } catch (RuntimeException ex) {
+                problems.add("line " + step.line() + ": '" + step.name() + "' cannot be built (" + ex.getMessage() + ")");
+                last = null;
+                continue;
+            }
+            if (step.path() == null) {
+                last = drives ? null : last;
+                continue;
+            }
+            for (String problem : new String[] {
+                    last == null ? "" : PathJoins.problem(last, step.path()), PathJoins.noTime(step.path())}) {
+                if (!problem.isEmpty()) {
+                    problems.add("line " + step.line() + ": " + problem);
+                }
+            }
+            last = step.path();
+        }
     }
 
     private static void parseLine(String rawLine, int line, List<AutoStep> steps,
@@ -300,7 +334,7 @@ public final class AutoRoutine {
      * step names something this robot has.
      *
      * <p>An EMPTY routine is deliberately not valid. A routine with no steps that
-     * "ran" would leave the robot sitting still for fifteen seconds with nothing
+     * "ran" would leave the robot sitting still for the whole autonomous with nothing
      * anywhere saying why, which is exactly the silent failure this design refuses.
      */
     public boolean isValid() {

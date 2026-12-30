@@ -21,7 +21,7 @@ import frc.robot.hardware.Resolved.Source;
 import frc.robot.hardware.Resolved.Value;
 
 /**
- * The override rule (backends design 2.6, with U6): a typed value wins and
+ * The override rule: a typed value wins and
  * says so, AUTO resolves to the derived value and says so, a typed ratio more
  * than 5% from the catalog's is reported with both numbers, a kV never
  * derives and carries its datasheet seed as information only, and nothing
@@ -85,8 +85,8 @@ class OverrideRuleTest {
     }
 
     @Test
-    void theShippedRobotRecordsEverySource() {
-        Resolved r = Resolved.shipped();
+    void theRobotRecordsEverySource() {
+        Resolved r = ReferenceRobot.resolved();
         Map<String, String> meta = r.metadata();
         assertEquals("KRAKEN_X60", meta.get("Hardware/DriveMotor"));
         assertTrue(meta.get("Hardware/SteerMotor").startsWith("KRAKEN_X60 (AUTO"), meta.get("Hardware/SteerMotor"));
@@ -101,8 +101,9 @@ class OverrideRuleTest {
             assertTrue(meta.containsKey("Hardware/" + v.key()), "no metadata for " + v.key());
         }
         assertFalse(r.report().isEmpty());
-        assertEquals(r.swerve().driveKv().value(), Resolved.Swerve.driveKv());
-        assertEquals(r.mechanism("Arm").kV().value(), Resolved.Arm.kV());
+        Resolved live = Resolved.shipped();
+        assertEquals(live.swerve().driveKv().value(), Resolved.Swerve.driveKv());
+        assertEquals(live.mechanism("Arm").kV().value(), Resolved.Arm.kV());
     }
 
     // ------------------------------------------------------------------

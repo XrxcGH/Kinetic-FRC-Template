@@ -14,10 +14,11 @@ import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.Test;
 
+import frc.robot.Constants;
 import frc.robot.hardware.PathPlannerSettingsWriter.Result;
 
 /**
- * The settings.json writer (design 2.4.1): it changes only the derived keys,
+ * The settings.json writer: it changes only the derived keys,
  * keeps the GUI's own keys and their order, and leaves {@code driveMotorType}
  * alone for a motor the GUI has no name for.
  */
@@ -53,7 +54,7 @@ class PathPlannerSettingsWriterTest {
         """;
 
     private static HardwareSelection.Builder base() {
-        HardwareSelection.Builder b = HardwareSelection.shipped().toBuilder();
+        HardwareSelection.Builder b = ReferenceRobot.selection().toBuilder();
         b.vendorLibraries = EnumSet.allOf(VendorLibrary.class);
         return b;
     }
@@ -75,7 +76,7 @@ class PathPlannerSettingsWriterTest {
 
     @Test
     void writesTheDerivedKeysAndNothingElse() {
-        Resolved r = Resolved.shipped();
+        Resolved r = ReferenceRobot.resolved();
         Result result = PathPlannerSettingsWriter.rewrite(GUI_FILE, PathPlannerSettingsWriter.fields(r, 1.1), "KRAKEN_X60");
         String out = result.json();
 
@@ -169,8 +170,14 @@ class PathPlannerSettingsWriterTest {
     @Test
     void theCommittedFileIsUpToDate() throws Exception {
         String json = Files.readString(Path.of("src", "main", "deploy", "pathplanner", "settings.json"));
-        Result result = PathPlannerSettingsWriter.rewrite(json, PathPlannerSettingsWriter.shippedFields(), "KRAKEN_X60");
+        Motor drive = Constants.Hardware.DRIVE_MOTOR;
+        Result result = PathPlannerSettingsWriter.rewrite(json, PathPlannerSettingsWriter.shippedFields(), drive.name());
         assertTrue(result.changed().isEmpty(), "settings.json is stale: " + result.changed());
-        assertTrue(result.warnings().isEmpty(), result.warnings().toString());
+        List<String> warnings = new ArrayList<>(result.warnings());
+        // The PathPlanner GUI has no name for some motors. The writer says so, and that is all right.
+        if (drive.pathPlannerName(Derived.usesFoc(Constants.Hardware.PHOENIX_PRO, drive)) == null) {
+            warnings.removeIf(w -> w.startsWith(drive.name() + " has no driveMotorType"));
+        }
+        assertTrue(warnings.isEmpty(), warnings.toString());
     }
 }

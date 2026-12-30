@@ -181,6 +181,8 @@ test {
     // devices, and vendor libraries reject duplicate device IDs within a
     // single process.
     forkEvery = 1
+    // A safety net: a test that loops forever must end the build with a message, not hang it.
+    timeout = java.time.Duration.ofMinutes(30)
 }
 
 // Simulation configuration (e.g. environment variables).

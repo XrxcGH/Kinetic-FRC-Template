@@ -1,10 +1,14 @@
 package frc.robot.subsystems.elevator;
 
+import static edu.wpi.first.units.Units.Seconds;
 import static edu.wpi.first.units.Units.Volts;
 
 import org.littletonrobotics.junction.AutoLogOutput;
 import org.littletonrobotics.junction.Logger;
 
+import edu.wpi.first.math.filter.Debouncer;
+import edu.wpi.first.wpilibj.DriverStation;
+import edu.wpi.first.wpilibj.Timer;
 import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.Subsystem;
 import edu.wpi.first.wpilibj2.command.sysid.SysIdRoutine;
@@ -12,8 +16,11 @@ import edu.wpi.first.wpilibj2.command.sysid.SysIdRoutine;
 import frc.robot.Constants.ElevatorConstants;
 import frc.robot.hardware.LiveRanges;
 import frc.robot.hardware.Resolved;
+import frc.robot.subsystems.Mechanism;
 import frc.robot.util.LoggedTunableNumber;
+import frc.robot.util.TravelLimits;
 import frc.robot.util.TunableSpec;
+import frc.robot.util.ZeroWatch;
 
 /**
  * EXAMPLE MECHANISM (state-based + AdvantageKit IO): a linear elevator, two
@@ -26,7 +33,7 @@ import frc.robot.util.TunableSpec;
  * mechanisms: run the SysId routines from Test mode, fit kS/kV/kG/kA in the
  * WPILib SysId tool, and copy the pattern to other mechanisms as needed.
  */
-public class Elevator implements Subsystem {
+public class Elevator implements Subsystem, Mechanism {
 
     private enum ControlMode { POSITION, DUTY_CYCLE, NEUTRAL, CHARACTERIZING }
 
@@ -34,6 +41,11 @@ public class Elevator implements Subsystem {
     private final ElevatorIOInputsAutoLogged inputs = new ElevatorIOInputsAutoLogged();
 
     private ControlMode mode = ControlMode.NEUTRAL;
+    private boolean sidesStopped = false;
+    private boolean followerForgot = false; // it restarted, so it counts from another place until both are zeroed
+    private final Debouncer apartDebouncer = new Debouncer(0.1); // one late reading is not a fault
+    private final Debouncer agreeDebouncer = new Debouncer(0.5); // right after a restart its old count can still arrive
+    private final ZeroWatch zero = new ZeroWatch(ElevatorIO.NAME);
     private double targetInches = 0.0;
     private double manualOutput = 0.0;
 
@@ -228,7 +240,7 @@ public class Elevator implements Subsystem {
         "Elevator/HighHeight", ElevatorConstants.Preset.HIGH, "high",
         "The height the elevator goes to for the HIGH scoring position.");
 
-    // ---- Frozen while the robot is enabled (safety contract rule 3) ----
+    // ---- Frozen while the robot is enabled ----
     private final LoggedTunableNumber supplyCurrentLimit = new LoggedTunableNumber(
         TunableSpec.number("Elevator/SupplyCurrentLimit", Resolved.Elevator.supplyCurrentLimit())
             .label("Elevator: battery current limit")
@@ -238,9 +250,10 @@ public class Elevator implements Subsystem {
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("ElevatorConstants.SUPPLY_CURRENT_LIMIT")
-            .describe("How much current the elevator may draw from the battery. Protects the "
+            .describe(Resolved.currentLimitText("Elevator/SupplyCurrentLimit",
+                    "How much current the elevator may draw from the battery. Protects the "
                     + "battery and the breaker, not the motor. Takes effect the next time the "
-                    + "robot is disabled.")
+                    + "robot is disabled."))
             .build());
     private final LoggedTunableNumber statorCurrentLimit = new LoggedTunableNumber(
         TunableSpec.number("Elevator/StatorCurrentLimit", Resolved.Elevator.statorCurrentLimit())
@@ -251,10 +264,11 @@ public class Elevator implements Subsystem {
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("ElevatorConstants.STATOR_CURRENT_LIMIT")
-            .describe("The limit that actually protects the motors and gearbox when the "
+            .describe(Resolved.currentLimitText("Elevator/StatorCurrentLimit",
+                    "The limit that actually protects the motors and gearbox when the "
                     + "carriage jams. Lower it if a motor gets hot or a gearbox strips; raise "
                     + "it only if the elevator cannot lift its own weight. Takes effect the "
-                    + "next time the robot is disabled.")
+                    + "next time the robot is disabled."))
             .build());
     private final LoggedTunableNumber minPosition = new LoggedTunableNumber(
         TunableSpec.number("Elevator/MinPosition", ElevatorConstants.MIN_POSITION)
@@ -281,6 +295,7 @@ public class Elevator implements Subsystem {
                     + "of its travel. Measure before you raise it. Takes effect the next time "
                     + "the robot is disabled.")
             .build());
+    private final TravelLimits travel = new TravelLimits("Elevator", minPosition, maxPosition);
 
     /** One scoring height, bounded by the shipped travel. See the block comment above. */
     private static LoggedTunableNumber presetHeight(
@@ -292,6 +307,7 @@ public class Elevator implements Subsystem {
                 .unit("inches")
                 .range(ElevatorConstants.MIN_POSITION, ElevatorConstants.MAX_POSITION)
                 .step(0.25)
+                .unsafeWhileEnabled() // the state machine asks for it every loop, so an edit would move it
                 .constant("ElevatorConstants.Preset." + preset.name())
                 .describe(description)
                 .build());
@@ -304,43 +320,60 @@ public class Elevator implements Subsystem {
     public Elevator(ElevatorIO io) {
         this.io = io;
         sysId = new SysIdRoutine(
-            new SysIdRoutine.Config(null, null, null,
+            new SysIdRoutine.Config(null, Volts.of(ElevatorConstants.SYSID_STEP_VOLTS),
+                Seconds.of(ElevatorConstants.SYSID_TIMEOUT_SEC),
                 state -> Logger.recordOutput("Elevator/SysIdState", state.toString())),
             new SysIdRoutine.Mechanism(voltage -> this.io.setVolts(voltage.in(Volts)), null, this));
     }
 
+    @Override public String getName() { return "Elevator"; }
+    @Override public void holdStill() { holdCurrentPosition(); }
+
+    @Override
     public void periodic() {
         io.updateInputs(inputs);
+        inputs.readTimeSec = Timer.getFPGATimestamp();
         Logger.processInputs("Elevator", inputs);
+        zero.update(inputs.leaderConnected, inputs.leaderRestarted, inputs.noZeroAtBoot, inputs.positionInches,
+            inputs.velocityInchesPerSec, travel.length(), inputs.readTimeSec);
 
+        followerForgot |= inputs.followerRestarted;
+        // One that restarts while the elevator is down counts right. A later stop then has another reason.
+        if (agreeDebouncer.calculate(!inputs.followerRestarted && isConnected() && sidesInSync())) {
+            followerForgot = false;
+        }
+        // A SPARK that lost power has forgotten the live values, so it gets them all again.
+        boolean restarted = inputs.leaderRestarted || inputs.followerRestarted;
         // Non-short-circuit OR so every tunable's change edge is consumed each
         // loop; see TUNING-PROTOCOL.md for why "||" would drop edits.
         if (kP.hasChanged() | kI.hasChanged() | kD.hasChanged()
-                | kS.hasChanged() | kV.hasChanged() | kG.hasChanged()) {
+                | kS.hasChanged() | kV.hasChanged() | kG.hasChanged() | restarted) {
             io.setGains(kP.get(), kI.get(), kD.get(), kS.get(), kV.get(), kG.get());
         }
-        if (maxVelocity.hasChanged() | maxAcceleration.hasChanged()) {
+        if (maxVelocity.hasChanged() | maxAcceleration.hasChanged() | restarted) {
             io.setMotionProfile(maxVelocity.get(), maxAcceleration.get());
         }
-        if (profileTolerance.hasChanged()) {
+        if (profileTolerance.hasChanged() | restarted) {
             io.setProfileTolerance(profileTolerance.get());
         }
         // The two below are declared unsafeWhileEnabled, so hasChanged() only ever
         // reports true while the robot is DISABLED - the edit is held until then.
         // Nothing here commands motion: re-applying a config does not move a
-        // motor, which is safety contract rule 4.
-        if (supplyCurrentLimit.hasChanged() | statorCurrentLimit.hasChanged()) {
+        // motor.
+        if (supplyCurrentLimit.hasChanged() | statorCurrentLimit.hasChanged() | restarted) {
             io.setCurrentLimits(supplyCurrentLimit.get(), statorCurrentLimit.get());
         }
-        if (minPosition.hasChanged() | maxPosition.hasChanged()) {
-            io.setSoftLimits(minPosition.get(), maxPosition.get());
+        if (travel.hasChanged()) {
+            io.setSoftLimits(travel.min(), travel.max());
             // Re-clamp the standing target into the new travel. Without this the
             // subsystem would keep asking for a height the motor controller now
             // refuses, and "at target" would never come true again.
             targetInches = clampToTravel(targetInches);
+        } else if (restarted) {
+            io.setSoftLimits(travel.min(), travel.max());
         }
 
-        switch (mode) {
+        switch (mustStop() ? ControlMode.NEUTRAL : mode) {
             case POSITION: io.setPosition(targetInches); break;
             case DUTY_CYCLE: io.setDutyCycle(manualOutput); break;
             case NEUTRAL: io.setNeutral(); break;
@@ -350,15 +383,23 @@ public class Elevator implements Subsystem {
 
     /** SysId quasistatic sweep (run from Test mode; see RobotContainer). */
     public Command sysIdQuasistatic(SysIdRoutine.Direction direction) {
-        return sysId.quasistatic(direction)
-            .beforeStarting(() -> mode = ControlMode.CHARACTERIZING)
-            .finallyDo(() -> stop());
+        return characterize(sysId.quasistatic(direction));
     }
 
     /** SysId dynamic step (run from Test mode; see RobotContainer). */
     public Command sysIdDynamic(SysIdRoutine.Direction direction) {
-        return sysId.dynamic(direction)
-            .beforeStarting(() -> mode = ControlMode.CHARACTERIZING)
+        return characterize(sysId.dynamic(direction));
+    }
+
+    /** Ends a SysId test after SYSID_MAX_TRAVEL_INCHES, and stops the motors however it ends. */
+    private Command characterize(Command test) {
+        double[] start = new double[1];
+        return test
+            .beforeStarting(() -> {
+                start[0] = getPositionInches();
+                mode = ControlMode.CHARACTERIZING;
+            })
+            .until(() -> Math.abs(getPositionInches() - start[0]) >= ElevatorConstants.SYSID_MAX_TRAVEL_INCHES)
             .finallyDo(() -> stop());
     }
 
@@ -373,16 +414,30 @@ public class Elevator implements Subsystem {
     }
 
     public void setPosition(double inches) {
+        if (!Double.isFinite(inches)) {
+            holdCurrentPosition(); // NaN passes through every min and max
+            return;
+        }
         targetInches = clampToTravel(inches);
         mode = ControlMode.POSITION;
     }
 
     /** The travel bounds, which are themselves live (and frozen while enabled). */
     private double clampToTravel(double inches) {
-        return Math.max(minPosition.get(), Math.min(maxPosition.get(), inches));
+        return travel.clamp(inches);
     }
 
-    public void holdCurrentPosition() { setPosition(getPositionInches()); }
+    /** Holds exactly here, also when it was pushed past a soft limit by hand: holding must not move it. */
+    public void holdCurrentPosition() {
+        targetInches = getPositionInches();
+        mode = ControlMode.POSITION;
+    }
+
+    /** True within a tenth of its travel from the stowed position. */
+    @Override
+    public boolean isNearStowed() {
+        return Math.abs(getPositionInches() - stowedHeight.get()) <= 0.1 * travel.length();
+    }
 
     public void setManual(double speed) {
         if (Math.abs(speed) >= ElevatorConstants.MANUAL_DEADBAND) {
@@ -393,14 +448,19 @@ public class Elevator implements Subsystem {
         }
     }
 
+    @Override
     public void stop() { mode = ControlMode.NEUTRAL; }
 
-    public void resetEncoder() { io.resetPosition(0); targetInches = 0.0; }
+    public void resetEncoder() { io.resetPosition(0); targetInches = 0.0; followerForgot = false; zero.zeroed(); }
 
     private static double clamp(double v, double limit) { return Math.max(-limit, Math.min(limit, v)); }
 
     public double getPositionInches() { return inputs.positionInches; }
-    public boolean isConnected() { return inputs.leaderConnected; }
+    @Override
+    public boolean isConnected() { return inputs.leaderConnected && inputs.followerConnected; }
+    /** True after its motor controller restarted and forgot the position. */
+    @Override
+    public boolean isZeroLost() { return zero.isLost(); }
 
     @AutoLogOutput(key = "Elevator/TargetInches")
     public double getTargetInches() { return targetInches; }
@@ -408,13 +468,40 @@ public class Elevator implements Subsystem {
     /** At target means close AND slow (see Arm). Both thresholds are live. */
     @AutoLogOutput(key = "Elevator/AtTarget")
     public boolean isAtTarget() {
-        return Math.abs(inputs.positionInches - targetInches) <= allowedError.get()
+        return inputs.leaderConnected // a silent motor keeps its last height
+            && Math.abs(inputs.positionInches - targetInches) <= allowedError.get()
             && Math.abs(inputs.velocityInchesPerSec) <= atTargetMaxVelocity.get();
     }
 
-    /** True when both sides agree; a persistent mismatch means slippage/binding. */
+    /**
+     * Pushing on while one side hangs behind bends the elevator, so it stops. Only at
+     * three times the tolerance that raises the alert: the two motors are read a moment
+     * apart, and a fast elevator moves an inch in that moment.
+     */
+    private boolean mustStop() {
+        boolean apart = apartDebouncer.calculate(sidesApartInches() > 3.0 * syncTolerance.get());
+        // Once stopped it stays stopped until somebody disables the robot, or it would
+        // start again whenever the sides sink back together, and stop again.
+        sidesStopped = apart || sidesStopped && !DriverStation.isDisabled();
+        return zero.isLost() || sidesStopped;
+    }
+
+    /** True after the sides were too far apart, until the robot is disabled: the elevator gets no power. */
+    public boolean isStoppedForSides() { return sidesStopped; }
+
+    /** True after the follower lost power: its count is wrong by the height at which that happened. */
+    public boolean followerForgotItsHeight() { return followerForgot; }
+
+    private double sidesApartInches() {
+        return inputs.leaderConnected && inputs.followerConnected
+            ? Math.abs(inputs.positionInches - inputs.followerPositionInches) : 0.0;
+    }
+
+    /**
+     * True when both sides agree; a persistent mismatch means slippage/binding. A
+     * follower that does not answer sends no position to compare: isConnected() says so.
+     */
     public boolean sidesInSync() {
-        return Math.abs(inputs.positionInches - inputs.followerPositionInches)
-            <= syncTolerance.get();
+        return sidesApartInches() <= syncTolerance.get();
     }
 }

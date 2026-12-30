@@ -67,6 +67,8 @@ public class VisionIOLimelight implements VisionIO {
         inputs.observationTimestamp = new double[n];
         inputs.observationTagCount = new int[n];
         inputs.observationAvgTagDist = new double[n];
+        inputs.observationAmbiguous = new boolean[n];
+        inputs.observationHeightMeters = new double[n];
 
         boolean disabled = DriverStation.isDisabled();
         double heading = headingDegrees.getAsDouble();
@@ -90,13 +92,11 @@ public class VisionIOLimelight implements VisionIO {
                 continue;
             }
             // MegaTag1 single-tag solves can be AMBIGUOUS (two mirrored poses).
-            // Since the disabled path trusts the vision heading, reject them -
+            // Since the disabled path trusts the vision heading, Vision rejects them -
             // including (conservatively) when no ambiguity data is available.
-            if (disabled && estimate.tagCount == 1
-                    && (estimate.rawFiducials.length == 0
-                        || estimate.rawFiducials[0].ambiguity > maxAmbiguity)) {
-                continue;
-            }
+            inputs.observationAmbiguous[i] = disabled && estimate.tagCount == 1
+                && (estimate.rawFiducials.length == 0
+                    || estimate.rawFiducials[0].ambiguity > maxAmbiguity);
             inputs.hasObservation[i] = true;
             inputs.observationXMeters[i] = estimate.pose.getX();
             inputs.observationYMeters[i] = estimate.pose.getY();

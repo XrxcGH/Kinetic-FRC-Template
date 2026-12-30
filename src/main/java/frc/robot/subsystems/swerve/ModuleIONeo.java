@@ -3,6 +3,7 @@ package frc.robot.subsystems.swerve;
 import com.ctre.phoenix6.configs.CANcoderConfiguration;
 import com.ctre.phoenix6.hardware.CANcoder;
 import com.ctre.phoenix6.signals.SensorDirectionValue;
+import com.revrobotics.REVLibError;
 import com.revrobotics.RelativeEncoder;
 import com.revrobotics.spark.ClosedLoopSlot;
 import com.revrobotics.spark.SparkBase.ControlType;
@@ -15,19 +16,24 @@ import com.revrobotics.spark.SparkMax;
 import com.revrobotics.spark.config.SparkBaseConfig.IdleMode;
 import com.revrobotics.spark.config.SparkMaxConfig;
 
+import edu.wpi.first.math.MathUtil;
 import edu.wpi.first.math.geometry.Rotation2d;
+import edu.wpi.first.wpilibj.DriverStation;
 import edu.wpi.first.wpilibj.Timer;
 
 import frc.robot.Constants.SwerveConstants;
 import frc.robot.Constants.SwerveConstants.ModuleConfig;
 import frc.robot.hardware.Resolved;
 import frc.robot.hardware.SwerveCalibration;
+import frc.robot.util.PhoenixUtil;
+import frc.robot.util.SparkUtil;
 
 /**
  * NEO (Spark MAX) swerve module: drive in closed-loop velocity, steer in
  * closed-loop position with wrapping. The Spark MAX can't fuse a CTRE CANcoder,
  * so the steer relative encoder is SEEDED from the CANcoder's absolute reading at
- * boot. Selected on the real robot when {@link frc.robot.Constants.Hardware#DRIVE_MOTOR}
+ * boot, and again while disabled if the two disagree. Until that has worked the
+ * module reports a problem and Swerve refuses to drive. Selected on the real robot when {@link frc.robot.Constants.Hardware#DRIVE_MOTOR}
  * is a SPARK MAX motor. Uses the SAME per-module CAN IDs + CANcoder offsets as the Kraken version,
  * so switching motor type needs no other changes (the inversions are measured
  * again after a TalonFX-to-SPARK swap; see {@link SwerveCalibration}).
@@ -48,6 +54,18 @@ public class ModuleIONeo implements ModuleIO {
     private final CANcoder cancoder;
     private final CANcoderConfiguration cancoderConfig = new CANcoderConfiguration();
     private final int cancoderId;
+    private final SparkMaxConfig driveConfig = new SparkMaxConfig();
+    private final SparkMaxConfig turnConfig = new SparkMaxConfig();
+
+    // Which device did not take its settings, or "", and when to try again.
+    private String settingsProblem;
+    private double nextTry = 0.0;
+    // False until the steer encoder has been set from the CANcoder.
+    private boolean seeded = false;
+    // After a restart of the steer SPARK: no power until it knows its angle again.
+    private final SteerWatch steer = new SteerWatch();
+    // The calibration routine compares the two sensors, so leave them alone.
+    private boolean measuring = false;
 
     // The drive feedforward is applied per-call in volts rather than configured
     // on the controller, so live gains have to live here for setDriveVelocity to
@@ -64,10 +82,8 @@ public class ModuleIONeo implements ModuleIO {
 
         cancoderConfig.MagnetSensor.MagnetOffset = cal.deviceOffset();
         cancoderConfig.MagnetSensor.SensorDirection = SensorDirectionValue.CounterClockwise_Positive;
-        cancoder.getConfigurator().apply(cancoderConfig);
 
         // Drive: encoder scaled to WHEEL radians / rad-per-sec.
-        SparkMaxConfig driveConfig = new SparkMaxConfig();
         driveConfig
             .inverted(cal.deviceDriveInverted())
             .idleMode(IdleMode.kBrake)
@@ -80,10 +96,9 @@ public class ModuleIONeo implements ModuleIO {
         // 12 V compensation, so divide by 12. (kS/kV feedforward is applied per-call
         // in volts - no conversion needed there.)
         driveConfig.closedLoop.p(SwerveConstants.DRIVE_kP / 12.0);
-        driveMotor.configure(driveConfig, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters);
+        driveConfig.signals.warningsPeriodMs(SparkUtil.RESTART_REPORT_MS);
 
         // Steer: encoder scaled to WHEEL radians; position wrapping over [-pi, pi].
-        SparkMaxConfig turnConfig = new SparkMaxConfig();
         turnConfig
             .inverted(cal.deviceTurnInverted())
             .idleMode(IdleMode.kBrake)
@@ -92,6 +107,7 @@ public class ModuleIONeo implements ModuleIO {
         turnConfig.encoder
             .positionConversionFactor(2.0 * Math.PI / Resolved.Swerve.turnGearRatio())
             .velocityConversionFactor(2.0 * Math.PI / Resolved.Swerve.turnGearRatio() / 60.0);
+        turnConfig.signals.warningsPeriodMs(SparkUtil.RESTART_REPORT_MS);
         turnConfig.closedLoop
             // V per wheel radian -> voltage-compensated duty cycle per radian.
             // NOTE: kP converts exactly; kD's derivative TIME BASE differs between
@@ -99,7 +115,7 @@ public class ModuleIONeo implements ModuleIO {
             .p(SwerveConstants.TURN_kP / 12.0).d(SwerveConstants.TURN_kD / 12.0)
             .positionWrappingEnabled(true)
             .positionWrappingInputRange(-Math.PI, Math.PI);
-        turnMotor.configure(turnConfig, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters);
+        settingsProblem = writeSettings(5);
 
         driveEncoder = driveMotor.getEncoder();
         turnEncoder = turnMotor.getEncoder();
@@ -119,16 +135,104 @@ public class ModuleIONeo implements ModuleIO {
     private void seedSteerEncoder(double timeoutSeconds) {
         var absolutePosition = cancoder.getAbsolutePosition();
         absolutePosition.waitForUpdate(timeoutSeconds);
-        if (absolutePosition.getStatus().isOK()) {
-            turnEncoder.setPosition(absolutePosition.getValueAsDouble() * 2.0 * Math.PI);
-        } else {
-            edu.wpi.first.wpilibj.DriverStation.reportError(
-                "[Swerve] CANcoder " + cancoderId + " did not respond - steer angle NOT seeded!", false);
+        seeded = absolutePosition.getStatus().isOK()
+            && turnEncoder.setPosition(absolutePosition.getValueAsDouble() * 2.0 * Math.PI) == REVLibError.kOk;
+        if (!seeded) {
+            DriverStation.reportError("[Swerve] CANcoder " + cancoderId
+                + " did not respond, so the steering angle is not known. The robot will not drive until it does.", false);
         }
+    }
+
+    /**
+     * True when the steer encoder must be set from the CANcoder (both in
+     * radians): it never was, or the two disagree by more than 5 degrees, which
+     * is what a SPARK that lost power for a moment looks like. A turning wheel is
+     * left alone, because the two readings are not from the same instant. What
+     * happens after a restart is in {@link SteerWatch}.
+     */
+    static boolean needsSeed(boolean seeded, double absoluteRad, double motorRad, double velocityRadPerSec) {
+        return !seeded || Math.abs(velocityRadPerSec) < 0.1
+            && Math.abs(MathUtil.angleModulus(absoluteRad - motorRad)) > Math.toRadians(5.0);
+    }
+
+    /**
+     * A SPARK that loses power in a match forgets the live gains, and the steer SPARK
+     * also the wheel's angle. The CANcoder still knows it, so tell the SPARK at once,
+     * also while enabled. Until it has arrived, this module gets no power.
+     */
+    private void repairAfterRestart(boolean driveRestarted, boolean turnRestarted) {
+        if (driveRestarted) {
+            driveMotor.configure(driveConfig, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters);
+        }
+        var absolutePosition = cancoder.getAbsolutePosition();
+        double absolute = absolutePosition.getValueAsDouble() * 2.0 * Math.PI;
+        boolean wasLost = steer.isLost();
+        if (steer.update(turnRestarted, absolutePosition.getStatus().isOK() && !measuring, absolute,
+                turnEncoder.getPosition())) {
+            steer.sent(turnEncoder.setPosition(absolute) == REVLibError.kOk);
+        }
+        if (steer.isLost() && !wasLost || turnRestarted) {
+            turnMotor.configure(turnConfig, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters);
+            DriverStation.reportWarning("[Swerve] Steer SPARK " + turnMotor.getDeviceId() + " restarted. Its module gets "
+                + "no power until it knows its angle again. Check its power wires.", false);
+        } else if (wasLost && !steer.isLost()) {
+            seeded = true;
+        }
+    }
+
+    /** While disabled: finish what boot could not do. */
+    private void repairWhileDisabled() {
+        if (!DriverStation.isDisabled()) {
+            return;
+        }
+        if (!settingsProblem.isEmpty() && Timer.getTimestamp() >= nextTry) {
+            settingsProblem = writeSettings(1);
+            nextTry = Timer.getTimestamp() + 2.0;
+        }
+        var absolutePosition = cancoder.getAbsolutePosition();
+        if (!measuring && absolutePosition.getStatus().isOK()) {
+            double absolute = absolutePosition.getValueAsDouble() * 2.0 * Math.PI;
+            if (!steer.isLost() && needsSeed(seeded, absolute, turnEncoder.getPosition(), turnEncoder.getVelocity())) {
+                seeded = turnEncoder.setPosition(absolute) == REVLibError.kOk;
+            }
+        }
+    }
+
+    /**
+     * Writes every setting into the three devices, and says which device did not
+     * take them. A module with a wrong offset, direction, or gear ratio must not
+     * drive, so Swerve refuses until this has worked.
+     */
+    private String writeSettings(int attempts) {
+        if (!PhoenixUtil.tryUntilOk(attempts, () -> cancoder.getConfigurator().apply(cancoderConfig))) {
+            return "CANcoder " + cancoderId + " did not take its settings (the encoder offset)";
+        }
+        if (!SparkUtil.tryUntilOk(attempts, () -> driveMotor.configure(driveConfig,
+                ResetMode.kResetSafeParameters, PersistMode.kPersistParameters))) {
+            return "drive SPARK " + driveMotor.getDeviceId() + " did not take its settings (direction, gear ratio, "
+                + "and current limit)";
+        }
+        if (!SparkUtil.tryUntilOk(attempts, () -> turnMotor.configure(turnConfig,
+                ResetMode.kResetSafeParameters, PersistMode.kPersistParameters))) {
+            return "steer SPARK " + turnMotor.getDeviceId() + " did not take its settings (direction, gear ratio, "
+                + "and current limit)";
+        }
+        return "";
     }
 
     @Override
     public void updateInputs(ModuleIOInputs inputs) {
+        inputs.driveRestarted = SparkUtil.restarted(driveMotor);
+        repairAfterRestart(inputs.driveRestarted, SparkUtil.restarted(turnMotor));
+        repairWhileDisabled();
+        if (!settingsProblem.isEmpty()) {
+            inputs.problem = settingsProblem;
+        } else if (!seeded && !measuring) {
+            inputs.problem = "the steering angle is not known, because CANcoder " + cancoderId + " has not answered";
+        } else {
+            inputs.problem = "";
+        }
+        inputs.steerLost = steer.isLost();
         // A disconnected Spark reads ~0 V bus voltage (REV has no cheap explicit
         // "connected" signal) - hardcoding true would dead-wire the module-health
         // alert and the Driver/Ready check for NEO drivetrains.
@@ -144,7 +248,8 @@ public class ModuleIONeo implements ModuleIO {
         // The steer relative encoder is the motor's own sensor, so it is also the
         // reading the calibration routine compares with the CANcoder.
         inputs.turnMotorPositionRad = turnEncoder.getPosition();
-        inputs.turnPosition = Rotation2d.fromRadians(inputs.turnMotorPositionRad);
+        inputs.turnPosition = steer.isLost() ? inputs.turnAbsolutePosition
+            : Rotation2d.fromRadians(inputs.turnMotorPositionRad);
         inputs.turnVelocityRadPerSec = turnEncoder.getVelocity();
         inputs.turnAppliedVolts = turnMotor.getAppliedOutput() * turnMotor.getBusVoltage();
         inputs.turnCurrentAmps = turnMotor.getOutputCurrent();
@@ -157,25 +262,39 @@ public class ModuleIONeo implements ModuleIO {
 
     @Override
     public void setDriveVelocity(double velocityRadPerSec, double feedforwardVolts) {
+        if (steer.isLost()) {
+            driveMotor.setVoltage(0.0);
+            return;
+        }
         double ff = driveKS * Math.signum(velocityRadPerSec)
             + driveKV * velocityRadPerSec
             + feedforwardVolts;
         driveController.setSetpoint(velocityRadPerSec, ControlType.kVelocity, ClosedLoopSlot.kSlot0, ff, ArbFFUnits.kVoltage);
     }
 
-    @Override public void setDriveOpenLoop(double volts) { driveMotor.setVoltage(volts); }
-    @Override public void setTurnPosition(Rotation2d rotation) { turnController.setSetpoint(rotation.getRadians(), ControlType.kPosition); }
-    @Override public void setTurnOpenLoop(double volts) { turnMotor.setVoltage(volts); }
+    @Override public void setDriveOpenLoop(double volts) { driveMotor.setVoltage(steer.isLost() ? 0.0 : volts); }
+    @Override public void setTurnOpenLoop(double volts) { turnMotor.setVoltage(steer.isLost() ? 0.0 : volts); }
+
+    @Override
+    public void setTurnPosition(Rotation2d rotation) {
+        if (steer.isLost()) {
+            turnMotor.setVoltage(0.0);
+        } else {
+            turnController.setSetpoint(rotation.getRadians(), ControlType.kPosition);
+        }
+    }
 
     @Override
     public void setDriveBrakeMode(boolean enable) {
-        driveMotor.configure(new SparkMaxConfig().idleMode(enable ? IdleMode.kBrake : IdleMode.kCoast),
+        driveConfig.idleMode(enable ? IdleMode.kBrake : IdleMode.kCoast);
+        driveMotor.configure(driveConfig,
             ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters);
     }
 
     @Override
     public void setTurnBrakeMode(boolean enable) {
-        turnMotor.configure(new SparkMaxConfig().idleMode(enable ? IdleMode.kBrake : IdleMode.kCoast),
+        turnConfig.idleMode(enable ? IdleMode.kBrake : IdleMode.kCoast);
+        turnMotor.configure(turnConfig,
             ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters);
     }
 
@@ -186,16 +305,15 @@ public class ModuleIONeo implements ModuleIO {
         // Saying so here beats silently pretending the number did something.
         driveKS = kS;
         driveKV = kV;
-        SparkMaxConfig config = new SparkMaxConfig();
-        config.closedLoop.p(kP / 12.0); // V per wheel rad/s -> compensated duty cycle
-        driveMotor.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters);
+        // Into driveConfig, which writeSettings writes whole after a calibration.
+        driveConfig.closedLoop.p(kP / 12.0); // V per wheel rad/s -> compensated duty cycle
+        driveMotor.configure(driveConfig, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters);
     }
 
     @Override
     public void setTurnGains(double kP, double kD) {
-        SparkMaxConfig config = new SparkMaxConfig();
-        config.closedLoop.p(kP / 12.0).d(kD / 12.0);
-        turnMotor.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters);
+        turnConfig.closedLoop.p(kP / 12.0).d(kD / 12.0);
+        turnMotor.configure(turnConfig, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters);
     }
 
     @Override
@@ -204,26 +322,29 @@ public class ModuleIONeo implements ModuleIO {
         // current, so this single number does the job the Kraken needs a stator
         // limit for. The knob's DEFAULT is the NEO-sized figure, not the Kraken
         // stator one - see SwerveConstants.DRIVE_CURRENT_LIMIT.
-        driveMotor.configure(new SparkMaxConfig().smartCurrentLimit((int) Math.round(amps)),
+        driveConfig.smartCurrentLimit((int) Math.round(amps));
+        driveMotor.configure(driveConfig,
             ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters);
     }
 
     @Override
     public void setTurnCurrentLimit(double amps) {
-        turnMotor.configure(new SparkMaxConfig().smartCurrentLimit((int) Math.round(amps)),
+        turnConfig.smartCurrentLimit((int) Math.round(amps));
+        turnMotor.configure(turnConfig,
             ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters);
     }
 
     @Override
     public void setCalibration(double encoderOffsetRotations, boolean driveInverted, boolean turnInverted) {
         cancoderConfig.MagnetSensor.MagnetOffset = encoderOffsetRotations;
-        cancoder.getConfigurator().apply(cancoderConfig.MagnetSensor);
-        driveMotor.configure(new SparkMaxConfig().inverted(driveInverted),
-            ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters);
-        turnMotor.configure(new SparkMaxConfig().inverted(turnInverted),
-            ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters);
+        driveConfig.inverted(driveInverted);
+        turnConfig.inverted(turnInverted);
+        settingsProblem = writeSettings(5);
         // The steer relative encoder was seeded through the old offset (and may
         // now count the other way), so seed it again.
         seedSteerEncoder(0.5);
     }
+
+    @Override
+    public void setMeasuring(boolean measuring) { this.measuring = measuring; }
 }

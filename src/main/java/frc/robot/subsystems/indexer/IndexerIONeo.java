@@ -28,7 +28,7 @@ public class IndexerIONeo implements IndexerIO {
             .idleMode(IdleMode.kBrake)
             .smartCurrentLimit((int) Math.round(Resolved.Indexer.supplyCurrentLimit()))
             .voltageCompensation(12.0);
-        SparkUtil.tryUntilOk(5, () ->
+        SparkUtil.tryUntilOk(5, "Indexer motor " + motor.getDeviceId(), () ->
             motor.configure(config, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters));
         encoder = motor.getEncoder();
     }
@@ -38,6 +38,7 @@ public class IndexerIONeo implements IndexerIO {
         // A disconnected Spark reads ~0 V bus voltage. (No sim on this roller -
         // parity with IndexerIOTalonFX, which has none either.)
         inputs.connected = motor.getBusVoltage() > 4.0;
+        inputs.restarted = SparkUtil.restarted(motor);
         inputs.velocityRps = encoder.getVelocity() / 60.0; // motor RPM -> rot/sec
         inputs.appliedVolts = motor.getAppliedOutput() * motor.getBusVoltage();
         inputs.supplyCurrentAmps = motor.getOutputCurrent();
@@ -53,7 +54,7 @@ public class IndexerIONeo implements IndexerIO {
         // 30 A). The stator value is for the TalonFX IOs and is not applied here.
         SparkMaxConfig config = new SparkMaxConfig();
         config.smartCurrentLimit((int) Math.round(supplyAmps));
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Indexer motor " + motor.getDeviceId(), () ->
             motor.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }
 }

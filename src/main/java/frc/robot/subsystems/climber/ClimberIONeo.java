@@ -1,5 +1,6 @@
 package frc.robot.subsystems.climber;
 
+import com.revrobotics.REVLibError;
 import com.revrobotics.PersistMode;
 import com.revrobotics.RelativeEncoder;
 import com.revrobotics.ResetMode;
@@ -52,6 +53,7 @@ public class ClimberIONeo implements ClimberIO {
             .idleMode(IdleMode.kBrake)
             .smartCurrentLimit((int) Math.round(Resolved.Climber.supplyCurrentLimit()))
             .voltageCompensation(12.0);
+        config.signals.warningsPeriodMs(SparkUtil.RESTART_REPORT_MS);
         config.encoder
             .positionConversionFactor(MECH_ROT_PER_MOTOR_ROTATION)
             .velocityConversionFactor(MECH_ROT_PER_MOTOR_ROTATION / 60.0);
@@ -59,16 +61,17 @@ public class ClimberIONeo implements ClimberIO {
         config.softLimit
             .forwardSoftLimit(ClimberConstants.MAX_POSITION).forwardSoftLimitEnabled(true)
             .reverseSoftLimit(ClimberConstants.MIN_POSITION).reverseSoftLimitEnabled(true);
-        SparkUtil.tryUntilOk(5, () ->
+        SparkUtil.tryUntilOk(5, "Climber motor " + motor.getDeviceId(), () ->
             motor.configure(config, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters));
 
         encoder = motor.getEncoder();
         controller = motor.getClosedLoopController();
         // A Spark MAX keeps its encoder position across a code redeploy - see
         // BootSeed. Zeroing a partly extended winch moves both soft limits.
-        if (BootSeed.isFreshPowerCycle("Climber", encoder.getPosition(),
-                Constants.REDEPLOY_DETECT_ROTATIONS, "rot")) {
-            encoder.setPosition(0);
+        BootSeed.Zero zero = BootSeed.spark(NAME, motor.getDeviceId(), ClimberConstants.INVERTED,
+            0.0, MECH_ROT_PER_MOTOR_ROTATION, Constants.REDEPLOY_DETECT_ROTATIONS, "rot");
+        if (BootSeed.isFreshPowerCycle(zero, BootSeed.firstReading(motor, encoder))
+                && BootSeed.writeStart(NAME, () -> encoder.setPosition(0) == REVLibError.kOk)) {
             System.out.println("[Climber] Boot: encoder zeroed - the climber must be fully retracted.");
         }
 
@@ -97,6 +100,8 @@ public class ClimberIONeo implements ClimberIO {
                 RobotController.getBatteryVoltage(), Constants.LOOP_PERIOD_SECS);
         }
         inputs.connected = sim != null || motor.getBusVoltage() > 4.0;
+        inputs.restarted = SparkUtil.restarted(motor);
+        inputs.noZeroAtBoot = BootSeed.gaveNoPosition(NAME);
         inputs.positionRotations = encoder.getPosition();
         inputs.velocityRps = encoder.getVelocity();
         inputs.appliedVolts = motor.getAppliedOutput() * motor.getBusVoltage();
@@ -112,7 +117,7 @@ public class ClimberIONeo implements ClimberIO {
     public void setGains(double kP, double kI, double kD) {
         SparkMaxConfig config = new SparkMaxConfig();
         applyGains(config, kP, kI, kD);
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Climber motor " + motor.getDeviceId(), () ->
             motor.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }
 
@@ -124,7 +129,7 @@ public class ClimberIONeo implements ClimberIO {
         // 30 A). The stator value is for the TalonFX IOs and is not applied here.
         SparkMaxConfig config = new SparkMaxConfig();
         config.smartCurrentLimit((int) Math.round(supplyAmps));
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Climber motor " + motor.getDeviceId(), () ->
             motor.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }
 
@@ -134,7 +139,7 @@ public class ClimberIONeo implements ClimberIO {
         config.softLimit
             .forwardSoftLimit(maxRotations).forwardSoftLimitEnabled(true)
             .reverseSoftLimit(minRotations).reverseSoftLimitEnabled(true);
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Climber motor " + motor.getDeviceId(), () ->
             motor.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }
 }

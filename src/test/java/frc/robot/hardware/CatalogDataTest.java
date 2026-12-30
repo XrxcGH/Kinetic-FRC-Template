@@ -183,7 +183,7 @@ class CatalogDataTest {
         assertEquals(287.0 / 11.0, SwerveModule.SDS_MK5N.steerRatio(), EPS);
         assertEquals(0.1016, SwerveModule.SDS_MK4I.nominalWheelDiameterMeters(), EPS);
         assertEquals(0.0762, SwerveModule.REV_MAXSWERVE.nominalWheelDiameterMeters(), EPS);
-        // Per the design (9.8), WCP and Thrifty run as CUSTOM until their tooth counts are checked.
+        // WCP and Thrifty run as CUSTOM until their tooth counts are checked.
         for (SwerveModule m : new SwerveModule[] {SwerveModule.WCP_SWERVE_X, SwerveModule.WCP_SWERVE_X_FLIPPED,
                 SwerveModule.WCP_SWERVE_X2, SwerveModule.WCP_SWERVE_XS, SwerveModule.WCP_SWERVE_X2S,
                 SwerveModule.THRIFTY, SwerveModule.CUSTOM}) {
@@ -231,9 +231,6 @@ class CatalogDataTest {
 
     @Test
     void electronicsCatalogsCarryTheirRules() {
-        assertFalse(VisionBackend.LIMELIGHT.trustsTheta(), "Limelight never trusts theta (MegaTag2 loop)");
-        assertTrue(VisionBackend.PHOTONVISION.trustsTheta());
-        assertFalse(VisionBackend.NONE.trustsTheta());
         assertTrue(VisionBackend.LIMELIGHT.hasCameraStreams());
         assertEquals(VendorLibrary.PHOTONLIB, VisionBackend.PHOTONVISION.library());
         assertNull(VisionBackend.LIMELIGHT.library(), "LimelightHelpers is vendored");

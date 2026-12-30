@@ -21,7 +21,7 @@ import edu.wpi.first.wpilibj.Filesystem;
  * A client that lets somebody type a step name is a client that lets somebody
  * typo a step name, and a typo has to fail somewhere. The two places it can fail
  * are "the dashboard would not let me pick that" and "the robot sat still for
- * fifteen seconds during a match". Publishing the catalog puts the failure in the
+ * the whole autonomous of a match". Publishing the catalog puts the failure in the
  * first place. It also means the offered list is correct for the code actually
  * deployed on the robot in front of you: paths get renamed, actions get added,
  * and a hand-maintained second copy of the list is wrong the first week of

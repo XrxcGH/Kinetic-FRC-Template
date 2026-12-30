@@ -16,6 +16,7 @@ import edu.wpi.first.wpilibj.DriverStation;
 import edu.wpi.first.wpilibj.DriverStation.Alliance;
 
 import frc.robot.Constants.LEDConstants;
+import frc.robot.hardware.LedBackend;
 import frc.robot.hardware.Resolved;
 import frc.robot.util.LoggedTunableNumber;
 import frc.robot.util.TunableSpec;
@@ -46,7 +47,7 @@ public class LEDs {
     private static final RGBWColor kYellow = new RGBWColor(255, 180, 0);
     private static final RGBWColor kPurple = new RGBWColor(120, 0, 255);
 
-    private final CANdle candle;
+    private final CANdle candle; // null when Hardware.LEDS is NONE
     private final BooleanSupplier hasGamePiece;
     private final BooleanSupplier visionTracking;
 
@@ -99,9 +100,17 @@ public class LEDs {
             .build());
 
     public LEDs(BooleanSupplier hasGamePiece, BooleanSupplier visionTracking) {
+        this(Resolved.shipped().selection().leds(), hasGamePiece, visionTracking);
+    }
+
+    LEDs(LedBackend backend, BooleanSupplier hasGamePiece, BooleanSupplier visionTracking) {
         this.hasGamePiece = hasGamePiece;
         this.visionTracking = visionTracking;
 
+        if (backend == LedBackend.NONE) {
+            candle = null;
+            return;
+        }
         candle = new CANdle(LEDConstants.CANDLE_ID);
         CANdleConfiguration config = new CANdleConfiguration();
         // GRB is common for WS2812/Neopixel strips. VERIFY: change if colors look swapped.
@@ -127,6 +136,9 @@ public class LEDs {
     }
 
     private void applyState(LEDState state) {
+        if (candle == null) {
+            return;
+        }
         switch (state) {
             case DISABLED: candle.setControl(larsonRequest.withColor(allianceColor())); break;
             case AUTONOMOUS: candle.setControl(rainbowRequest); break;
@@ -148,7 +160,7 @@ public class LEDs {
 
     /** Recomputes and applies the LED state. Call once per loop. */
     public void update() {
-        if (brightness.hasChanged()) {
+        if (brightness.hasChanged() && candle != null) {
             // Brightness is a device config, not a pattern, so it is pushed to
             // the CANdle rather than read per loop. Re-applying it does not change
             // which pattern is showing.

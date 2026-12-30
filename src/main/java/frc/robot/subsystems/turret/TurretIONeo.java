@@ -1,5 +1,6 @@
 package frc.robot.subsystems.turret;
 
+import com.revrobotics.REVLibError;
 import com.revrobotics.PersistMode;
 import com.revrobotics.RelativeEncoder;
 import com.revrobotics.ResetMode;
@@ -57,6 +58,7 @@ public class TurretIONeo implements TurretIO {
             .idleMode(IdleMode.kBrake)
             .smartCurrentLimit((int) Math.round(Resolved.Turret.supplyCurrentLimit()))
             .voltageCompensation(12.0);
+        config.signals.warningsPeriodMs(SparkUtil.RESTART_REPORT_MS);
         config.encoder
             .positionConversionFactor(DEGREES_PER_MOTOR_ROTATION)
             .velocityConversionFactor(DEGREES_PER_MOTOR_ROTATION / 60.0);
@@ -64,7 +66,7 @@ public class TurretIONeo implements TurretIO {
         config.softLimit
             .forwardSoftLimit(TurretConstants.MAX_ANGLE).forwardSoftLimitEnabled(true)
             .reverseSoftLimit(TurretConstants.MIN_ANGLE).reverseSoftLimitEnabled(true);
-        SparkUtil.tryUntilOk(5, () ->
+        SparkUtil.tryUntilOk(5, "Turret motor " + motor.getDeviceId(), () ->
             motor.configure(config, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters));
 
         encoder = motor.getEncoder();
@@ -72,9 +74,10 @@ public class TurretIONeo implements TurretIO {
         // A Spark MAX keeps its encoder position across a code redeploy, so
         // redeploying while aimed sideways would call that direction "straight
         // ahead" for the rest of the power cycle. See BootSeed.
-        if (BootSeed.isFreshPowerCycle("Turret", encoder.getPosition(),
-                Constants.REDEPLOY_DETECT_DEG, "deg")) {
-            encoder.setPosition(0);
+        BootSeed.Zero zero = BootSeed.spark(NAME, motor.getDeviceId(), TurretConstants.INVERTED,
+            0.0, DEGREES_PER_MOTOR_ROTATION, Constants.REDEPLOY_DETECT_DEG, "deg");
+        if (BootSeed.isFreshPowerCycle(zero, BootSeed.firstReading(motor, encoder))
+                && BootSeed.writeStart(NAME, () -> encoder.setPosition(0) == REVLibError.kOk)) {
             System.out.println("[Turret] Boot: encoder seeded to 0 deg - the turret must be pointing straight ahead.");
         }
 
@@ -103,6 +106,8 @@ public class TurretIONeo implements TurretIO {
                 RobotController.getBatteryVoltage(), Constants.LOOP_PERIOD_SECS);
         }
         inputs.connected = sim != null || motor.getBusVoltage() > 4.0;
+        inputs.restarted = SparkUtil.restarted(motor);
+        inputs.noZeroAtBoot = BootSeed.gaveNoPosition(NAME);
         inputs.positionDeg = encoder.getPosition();
         inputs.velocityDegPerSec = encoder.getVelocity();
         inputs.appliedVolts = motor.getAppliedOutput() * motor.getBusVoltage();
@@ -115,7 +120,7 @@ public class TurretIONeo implements TurretIO {
         // Chassis-omega counter-rotation FF in volts (kV is V per mechanism
         // rot/s) - keeps the turret field-locked while the chassis spins, same
         // as the Kraken path.
-        double ffVolts = kSVolts * Math.signum(velocityRps) + kVVoltsPerRps * velocityRps;
+        double ffVolts = kSVolts * TurretIO.frictionShare(velocityRps) + kVVoltsPerRps * velocityRps;
         controller.setSetpoint(degrees, ControlType.kPosition,
             ClosedLoopSlot.kSlot0, ffVolts, ArbFFUnits.kVoltage);
     }
@@ -126,7 +131,7 @@ public class TurretIONeo implements TurretIO {
         kVVoltsPerRps = kV;
         SparkMaxConfig config = new SparkMaxConfig();
         applyGains(config, kP, kI, kD);
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Turret motor " + motor.getDeviceId(), () ->
             motor.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }
 
@@ -138,7 +143,7 @@ public class TurretIONeo implements TurretIO {
         // 30 A). The stator value is for the TalonFX IOs and is not applied here.
         SparkMaxConfig config = new SparkMaxConfig();
         config.smartCurrentLimit((int) Math.round(supplyAmps));
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Turret motor " + motor.getDeviceId(), () ->
             motor.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }
 
@@ -148,7 +153,7 @@ public class TurretIONeo implements TurretIO {
         config.softLimit
             .forwardSoftLimit(maxDegrees).forwardSoftLimitEnabled(true)
             .reverseSoftLimit(minDegrees).reverseSoftLimitEnabled(true);
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Turret motor " + motor.getDeviceId(), () ->
             motor.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }
 

@@ -8,6 +8,7 @@ import edu.wpi.first.math.filter.Debouncer;
 import frc.robot.Constants.ShooterConstants;
 import frc.robot.hardware.LiveRanges;
 import frc.robot.hardware.Resolved;
+import frc.robot.subsystems.Mechanism;
 import frc.robot.util.LoggedTunableNumber;
 import frc.robot.util.TunableSpec;
 
@@ -18,7 +19,7 @@ import frc.robot.util.TunableSpec;
  * {@link frc.robot.util.AimingCalculator} when shooting on the move) and reads
  * {@link #isAtSpeed()} to gate feeding.
  */
-public class Shooter {
+public class Shooter implements Mechanism {
 
     private final ShooterIO io;
     private final ShooterIOInputsAutoLogged inputs = new ShooterIOInputsAutoLogged();
@@ -197,7 +198,7 @@ public class Shooter {
                     + "piece goes through and shutting its own gate.")
             .build());
 
-    // ---- Frozen while the robot is enabled (safety contract rule 3) ----
+    // ---- Frozen while the robot is enabled ----
     private final LoggedTunableNumber supplyCurrentLimit = new LoggedTunableNumber(
         TunableSpec.number("Shooter/SupplyCurrentLimit", Resolved.Shooter.supplyCurrentLimit())
             .label("Shooter: battery current limit")
@@ -207,9 +208,10 @@ public class Shooter {
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("ShooterConstants.SUPPLY_CURRENT_LIMIT")
-            .describe("How much current the flywheels may draw from the battery. Protects the "
+            .describe(Resolved.currentLimitText("Shooter/SupplyCurrentLimit",
+                    "How much current the flywheels may draw from the battery. Protects the "
                     + "battery and the breaker, not the motors. Takes effect the next time the "
-                    + "robot is disabled.")
+                    + "robot is disabled."))
             .build());
     private final LoggedTunableNumber statorCurrentLimit = new LoggedTunableNumber(
         TunableSpec.number("Shooter/StatorCurrentLimit", Resolved.Shooter.statorCurrentLimit())
@@ -220,10 +222,11 @@ public class Shooter {
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("ShooterConstants.STATOR_CURRENT_LIMIT")
-            .describe("The limit that protects the flywheel motors. It is set generously on "
+            .describe(Resolved.currentLimitText("Shooter/StatorCurrentLimit",
+                    "The limit that protects the flywheel motors. It is set generously on "
                     + "purpose: every piece knocks the wheel down, and recovering from that is "
                     + "a short hard pull that should not be throttled. Takes effect the next "
-                    + "time the robot is disabled.")
+                    + "time the robot is disabled."))
             .build());
 
     // A once-per-loop snapshot of the trim, because setSpeed() is called from the
@@ -242,12 +245,18 @@ public class Shooter {
         this.io = io;
     }
 
+    @Override public String getName() { return "Shooter"; }
+    @Override public void holdStill() { stop(); }
+    @Override public boolean isZeroLost() { return false; } // it counts no position
+    @Override public boolean isNearStowed() { return true; } // it only spins
+
+    @Override
     public void periodic() {
         io.updateInputs(inputs);
         Logger.processInputs("Shooter", inputs);
 
         if (kP.hasChanged() | kI.hasChanged() | kD.hasChanged()
-                | kS.hasChanged() | kV.hasChanged()) {
+                | kS.hasChanged() | kV.hasChanged() | inputs.restarted) {
             io.setGains(kP.get(), kI.get(), kD.get(), kS.get(), kV.get());
         }
         if (trimRps.hasChanged()) {
@@ -262,12 +271,13 @@ public class Shooter {
         }
         // Declared unsafeWhileEnabled, so these two only ever report a change
         // while the robot is DISABLED; the edit is held until then. Re-applying a
-        // config does not command motion (safety contract rule 4).
-        if (supplyCurrentLimit.hasChanged() | statorCurrentLimit.hasChanged()) {
+        // config does not command motion.
+        if (supplyCurrentLimit.hasChanged() | statorCurrentLimit.hasChanged() | inputs.restarted) {
             io.setCurrentLimits(supplyCurrentLimit.get(), statorCurrentLimit.get());
         }
 
-        boolean rawAtSpeed = running && !(targetTopRps == 0.0 && targetBottomRps == 0.0)
+        // isConnected() is in here too, so that a motor that answers again has to earn "at speed" again.
+        boolean rawAtSpeed = isConnected() && running && !(targetTopRps == 0.0 && targetBottomRps == 0.0)
             && withinWindow(inputs.topRps, targetTopRps)
             && withinWindow(inputs.bottomRps, targetBottomRps);
         atSpeed = atSpeedDebouncer.calculate(rawAtSpeed);
@@ -304,6 +314,7 @@ public class Shooter {
         }
     }
 
+    @Override
     public void stop() {
         targetTopRps = 0.0;
         targetBottomRps = 0.0;
@@ -312,6 +323,7 @@ public class Shooter {
 
     public double getTopRps() { return inputs.topRps; }
     public double getBottomRps() { return inputs.bottomRps; }
+    @Override
     public boolean isConnected() { return inputs.topConnected && inputs.bottomConnected; }
 
     @AutoLogOutput(key = "Shooter/TargetTopRps")
@@ -321,7 +333,7 @@ public class Shooter {
      *  This is the gate that decides when a ball may be fed. Computed in
      *  periodic(); safe to call as often as you like. */
     @AutoLogOutput(key = "Shooter/AtSpeed")
-    public boolean isAtSpeed() { return atSpeed; }
+    public boolean isAtSpeed() { return atSpeed && isConnected(); } // a silent motor keeps its last speed
 
     /**
      * The at-speed window, which is deliberately NOT symmetric. A wheel still

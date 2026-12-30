@@ -38,15 +38,14 @@ import frc.robot.hardware.VisionBackend;
  *
  * ARCHITECTURE: this project is STATE-BASED, not command-based. The subsystems
  * are plain actuator classes with setpoint setters + getters; the
- * {@link frc.robot.Superstructure} state machine reads sensors and drives every
+ * {@link frc.robot.Superstructure} state machine drives every
  * mechanism to the right setpoint for the current robot state. There are no
  * Command factories or button-to-command bindings for mechanisms. (The WPILib
  * command framework is used only where an external tool requires it: PathPlanner
  * autos and SysId characterization.)
  *
- * MOTORS: every powered mechanism in this template uses a Kraken X60 on a CTRE
- * TalonFX (Phoenix 6). REVLib is kept as a vendordep so you can add Spark
- * MAX/FLEX motors, but nothing in the template runs on it.
+ * MOTORS: name yours in the Hardware block below. Every mechanism runs on a CTRE
+ * TalonFX (Kraken, Falcon) or on a REV SPARK MAX (NEO, NEO 2.0).
  *
  * Intended workflow:
  *   1. Copy this template.
@@ -167,10 +166,10 @@ public final class Constants {
         public static final SwerveModule SWERVE_MODULE = SwerveModule.SDS_MK4I; // ADD
         public static final ModuleRatio MODULE_RATIO = ModuleRatio.L3_PLUS;     // ADD: CUSTOM means type SwerveConstants.DRIVE_GEAR_RATIO
         public static final AbsEncoder ABS_ENCODER = AbsEncoder.AUTO;          // AUTO = the module's usual absolute encoder
-        public static final Gyro GYRO = Gyro.PIGEON2;                          // ADD: PIGEON2, ADIS16470, ADIS16448, NAVX, or NONE
+        public static final Gyro GYRO = Gyro.PIGEON2;                          // ADD: PIGEON2 or NONE (the others in the list are not supported yet)
         public static final Motor MECHANISM_MOTOR = Motor.KRAKEN_X60;          // every mechanism's MOTOR line starts from this
         public static final VisionBackend VISION = VisionBackend.LIMELIGHT;    // ADD: NONE turns vision off
-        public static final LedBackend LEDS = LedBackend.CANDLE;               // ADD
+        public static final LedBackend LEDS = LedBackend.CANDLE;               // ADD: CANDLE or NONE
         public static final PowerBackend POWER = PowerBackend.NONE;            // per-channel current from the PDH or PDP
         public static final GamePieceSensor GAME_PIECE_SENSOR = GamePieceSensor.NONE; // the LEDs' "has game piece" input
         public static final String CANIVORE_NAME = "";                         // "" = every device on the roboRIO's CAN bus; else the CANivore's name
@@ -188,14 +187,12 @@ public final class Constants {
     // redeploy, redefine wherever the arm happens to be sitting as START_ANGLE.
     // Soft limits, gravity compensation and the next stow are then all computed
     // from a lie, and the stow drives the mechanism into its hard stop at full
-    // Motion Magic speed. Each IO therefore only seeds when its encoder still
-    // reads within one of these of zero, which is true on a fresh power-up and
-    // false after a redeploy of a mechanism that has moved. The guard itself is
-    // in util/BootSeed.java.
+    // Motion Magic speed. Each IO therefore asks util/BootSeed.java first. The
+    // table at its top has every case. When the robot code cannot know where a
+    // mechanism is, the mechanism stays off until the robot was turned off and on.
     //
-    // Skipping the seed is always the safe branch: the number it would have
-    // written is only correct if the mechanism has not moved since the last boot,
-    // and in that case the encoder already holds that number.
+    // These say how far a mechanism may sink or be pushed while no code runs
+    // without counting as moved.
     public static final double REDEPLOY_DETECT_DEG = 2.0;       // rotating axes (arm, wrist, turret, intake pivot)
     public static final double REDEPLOY_DETECT_INCHES = 0.5;    // the elevator
     public static final double REDEPLOY_DETECT_ROTATIONS = 0.1; // the climber winch
@@ -252,6 +249,11 @@ public final class Constants {
          *  built on it, the mechanism TalonFXs included, so a named CANivore
          *  carries all of them. Edit {@link Hardware#CANIVORE_NAME}, not this line. */
         public static final CANBus CAN_BUS_HANDLE = new CANBus(Hardware.CANIVORE_NAME);
+        // For Swerve.takeBackGyro. One loop never turns the robot farther than the first
+        // number, so a bigger step is compared with the wheels. A gyro that restarts begins
+        // near 0: as near as the second number.
+        public static final double GYRO_STEP_DEG = 20.0; // FIXED
+        public static final double GYRO_FRESH_START_DEG = 20.0; // TUNE
         public static final int PIGEON_ID = 1; // ADD/FIXED: a CAN ID is wiring; a dashboard must not move it
 
         // --- Geometry --- FIXED, every one of them.
@@ -293,8 +295,11 @@ public final class Constants {
         // limit, it is a statement of how fast this drivetrain CAN go: it scales
         // every commanded chassis speed and sizes what PathPlanner thinks is
         // achievable. Turning it down to slow a driver down changes the
-        // arithmetic of every path instead. DRIVE_SPEED_SCALE in
-        // OperatorConstants is the one that means "slower".
+        // arithmetic of every path instead: PathPlanner takes the difference to the free speed for
+        // friction, and plans with the force that DRIVE_CURRENT_LIMIT leaves. With the shipped
+        // drive motor and 90 A, autos get slower below about 85% of the free speed, and below about
+        // 76% none runs at all. With 40 A that is 98% and 90%. The boot check warns.
+        // DRIVE_SPEED_SCALE in OperatorConstants is the one that means "slower".
         // AUTO: the drive motor's free speed through the ratio and the wheel
         // (5.958 m/s for the shipped Kraken X60 on L3+ with a 4 in wheel, on
         // WPILib 2026's Kraken X60 curve). Type a number only if SysId measures
@@ -336,6 +341,16 @@ public final class Constants {
         public static final double DRIVE_kP = 0.016; // TUNE/LIVE
         public static final double TURN_kP = 15.9;   // TUNE/LIVE
         public static final double TURN_kD = 0.08;   // TUNE/LIVE
+
+        // --- Drive SysId limits (Test mode) ---
+        // The test runs only while its buttons are held, and it ends by itself at
+        // the first of these two limits. The robot still rolls on a little while
+        // it brakes, so keep at least 5 m clear in the direction it drives. More
+        // voltage or distance gives SysId more data: raise these only when the
+        // space is really there.
+        public static final double SYSID_STEP_VOLTS = 4.0;    // TUNE dynamic test voltage
+        public static final double SYSID_TIMEOUT_SEC = 4.0;   // TUNE longest test; the quasistatic one climbs 1 V each second
+        public static final double SYSID_MAX_DISTANCE_METERS = 3.0; // TUNE wheel travel that ends the test
 
         // --- Current limits (amps) ---
         // LIVE, but frozen while the robot is ENABLED: a current limit is what
@@ -426,6 +441,10 @@ public final class Constants {
      * between the estimated pose and the path.
      */
     public static final class AutoConstants {
+        // How long autonomous is. It changes with the game: 20 s in 2026 (game manual, section 6.4,
+        // https://firstfrc.blob.core.windows.net/frc2026/Manual/HTML/2026GameManual.htm).
+        public static final double AUTO_SECONDS = 20.0; // FIXED (the game decides it)
+
         // NOT LIVE, and this one is a genuine gap rather than a decision about
         // safety. PathPlanner's PPHolonomicDriveController takes its PIDConstants
         // once, in AutoBuilder.configure at construction, and exposes no way to
@@ -433,12 +452,27 @@ public final class Constants {
         // nothing would be worse than not having one. Tune these the old way:
         // edit, redeploy, re-run the Swerve Tests autos.
         public static final double TRANSLATION_kP = 5.0; // TUNE (m/s per meter of error)
-        public static final double TRANSLATION_kI = 0.0;
+        public static final double TRANSLATION_kI = 0.0; // what it adds comes on top of MAX_PATH_CORRECTION_MPS
         public static final double TRANSLATION_kD = 0.0;
 
         public static final double ROTATION_kP = 5.0;    // TUNE (rad/s per radian of error)
         public static final double ROTATION_kI = 0.0;
         public static final double ROTATION_kD = 0.0;
+
+        // The auto does not run when the AprilTags put the robot farther than this
+        // from the start of its first path: the wrong auto or alliance is selected,
+        // or the robot is in the wrong place. Path following would otherwise drive
+        // that whole distance. 1 m leaves room for sloppy placement. The auto does not
+        // run either when two of its paths are farther apart than this (see PathJoins).
+        // How it fits with the other distances: see "Gross-outlier gate" in VisionConstants.
+        public static final double MAX_START_ERROR_METERS = 1.0; // TUNE
+
+        // How fast the robot goes back to its path when it is beside it, for example
+        // after a collision. This comes on top of the speed of the path. Without it the
+        // speed is TRANSLATION_kP times the distance, which is full speed from about
+        // 1.2 m on. With a kP of 5, an error of up to 0.3 m is corrected as if there
+        // were no limit.
+        public static final double MAX_PATH_CORRECTION_MPS = 1.5; // TUNE
     }
 
     // =========================================================================
@@ -459,6 +493,11 @@ public final class Constants {
         // for it is a switch labeled "drive the carriage into the top of its
         // travel at full Motion Magic speed".
         public static final boolean LEADER_INVERTED = false;      // VERIFY/FIXED: positive output must raise the carriage
+        // With SPARKs, nobody has tried yet which way an opposed follower counts on a real robot. Check it
+        // by hand before the first enable: robot DISABLED, elevator down, lift the carriage about 1 in and
+        // hold it. Elevator/PositionInches and Elevator/FollowerPositionInches must both rise by about 1.
+        // The first or both fall: change LEADER_INVERTED. Only the second falls: change this one. Then test
+        // again. README, "Known limits", says what else to look at with SPARKs, and when to tell us.
         public static final boolean FOLLOWER_OPPOSES_LEADER = false; // VERIFY/FIXED: true if the follower spins opposite
 
         // TWO current limits, and they protect different things. THIS IS THE
@@ -546,6 +585,13 @@ public final class Constants {
         // Leader/follower height disagreement that indicates belt slip / binding.
         public static final double SYNC_TOLERANCE_INCHES = 1.0; // TUNE/LIVE
 
+        // SysId limits (Test mode): hold-to-run, and it ends by itself at the first
+        // of these. The soft limits above stay active too. Start near the middle of
+        // the travel so there is room both ways.
+        public static final double SYSID_STEP_VOLTS = 3.0;  // TUNE dynamic test voltage
+        public static final double SYSID_TIMEOUT_SEC = 4.0; // TUNE longest test
+        public static final double SYSID_MAX_TRAVEL_INCHES = 15.0; // TUNE carriage travel that ends the test
+
         // Near-zero: the operator stick is already deadbanded AND rescaled by
         // RobotContainer, so a second full-size deadband here would ignore small
         // deliberate inputs (and break the capture-on-release latch timing).
@@ -556,7 +602,8 @@ public final class Constants {
         public static final double MANUAL_SPEED_LIMIT = 0.3; // TUNE/LIVE Max duty cycle in manual mode
 
         // Preset heights (inches). Generic names - rename for your game. ADD real
-        // values. All four are LIVE: "the high goal is two inches too low" is the
+        // values. All four are LIVE, frozen while enabled (a new number waits
+        // for the next disable): "the high goal is two inches too low" is the
         // single most common thing a team discovers at an event, and it should not
         // need a laptop, a rebuild and a redeploy between matches.
         public enum Preset {
@@ -622,6 +669,10 @@ public final class Constants {
         // and moving it from a dashboard re-labels the soft limits, the presets
         // and the gravity model all at once, without moving the arm. The next
         // stow then drives into the hard stop and nobody can say why.
+        // CHANGE IT ONLY TOGETHER WITH A POWER CYCLE: deploy, put the arm in its start
+        // position, and turn the robot off and on. The motor controller still counts from
+        // the old number, so until then the arm stays off. The same goes for GEAR_RATIO,
+        // INVERTED, MOTOR_ID, and MOTOR, here and in every mechanism that counts a position.
         public static final double START_ANGLE = 0.0;  // VERIFY/FIXED: resting angle at power-on (deg)
         public static final double COSINE_OFFSET_DEG = 0.0; // VERIFY/FIXED (see above; Phoenix limit: within (-90, 90) deg)
         // LIVE, frozen while enabled: these are the arm's hard stops in software.
@@ -638,7 +689,7 @@ public final class Constants {
         public static final double MANUAL_SPEED_LIMIT = 0.15; // TUNE/LIVE
 
         // Preset angles (degrees). Generic - rename for your game. ADD real
-        // values. All three are LIVE - see ElevatorConstants.Preset.
+        // values. All three are LIVE, frozen while enabled - see ElevatorConstants.Preset.
         public enum Preset {
             STOWED(0.0), INTAKE(15.0), SCORE(90.0);
             private final double degrees;
@@ -688,6 +739,7 @@ public final class Constants {
 
         // FIXED, for the same reason as ArmConstants.START_ANGLE: this pair
         // defines what every wrist angle means.
+        // Changing it needs a power cycle, see ArmConstants.START_ANGLE.
         public static final double START_ANGLE = 0.0; // VERIFY/FIXED: resting angle at power-on (deg)
         public static final double COSINE_OFFSET_DEG = 0.0; // VERIFY/FIXED: (angle+offset)==0 when horizontal; Phoenix limit (-90, 90) deg
         public static final double MIN_ANGLE = -90.0;  // TUNE/LIVE Reverse soft limit (deg)  VERIFY
@@ -701,7 +753,7 @@ public final class Constants {
         public static final double MANUAL_DEADBAND = 0.02; // input pre-deadbanded by RobotContainer
         public static final double MANUAL_SPEED_LIMIT = 0.15; // TUNE/LIVE
 
-        // LIVE - see ElevatorConstants.Preset.
+        // LIVE, frozen while enabled - see ElevatorConstants.Preset.
         public enum Preset {
             STOWED(0.0), INTAKE(-45.0), SCORE(45.0);
             private final double degrees;
@@ -770,7 +822,10 @@ public final class Constants {
         public static final double kI = 0.0;  // TUNE/LIVE
         public static final double kD = 0.2;  // TUNE/LIVE
         public static final double kS = 0.0;  // TUNE/LIVE
-        public static final double kV = 0.0;  // TUNE/LIVE (typed; seed 2.4 for a Kraken at 20:1, see ElevatorConstants.kV)
+        // Volts per turret rotation/sec, 2.4 for a Kraken at 20:1 (the boot report prints yours).
+        // It ships with this number and not 0, because kP alone leaves the turret behind the
+        // target while the robot drives, and SHOOT then holds the piece.
+        public static final double kV = 2.4;  // TUNE/LIVE (typed, see ElevatorConstants.kV)
 
         // LIVE, frozen while enabled. These are the wire wrap: the turret refuses
         // to aim past them, and the shot gate refuses to fire a shot that was
@@ -780,6 +835,9 @@ public final class Constants {
         public static final double MAX_ANGLE = 180.0;  // TUNE/LIVE VERIFY
         public static final double ALLOWED_ERROR = 1.5; // TUNE/LIVE (deg)
         public static final double AT_TARGET_MAX_VELOCITY = 15.0; // TUNE/LIVE deg/s ("at target" must also be slow)
+        // An aim that moves faster than this is a jump to a new aim, and the robot
+        // holds the piece until the turret has arrived there.
+        public static final double MAX_TRACKING_RATE = 120.0; // TUNE (deg/s)
 
         // NOT LIVE: the stick deadband is a controller property, not a robot one.
         public static final double MANUAL_DEADBAND = 0.1;
@@ -871,7 +929,7 @@ public final class Constants {
         // Solve->release latency for shoot-on-move: robot acceleration projects
         // the release velocity this far ahead (indexer feed + one control cycle).
         // NOT LIVE: it is read inside the Superstructure's aiming solve, which is
-        // outside the mechanism subsystems this pass covers. See the report note.
+        // not one of the mechanism subsystems.
         public static final double RELEASE_LATENCY_SEC = 0.05; // TUNE
 
         // Smoothing time constant for the field-acceleration estimate that feeds
@@ -929,9 +987,9 @@ public final class Constants {
     // =========================================================================
     /**
      * A deploy-and-roll intake: a Motion Magic pivot (deploy/retract) plus a
-     * duty-cycle roller. Game-piece detection is NOT owned here - it comes from
-     * the {@link frc.robot.Sensors} subsystem (the intake beam-break), read by
-     * the {@link frc.robot.Superstructure}.
+     * duty-cycle roller. Game-piece detection is NOT owned here, and no
+     * sensor is wired in: {@link frc.robot.Sensors} shows how to add one to the
+     * {@link frc.robot.Superstructure}.
      */
     public static final class IntakeConstants {
         public static final Motor PIVOT_MOTOR = Hardware.MECHANISM_MOTOR;  // FIXED: type a motor here if this one differs
@@ -968,9 +1026,10 @@ public final class Constants {
 
         // FIXED: the pivot's mechanism zero and its gravity reference. See
         // ArmConstants.START_ANGLE for what moving one of these costs.
+        // Changing it needs a power cycle, see ArmConstants.START_ANGLE.
         public static final double PIVOT_START_ANGLE = 0.0; // VERIFY/FIXED: resting angle at power-on (deg)
         public static final double PIVOT_COSINE_OFFSET_DEG = 0.0; // VERIFY/FIXED: (angle+offset)==0 when horizontal; Phoenix limit (-90, 90) deg
-        // LIVE: "it does not drop far enough to reach the floor" is a between-match
+        // LIVE, frozen while enabled: "it does not drop far enough to reach the floor" is a between-match
         // adjustment, not a redeploy.
         public static final double PIVOT_RETRACTED = 0.0;   // TUNE/LIVE Stowed (deg)
         public static final double PIVOT_DEPLOYED = 100.0;  // TUNE/LIVE Down for pickup (deg)  VERIFY
@@ -988,7 +1047,7 @@ public final class Constants {
         // control that moved nothing, which is worse than no control at all.
         // Publishing them means the Superstructure calling a named method
         // (intake.runRollerIntake()) the way it already calls indexer.intake(),
-        // and that is a two-line change in a file outside this pass. Every other
+        // and that is a two-line change. Every other
         // roller in the template (indexer, end effector) IS live, because those
         // are already driven by named methods.
         public static final double ROLLER_INTAKE_SPEED = 0.8;  // TUNE duty cycle
@@ -1048,8 +1107,8 @@ public final class Constants {
     // =========================================================================
     /**
      * A conveyor/indexer roller that moves game pieces toward the shooter.
-     * Staging detection comes from the {@link frc.robot.Sensors} subsystem (the
-     * indexer beam-break), not from this class.
+     * No sensor is wired in: {@link frc.robot.Sensors} shows how to add one that
+     * tells when a piece is staged.
      */
     public static final class IndexerConstants {
         public static final Motor MOTOR = Hardware.MECHANISM_MOTOR; // FIXED: type a motor here if this one differs
@@ -1097,7 +1156,7 @@ public final class Constants {
         public static final double MIN_POSITION = 0.0;  // TUNE/LIVE Reverse soft limit (mechanism rot)
         public static final double MAX_POSITION = 20.0; // TUNE/LIVE Forward soft limit (mechanism rot)  VERIFY
 
-        // LIVE: how far the hooks go up and how far they pull down are the two
+        // LIVE, frozen while enabled: how far the hooks go up and how far they pull down are the two
         // numbers a climb is actually made of, and they change with the field.
         public static final double RETRACTED = 0.0;  // TUNE/LIVE ADD real values (mechanism rot)
         public static final double EXTENDED = 18.0;  // TUNE/LIVE
@@ -1187,6 +1246,11 @@ public final class Constants {
         // estimator's history buffer only reaches ~1.5 s back, and a stale frame
         // says nothing about where the robot is NOW.
         public static final double MAX_OBSERVATION_AGE_SEC = 0.5; // TUNE/LIVE
+        // The clocks of a camera and the robot differ a little. A frame farther in the
+        // future than this has a wrong time, and would be fused at the wrong place.
+        public static final double MAX_FUTURE_SEC = 0.1; // FIXED
+        // A robot is on the floor. A solve that says otherwise is wrong.
+        public static final double MAX_POSE_HEIGHT_METERS = 0.75; // FIXED
 
         // ---- Gross-outlier gate (POSE_JUMP) ----
         // No single camera frame should teleport the robot. Every other filter
@@ -1204,11 +1268,36 @@ public final class Constants {
         // shut. Put the robot on the field a few meters from where odometry was
         // seeded and every frame is "too far", so every frame is rejected and the
         // pose can never be corrected. After this long with nothing accepted, the
-        // gate is skipped and the next plausible frame snaps the robot to where
-        // the tags say it is. If you see the pose jumping every couple of seconds
-        // during a match, good frames are being rejected for some other reason
-        // and the real problem is upstream of here.
+        // robot snaps to where the tags say it is, once SNAP_FRAMES frames in a
+        // row have agreed with each other. One wrong frame can never do it.
+        //
+        // While disabled the snap sets the position and the heading. While enabled
+        // it sets only the position, because the heading then belongs to the gyro.
+        // It never happens during autonomous: a path follower would lunge at the
+        // new error. If you see
+        // the pose jump again and again during a match, the wheels slip a lot or a
+        // camera mounting is wrong.
         public static final double POSE_JUMP_BYPASS_SEC = 2.0; // TUNE/LIVE
+        public static final int SNAP_FRAMES = 10; // TUNE: frames in a row that must agree
+        public static final double SNAP_AGREEMENT_METERS = 0.5; // TUNE: how close those frames must be to each other
+        // AUTONOMOUS, by how far the tags and the pose are apart. Keep the numbers in
+        // this order, or a robot placed 0.9 m off starts its auto and then stops:
+        //   up to MAX_POSE_JUMP_SINGLE_METERS (0.75 m): each frame corrects the pose a little.
+        //   up to MAX_AUTO_CORRECTION_METERS (2 m): after SNAP_FRAMES frames that agree,
+        //     the pose moves to the tags slowly, and the robot follows it back to its path.
+        //   farther: after SNAP_FRAMES frames that agree, and at least AUTO_STOP_SEC, the
+        //     auto stops. The robot could drive meters in the time that teleop waits.
+        //     It still rolls: about 1 to 1.3 m from 3 m/s, SIMULATED. Your brakes will differ.
+        // Before the start the limit is AutoConstants.MAX_START_ERROR_METERS (1 m).
+        public static final double MAX_AUTO_CORRECTION_METERS = 2.0; // TUNE: clearly more than MAX_START_ERROR_METERS
+        public static final double AUTO_STOP_SEC = 0.3; // TUNE: counted from the first frame that disagreed
+        // The robot drives at most about this much faster than its path meanwhile.
+        public static final double AUTO_CORRECTION_MPS = 0.5; // TUNE
+        // The slow correction ends here, and each frame corrects the rest as usual.
+        public static final double AUTO_CORRECTION_DONE_METERS = 0.2; // TUNE
+        // While disabled the tags also give a real heading. A frame that disagrees
+        // with the robot's heading by more than this counts as a jump too.
+        public static final double MAX_HEADING_JUMP_DEG = 20.0; // TUNE
 
         // ---- LIMELIGHT backend ----
         // NetworkTables name is "limelight-" + entry. ADD your camera names (as

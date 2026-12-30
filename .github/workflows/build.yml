@@ -1,7 +1,12 @@
-# Builds and runs every unit test on each push and pull request, on a Windows
-# runner with Temurin 17 (WPILib 2026's Java version). `./gradlew build`
+# Builds and runs every unit test on each push and pull request, on Windows and
+# on Linux, with Temurin 17 (WPILib 2026's Java version). `./gradlew build`
 # compiles the robot code and runs the desktop-simulation tests, which need no
-# roboRIO toolchain. The tests are run on Windows locally, so the runner matches.
+# roboRIO toolchain. Linux also shows that ./gradlew may be run without chmod.
+#
+# The second job types other hardware into Constants.java, as a team would, and
+# runs the tests again: they must not depend on the hardware the template ships with.
+# The last entry types other dimensions: a short elevator with opposed motors, a turret that turns to one
+# side, and mechanisms that do not rest at 0 degrees.
 #
 # gradle.properties points Gradle at the WPILib installer's Java
 # (C:/Users/Public/wpilib/2026/jdk), which a GitHub runner does not have, so the
@@ -18,7 +23,11 @@ permissions:
 
 jobs:
   build:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
     defaults:
       run:
         shell: bash
@@ -33,3 +42,68 @@ jobs:
         run: sed -i '/^org\.gradle\.java\.home=/d' gradle.properties
       - name: Build and test
         run: ./gradlew build
+      # A run with too few tests is as much a problem as a failed one.
+      - name: Count the tests
+        if: always()
+        run: |
+          shopt -s nullglob
+          files=(build/test-results/test/*.xml)
+          total() { grep -ho '<testsuite [^>]*>' "${files[@]}" /dev/null | grep -o " $1=\"[0-9]*\"" | cut -d'"' -f2 | awk '{s+=$1} END {print s+0}'; }
+          echo "Tests: $(total tests), failures: $(( $(total failures) + $(total errors) )), skipped: $(total skipped)"
+      - name: Keep the test report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tests-${{ matrix.os }}
+          path: build/reports/tests
+
+  other-hardware:
+    # It changes the numbers that this template comes with, so it can only run in the template itself.
+    if: github.repository == 'XrxcGH/Kinetic-FRC-Template'
+    strategy:
+      fail-fast: false
+      matrix:
+        change:
+          - 's/DRIVE_MOTOR = Motor.KRAKEN_X60/DRIVE_MOTOR = Motor.NEO/; s/MECHANISM_MOTOR = Motor.KRAKEN_X60/MECHANISM_MOTOR = Motor.NEO/; s/VisionBackend.LIMELIGHT;/VisionBackend.PHOTONVISION;/'
+          - 's/DRIVE_MOTOR = Motor.KRAKEN_X60/DRIVE_MOTOR = Motor.KRAKEN_X44/; s/DRIVE_kV = 0.102;/DRIVE_kV = 0.0791;/'
+          - 's/ModuleRatio.L3_PLUS;/ModuleRatio.L2;/; s/VisionBackend.LIMELIGHT;/VisionBackend.NONE;/; s/LedBackend.CANDLE;/LedBackend.NONE;/; s/DRIVE_kV = 0.102;/DRIVE_kV = 0.129;/'
+          - 's/FOLLOWER_OPPOSES_LEADER = false;/FOLLOWER_OPPOSES_LEADER = true;/; s/MAX_POSITION = 40.0;/MAX_POSITION = 20.0;/; s/MID(20.0), HIGH(38.0);/MID(12.0), HIGH(18.0);/; s/ START_ANGLE = 0.0;/ START_ANGLE = -60.0;/; s/ START_ANGLE = 0.0;/ START_ANGLE = -60.0;/; s/ MIN_ANGLE = 0.0;/ MIN_ANGLE = -60.0;/; s/PIVOT_START_ANGLE = 0.0;/PIVOT_START_ANGLE = -20.0;/; s/PIVOT_MIN_ANGLE = 0.0;/PIVOT_MIN_ANGLE = -20.0;/; s/ MIN_ANGLE = -180.0;/ MIN_ANGLE = 0.0;/; s/ MAX_ANGLE = 180.0;/ MAX_ANGLE = 270.0;/'
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      - name: Use the runner's JDK
+        run: sed -i '/^org\.gradle\.java\.home=/d' gradle.properties
+      - name: Type in other hardware
+        run: |
+          file=src/main/java/frc/robot/Constants.java
+          change='${{ matrix.change }}'
+          # Every text that is replaced has to be there, or this would test the usual hardware.
+          # A text that stands in two lines (the start angle of the arm and of the wrist) is listed twice.
+          grep -o 's/[^/]*/[^/]*/' <<< "$change" | while IFS=/ read -r _ old _; do
+            listed=$(grep -oF -- "s/$old/" <<< "$change" | wc -l)
+            [ "$(grep -cF -- "$old" "$file")" -eq "$listed" ] || { echo "Not $listed times in $file: $old"; exit 1; }
+          done
+          sed -i "$change" "$file"
+      - name: Test
+        run: ./gradlew test
+      - name: Count the tests
+        if: always()
+        run: |
+          shopt -s nullglob
+          files=(build/test-results/test/*.xml)
+          total() { grep -ho '<testsuite [^>]*>' "${files[@]}" /dev/null | grep -o " $1=\"[0-9]*\"" | cut -d'"' -f2 | awk '{s+=$1} END {print s+0}'; }
+          echo "Tests: $(total tests), failures: $(( $(total failures) + $(total errors) )), skipped: $(total skipped)"
+      - name: Keep the test report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tests-hardware-${{ strategy.job-index }}
+          path: build/reports/tests

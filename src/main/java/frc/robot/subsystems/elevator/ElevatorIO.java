@@ -5,10 +5,17 @@ import org.littletonrobotics.junction.AutoLog;
 /** Hardware-abstraction layer for the {@link Elevator}. See {@code arm.ArmIO} for the pattern. */
 public interface ElevatorIO {
 
+    /** Its name in BootSeed and ZeroWatch. A copy of this mechanism needs another one, here only. */
+    String NAME = "Elevator";
+
     @AutoLog
     class ElevatorIOInputs {
         public boolean leaderConnected = false;
+        public boolean leaderRestarted = false; // it lost power and came back
+        public boolean noZeroAtBoot = false; // its position at startup could not be trusted, see BootSeed
+        public double readTimeSec = 0.0; // when these values were read; the subsystem sets it
         public boolean followerConnected = false;
+        public boolean followerRestarted = false;
         public double positionInches = 0.0;          // leader
         public double followerPositionInches = 0.0;  // for the sides-in-sync check
         public double velocityInchesPerSec = 0.0;
@@ -54,7 +61,8 @@ public interface ElevatorIO {
      * runs: a current limit is what stops a jammed carriage cooking its motors,
      * and moving it under a moving mechanism changes how hard that mechanism is
      * allowed to push mid-push. On a NEO the single smart current limit does the
-     * stator limit's job, so that IO ignores the supply argument (see ArmIONeo).
+     * stator limit's job, but it is set by the supply argument, and that IO
+     * ignores the stator one (see ArmIONeo).
      */
     default void setCurrentLimits(double supplyAmps, double statorAmps) {}
 

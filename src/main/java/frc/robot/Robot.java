@@ -14,6 +14,7 @@ import org.littletonrobotics.junction.wpilog.WPILOGWriter;
 import edu.wpi.first.net.WebServer;
 import edu.wpi.first.wpilibj.DriverStation;
 import edu.wpi.first.wpilibj.Filesystem;
+import edu.wpi.first.wpilibj.Timer;
 import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.CommandScheduler;
 
@@ -121,18 +122,25 @@ public class Robot extends LoggedRobot {
         CommandScheduler.getInstance().schedule(PathfindingCommand.warmupCommand());
     }
 
+    /**
+     * One whole loop: teleopPeriodic() or the like, then robotPeriodic(). It is timed here for
+     * the loop-overrun alert. Only the log writing is NOT in it: for the time of everything,
+     * look at LoggedRobot/FullCycleMS in the log. Deliberately the raw FPGA clock, not the
+     * AKit frozen timestamp (which would always measure zero).
+     */
+    @Override
+    protected void loopFunc() {
+        double start = Timer.getFPGATimestamp();
+        super.loopFunc();
+        m_robotContainer.recordLoopTime((Timer.getFPGATimestamp() - start) * 1000.0);
+    }
+
     @Override
     public void robotPeriodic() {
-        // Real elapsed time over the WHOLE user loop (scheduler + subsystems +
-        // dashboard) for the loop-overrun alert. Deliberately the raw FPGA clock,
-        // not the AKit frozen timestamp (which would always measure zero).
-        double start = edu.wpi.first.wpilibj.Timer.getFPGATimestamp();
         // Scheduler runs ONLY PathPlanner autos / pathfinding / SysId / warmup.
         CommandScheduler.getInstance().run();
         // Step the state machine + every subsystem (reads logged IO inputs) + dashboard.
         m_robotContainer.periodic();
-        m_robotContainer.recordLoopTime(
-            (edu.wpi.first.wpilibj.Timer.getFPGATimestamp() - start) * 1000.0);
     }
 
     @Override
@@ -160,7 +168,10 @@ public class Robot extends LoggedRobot {
     public void autonomousPeriodic() {}
 
     @Override
-    public void autonomousExit() {}
+    public void autonomousExit() {
+        // A button pressed during autonomous must not act when teleop starts.
+        m_robotContainer.forgetButtonPresses();
+    }
 
     @Override
     public void teleopInit() {
@@ -168,6 +179,9 @@ public class Robot extends LoggedRobot {
         if (m_autonomousCommand != null) {
             m_autonomousCommand.cancel();
         }
+        // Buttons pressed before this moment (while disabled, or in autonomous)
+        // do nothing. A held one has to be let go and pressed again.
+        m_robotContainer.forgetButtonPresses();
     }
 
     @Override
@@ -184,6 +198,7 @@ public class Robot extends LoggedRobot {
         CommandScheduler.getInstance().cancelAll();
         // Hands the actuators to SysId: the state machine commands nothing in TEST.
         m_robotContainer.setTestMode();
+        m_robotContainer.forgetButtonPresses();
     }
 
     @Override
@@ -192,7 +207,10 @@ public class Robot extends LoggedRobot {
     }
 
     @Override
-    public void testExit() {}
+    public void testExit() {
+        // Leaving Test (or disabling) ends a SysId test at once.
+        m_robotContainer.stopSysId();
+    }
 
     @Override
     public void simulationPeriodic() {

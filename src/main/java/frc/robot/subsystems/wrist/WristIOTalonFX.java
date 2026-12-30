@@ -76,15 +76,15 @@ public class WristIOTalonFX implements WristIO {
         config.SoftwareLimitSwitch.ForwardSoftLimitEnable = true;
         config.SoftwareLimitSwitch.ReverseSoftLimitThreshold = WristConstants.MIN_ANGLE / 360.0;
         config.SoftwareLimitSwitch.ReverseSoftLimitEnable = true;
-        PhoenixUtil.tryUntilOk(5, () -> motor.getConfigurator().apply(config));
+        PhoenixUtil.tryUntilOk(5, "Wrist motor " + motor.getDeviceID(), () -> motor.getConfigurator().apply(config));
         PhoenixUtil.warnIfUnlicensed(Resolved.Wrist.foc(), "Wrist", motor);
         appliedSlot0 = config.Slot0;
         // Seed ONLY on a real power-up - a redeploy keeps the old position, and
         // overwriting it would move the whole coordinate system. See BootSeed.
-        if (BootSeed.isFreshPowerCycle("Wrist",
-                motor.getPosition().getValueAsDouble() * 360.0,
-                Constants.REDEPLOY_DETECT_DEG, "deg")) {
-            motor.setPosition(WristConstants.START_ANGLE / 360.0);
+        BootSeed.Zero zero = BootSeed.talonFX(NAME, motor.getDeviceID(), WristConstants.INVERTED,
+            WristConstants.START_ANGLE, 360.0 / WristConstants.GEAR_RATIO, Constants.REDEPLOY_DETECT_DEG, "deg");
+        if (BootSeed.isFreshPowerCycle(zero, BootSeed.firstReading(motor.getPosition()) * 360.0)
+                && BootSeed.writeStart(NAME, () -> motor.setPosition(WristConstants.START_ANGLE / 360.0).isOK())) {
             System.out.println("[Wrist] Boot: encoder seeded to START_ANGLE ("
                 + WristConstants.START_ANGLE + " deg) - the wrist must be resting on its hard stop.");
         }
@@ -117,10 +117,14 @@ public class WristIOTalonFX implements WristIO {
             simState.setSupplyVoltage(RobotController.getBatteryVoltage());
             sim.setInputVoltage(simState.getMotorVoltage());
             sim.update(Constants.LOOP_PERIOD_SECS);
-            simState.setRawRotorPosition(Units.radiansToRotations(sim.getAngleRads()) * WristConstants.GEAR_RATIO);
+            // The rotor counts from where it stood at power-up. The seed adds START_ANGLE.
+            simState.setRawRotorPosition((Units.radiansToRotations(sim.getAngleRads())
+                - WristConstants.START_ANGLE / 360.0) * WristConstants.GEAR_RATIO);
             simState.setRotorVelocity(Units.radiansToRotations(sim.getVelocityRadPerSec()) * WristConstants.GEAR_RATIO);
         }
         inputs.connected = BaseStatusSignal.refreshAll(position, velocity, appliedVolts, supplyCurrent).isOK();
+        inputs.restarted = PhoenixUtil.restarted(motor);
+        inputs.noZeroAtBoot = BootSeed.gaveNoPosition(NAME);
         temperature.refresh();
         inputs.positionDeg = position.getValueAsDouble() * 360.0;
         inputs.velocityDegPerSec = velocity.getValueAsDouble() * 360.0;
@@ -142,7 +146,7 @@ public class WristIOTalonFX implements WristIO {
         appliedSlot0.kS = kS;
         appliedSlot0.kV = kV;
         appliedSlot0.kG = kG;
-        PhoenixUtil.tryUntilOk(3, () -> motor.getConfigurator().apply(appliedSlot0));
+        PhoenixUtil.tryUntilOk(3, "Wrist motor " + motor.getDeviceID(), () -> motor.getConfigurator().apply(appliedSlot0));
     }
 
     @Override
@@ -150,7 +154,7 @@ public class WristIOTalonFX implements WristIO {
         MotionMagicConfigs profile = new MotionMagicConfigs();
         profile.MotionMagicCruiseVelocity = maxVelocityDegPerSec / 360.0;
         profile.MotionMagicAcceleration = maxAccelDegPerSec2 / 360.0;
-        PhoenixUtil.tryUntilOk(3, () -> motor.getConfigurator().apply(profile));
+        PhoenixUtil.tryUntilOk(3, "Wrist motor " + motor.getDeviceID(), () -> motor.getConfigurator().apply(profile));
     }
 
     @Override
@@ -160,7 +164,7 @@ public class WristIOTalonFX implements WristIO {
         limits.SupplyCurrentLimitEnable = true;
         limits.StatorCurrentLimit = statorAmps;
         limits.StatorCurrentLimitEnable = true;
-        PhoenixUtil.tryUntilOk(3, () -> motor.getConfigurator().apply(limits));
+        PhoenixUtil.tryUntilOk(3, "Wrist motor " + motor.getDeviceID(), () -> motor.getConfigurator().apply(limits));
     }
 
     @Override
@@ -170,6 +174,6 @@ public class WristIOTalonFX implements WristIO {
         limits.ForwardSoftLimitEnable = true;
         limits.ReverseSoftLimitThreshold = minDegrees / 360.0;
         limits.ReverseSoftLimitEnable = true;
-        PhoenixUtil.tryUntilOk(3, () -> motor.getConfigurator().apply(limits));
+        PhoenixUtil.tryUntilOk(3, "Wrist motor " + motor.getDeviceID(), () -> motor.getConfigurator().apply(limits));
     }
 }

@@ -34,6 +34,7 @@ import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 import edu.wpi.first.wpilibj.util.Color;
 import edu.wpi.first.wpilibj.util.Color8Bit;
 
+import frc.robot.Constants.LoggingConstants.Mode;
 import frc.robot.Constants.Hardware;
 import frc.robot.Constants.LoggingConstants;
 import frc.robot.Constants.ShooterConstants;
@@ -42,8 +43,10 @@ import frc.robot.auto.AutoComposer;
 import frc.robot.hardware.Gyro;
 import frc.robot.hardware.VisionBackend;
 import frc.robot.util.AllianceFlipUtil;
+import frc.robot.util.ConfigProblems;
 import frc.robot.util.TuningManifest;
 import frc.robot.util.TuningSwitch;
+import frc.robot.subsystems.Mechanism;
 import frc.robot.subsystems.arm.Arm;
 import frc.robot.subsystems.climber.Climber;
 import frc.robot.subsystems.elevator.Elevator;
@@ -69,6 +72,7 @@ public class Dashboard {
     private final Swerve swerve;
     private final Vision vision;
     private final Superstructure superstructure;
+    private final List<Mechanism> mechanisms;
     private final Elevator elevator;
     private final Arm arm;
     private final Wrist wrist;
@@ -135,21 +139,29 @@ public class Dashboard {
     private final Alert lowBatteryAlert = new Alert(
         "Battery resting voltage is low - swap the battery before the next match.", AlertType.kWarning);
     private final Alert elevatorSyncAlert = new Alert(
-        "Elevator sides out of sync - check for belt slippage or mechanical binding.", AlertType.kWarning);
+        "Elevator sides out of sync. If they get farther apart, the elevator stops. Check for a slipped belt, binding, "
+            + "or a motor controller that lost power for a moment. After lost power, disable, hold the carriage, and lower it. "
+            + "Then turn the whole robot off and on.", AlertType.kWarning);
+    private static final String SIDES_APART = "The elevator is switched off, because its two sides were too far apart. Check "
+        + "the belt, then disable and enable the robot. If it stops again, disable, hold the carriage, "
+        + "and lower it. Then turn the whole robot off and on.";
+    private static final String FOLLOWER_FORGOT = "The elevator is switched off, because its second motor lost power for a "
+        + "moment and forgot its height. Disable, hold the carriage, and lower it. Then turn the whole robot off and on. "
+        + "Disabling and enabling alone does not help.";
+    private final Alert elevatorStoppedAlert = new Alert(SIDES_APART, AlertType.kError);
     // ---- Competition-day health alerts: computed state finally SURFACED ----
     private final Alert mechanismDisconnectedAlert = new Alert("", AlertType.kError);
     private final Alert gyroDisconnectedAlert = new Alert(
         "Swerve gyro disconnected - heading falls back to wheel-delta integration.", AlertType.kError);
-    private final Alert modulesDisconnectedAlert = new Alert(
-        "One or more swerve modules are not responding on CAN.", AlertType.kError);
+    private final Alert modulesDisconnectedAlert = new Alert("", AlertType.kError);
+    private final Alert steerLostAlert = new Alert("", AlertType.kError);
     // A module with no encoder offset or inversion (typed or measured) refuses
     // to drive; this names it and the routine that measures it.
     private final Alert swerveUncalibratedAlert = new Alert("", AlertType.kError);
     // A measured steer inversion the module preset disagrees with, a drive
     // pattern that suggests a wheel was pointed wrong, or a file not written.
     private final Alert swerveCalibrationCheckAlert = new Alert("", AlertType.kWarning);
-    private final Alert cameraDisconnectedAlert = new Alert(
-        "One or more vision cameras are disconnected.", AlertType.kWarning);
+    private final Alert cameraDisconnectedAlert = new Alert("", AlertType.kWarning);
     private final Alert allianceUnknownAlert = new Alert(
         "Alliance UNKNOWN - alliance-relative driving and field flipping assume BLUE.", AlertType.kError);
     private final Alert driverJoystickAlert = new Alert(
@@ -189,24 +201,36 @@ public class Dashboard {
     // WARNING: a routine exists but has problems, or cannot be saved. Both are pit
     // work rather than field work, and both are silent disasters if nobody says so.
     private final Alert composedProblemAlert = new Alert("", AlertType.kWarning);
+    // The selected auto will refuse to run from where the tags put the robot.
+    private final Alert autoStartAlert = new Alert("", AlertType.kError);
+    /** A mechanism is not stowed. Only a warning: the auto still runs. */
+    private final Alert notStowedAlert = new Alert("", AlertType.kWarning);
+    private final Alert climberOutAlert = new Alert(
+        "The climber is still out. With nothing on its hook and nobody near it, enable the robot and press CLIMB (the "
+            + "operator's left bumper). Or turn the robot off, and wind it in by hand.", AlertType.kWarning);
     private boolean brownoutLatched = false;
     private final Debouncer canDebouncer = new Debouncer(1.0);
     private final Debouncer loopDebouncer = new Debouncer(1.0);
+    private final Supplier<String> autoStartProblemSupplier;
     private final DoubleSupplier loopMillisSupplier;
     // CAN status is an expensive native call - poll at ~4 Hz, not 50 Hz.
     private int canPollCounter = 0;
     private double cachedCanUtilization = 0.0;
 
-    public Dashboard(Swerve swerve, Vision vision, Superstructure superstructure, Elevator elevator, Arm arm,
+    public Dashboard(Swerve swerve, Vision vision, Superstructure superstructure, List<Mechanism> mechanisms,
+            Elevator elevator, Arm arm,
             Wrist wrist, Turret turret, Shooter shooter, Intake intake, Indexer indexer, EndEffector endEffector,
             Climber climber, LEDs leds, AutoComposer autoComposer,
-            Supplier<List<Pose2d>> autoPreviewSupplier, DoubleSupplier loopMillisSupplier) {
+            Supplier<List<Pose2d>> autoPreviewSupplier, Supplier<String> autoStartProblemSupplier,
+            DoubleSupplier loopMillisSupplier) {
         this.swerve = swerve;
         this.autoComposer = autoComposer;
         this.autoPreviewSupplier = autoPreviewSupplier;
+        this.autoStartProblemSupplier = autoStartProblemSupplier;
         this.loopMillisSupplier = loopMillisSupplier;
         this.vision = vision;
         this.superstructure = superstructure;
+        this.mechanisms = mechanisms;
         this.elevator = elevator;
         this.arm = arm;
         this.wrist = wrist;
@@ -476,26 +500,37 @@ public class Dashboard {
 
     private void publishAlerts() {
         lowBatteryAlert.set(DriverStation.isDisabled() && RobotController.getBatteryVoltage() < 12.0);
-        elevatorSyncAlert.set(!elevator.sidesInSync());
+        elevatorSyncAlert.set(!elevator.sidesInSync() && !elevator.isStoppedForSides());
+        elevatorStoppedAlert.setText(elevator.followerForgotItsHeight() ? FOLLOWER_FORGOT : SIDES_APART);
+        elevatorStoppedAlert.set(elevator.isStoppedForSides());
 
         // Mechanism disconnects: one alert naming every offender.
         List<String> disconnected = new ArrayList<>();
-        if (!elevator.isConnected()) disconnected.add("Elevator");
-        if (!arm.isConnected()) disconnected.add("Arm");
-        if (!wrist.isConnected()) disconnected.add("Wrist");
-        if (!turret.isConnected()) disconnected.add("Turret");
-        if (!shooter.isConnected()) disconnected.add("Shooter");
-        if (!intake.isConnected()) disconnected.add("Intake");
-        if (!indexer.isConnected()) disconnected.add("Indexer");
-        if (!endEffector.isConnected()) disconnected.add("EndEffector");
-        if (!climber.isConnected()) disconnected.add("Climber");
+        boolean zeroLost = false;
+        for (Mechanism mechanism : mechanisms) {
+            if (!mechanism.isConnected()) {
+                disconnected.add(mechanism.getName());
+            }
+            zeroLost |= mechanism.isZeroLost(); // its own alert says so
+        }
         if (!disconnected.isEmpty()) {
             mechanismDisconnectedAlert.setText("Motor(s) not responding on CAN: " + String.join(", ", disconnected));
         }
         mechanismDisconnectedAlert.set(!disconnected.isEmpty());
 
-        gyroDisconnectedAlert.set(gyroMissing(Hardware.GYRO, swerve.isGyroConnected()));
-        modulesDisconnectedAlert.set(!swerve.areModulesConnected());
+        gyroDisconnectedAlert.set(gyroMissing(Hardware.GYRO, SIMULATED, swerve.isGyroConnected()));
+        List<String> silentModules = swerve.silentModules();
+        if (!silentModules.isEmpty()) {
+            modulesDisconnectedAlert.setText("Swerve module(s) not responding on CAN: " + String.join(", ", silentModules));
+        }
+        modulesDisconnectedAlert.set(!silentModules.isEmpty());
+        List<String> lostModules = swerve.modulesWithoutSteerAngle();
+        if (!lostModules.isEmpty()) {
+            steerLostAlert.setText("Swerve module(s) without power, because the steer motor restarted and does not know "
+                + "its angle: " + String.join(", ", lostModules) + ". The robot drives on the other wheels. If this "
+                + "stays, check the CANcoder and the steer motor's power wires, and turn the robot off and on.");
+        }
+        steerLostAlert.set(!lostModules.isEmpty());
         String refusal = swerve.getCalibrationRefusal();
         if (!refusal.isEmpty()) {
             swerveUncalibratedAlert.setText(refusal);
@@ -507,11 +542,16 @@ public class Dashboard {
         }
         swerveCalibrationCheckAlert.set(!calibrationWarning.isEmpty());
 
-        boolean allCamerasUp = true;
+        List<String> silentCameras = new ArrayList<>();
         for (int i = 0; i < vision.getCameraCount(); i++) {
-            allCamerasUp &= vision.isCameraConnected(i);
+            if (!vision.isCameraConnected(i)) {
+                silentCameras.add(vision.getCameraName(i));
+            }
         }
-        cameraDisconnectedAlert.set(vision.getCameraCount() > 0 && !allCamerasUp);
+        if (!silentCameras.isEmpty()) {
+            cameraDisconnectedAlert.setText("Camera(s) not connected: " + String.join(", ", silentCameras));
+        }
+        cameraDisconnectedAlert.set(!silentCameras.isEmpty());
 
         boolean dsAttached = DriverStation.isDSAttached();
         allianceUnknownAlert.set(dsAttached && !AllianceFlipUtil.isAllianceKnown());
@@ -544,6 +584,21 @@ public class Dashboard {
         tuningAlert.set(tuningLive || overrides > 0);
 
         publishComposedAutoAlerts();
+        // Only while disabled, when there is still time to move the robot.
+        String startProblem = DriverStation.isDisabled() ? autoStartProblemSupplier.get() : "";
+        if (!startProblem.isEmpty()) {
+            autoStartAlert.setText(startProblem);
+        }
+        autoStartAlert.set(!startProblem.isEmpty());
+
+        // Enabling moves nothing, so an auto drives with every mechanism where it is now.
+        List<String> notStowed = DriverStation.isDisabled() ? superstructure.notStowed() : List.of();
+        if (!notStowed.isEmpty()) {
+            notStowedAlert.setText("Not stowed: " + String.join(", ", notStowed) + ". Autonomous will drive like "
+                + "this, and a raised robot can tip. Lower it, or start the auto with a stow action (Hold or Idle).");
+        }
+        notStowedAlert.set(!notStowed.isEmpty());
+        climberOutAlert.set(DriverStation.isDisabled() && !climber.isRetracted());
 
         canErrorAlert.set(canDebouncer.calculate(cachedCanUtilization > 0.90));
         loopOverrunAlert.set(loopDebouncer.calculate(loopMillisSupplier.getAsDouble() > 20.0));
@@ -554,9 +609,13 @@ public class Dashboard {
         // plugged in. Vision readiness is
         // separate so a tag-less pit doesn't mask a hardware problem.
         boolean ready = disconnected.isEmpty()
-            && !gyroMissing(Hardware.GYRO, swerve.isGyroConnected())
+            && !zeroLost
+            && !elevator.isStoppedForSides()
+            && !ConfigProblems.any()
+            && !gyroMissing(Hardware.GYRO, SIMULATED, swerve.isGyroConnected())
             && swerve.areModulesConnected()
             && !swerve.isDriveRefused()
+            && lostModules.isEmpty()
             && dsAttached
             && AllianceFlipUtil.isAllianceKnown()
             && DriverStation.isJoystickConnected(0)
@@ -570,9 +629,11 @@ public class Dashboard {
      * True when a gyro is fitted and not answering. {@code GYRO = NONE} is a
      * choice (the heading comes from the wheels, and the boot check warns about
      * it), not a fault, so it raises no gyro alert and does not hold
-     * Driver/Ready false for the whole match.
+     * Driver/Ready false for the whole match. The simulation has no gyro either.
      */
-    static boolean gyroMissing(Gyro fitted, boolean connected) {
-        return fitted != Gyro.NONE && !connected;
+    static boolean gyroMissing(Gyro fitted, boolean simulated, boolean connected) {
+        return fitted != Gyro.NONE && !simulated && !connected;
     }
+
+    private static final boolean SIMULATED = LoggingConstants.getMode() == Mode.SIM;
 }

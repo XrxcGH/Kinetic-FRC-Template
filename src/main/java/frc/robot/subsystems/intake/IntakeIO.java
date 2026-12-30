@@ -5,15 +5,22 @@ import org.littletonrobotics.junction.AutoLog;
 /** Hardware-abstraction layer for the {@link Intake} (pivot + roller). See {@code arm.ArmIO}. */
 public interface IntakeIO {
 
+    /** Its name in BootSeed and ZeroWatch. A copy of this mechanism needs another one, here only. */
+    String NAME = "Intake";
+
     @AutoLog
     class IntakeIOInputs {
         public boolean pivotConnected = false;
+        public boolean pivotRestarted = false; // it lost power and came back
+        public boolean noZeroAtBoot = false; // its position at startup could not be trusted, see BootSeed
+        public double readTimeSec = 0.0; // when these values were read; the subsystem sets it
         public double pivotPositionDeg = 0.0;
         public double pivotVelocityDegPerSec = 0.0;
         public double pivotAppliedVolts = 0.0;
         public double pivotSupplyCurrentAmps = 0.0;
 
         public boolean rollerConnected = false;
+        public boolean rollerRestarted = false; // a SPARK lost power and came back, without the live values
         public double rollerAppliedVolts = 0.0;
         public double rollerSupplyCurrentAmps = 0.0;
         // The two signals the jam detector reads. STATOR current (not supply) is
@@ -52,8 +59,9 @@ public interface IntakeIO {
      * {@link #setPivotSoftLimits}. The roller's stator limit is load-bearing for
      * jam detection as well as for the motor: a wedged roller pins at that
      * number, and the stall threshold sits below it with headroom. On a NEO the
-     * single smart current limit already acts on motor current, so that IO uses
-     * the stator numbers and ignores the supply ones.
+     * single smart current limit already acts on motor current, and that IO sets
+     * it from the supply numbers and ignores the stator ones, so there a wedged
+     * roller pins at the supply number.
      */
     default void setCurrentLimits(double pivotSupplyAmps, double pivotStatorAmps,
             double rollerSupplyAmps, double rollerStatorAmps) {}

@@ -16,7 +16,7 @@ import frc.robot.hardware.HardwareValidation.LiveRange;
 import frc.robot.hardware.LiveRanges.Declared;
 
 /**
- * The live ranges that follow the hardware (design 2.7 and 4.1): every
+ * The live ranges that follow the hardware: every
  * resolved tunable has one, every subsystem reads its range from the table
  * instead of typing a second copy, a kV range grows with the derived kV, and a
  * current range shrinks to the motor's ceiling.
@@ -24,7 +24,7 @@ import frc.robot.hardware.LiveRanges.Declared;
 class LiveRangesTest {
 
     private static HardwareSelection.Builder base() {
-        HardwareSelection.Builder b = HardwareSelection.shipped().toBuilder();
+        HardwareSelection.Builder b = ReferenceRobot.selection().toBuilder();
         b.vendorLibraries = EnumSet.allOf(VendorLibrary.class);
         return b;
     }
@@ -41,7 +41,7 @@ class LiveRangesTest {
     @Test
     void everyResolvedTunableHasARange() {
         List<String> missing = new ArrayList<>();
-        for (Resolved.MechanismValues m : Resolved.shipped().mechanisms()) {
+        for (Resolved.MechanismValues m : ReferenceRobot.resolved().mechanisms()) {
             for (Resolved.Value v : m.values().values()) {
                 if (!LiveRanges.has(v.key())) {
                     missing.add(v.key());
@@ -86,7 +86,7 @@ class LiveRangesTest {
 
     @Test
     void theShippedDefaultsSitInsideTheirRanges() {
-        Resolved r = Resolved.shipped();
+        Resolved r = ReferenceRobot.resolved();
         for (LiveRange range : LiveRanges.of(r)) {
             Resolved.Value v = r.value(range.key());
             assertTrue(v != null, "no resolved value for " + range.key());
@@ -97,10 +97,10 @@ class LiveRangesTest {
 
     @Test
     void aKvRangeGrowsWithTheDerivedKv() {
-        Resolved r = Resolved.shipped();
+        Resolved r = ReferenceRobot.resolved();
         // Twice the derived value, rounded up to two figures, when that is above the declared top.
         // The seeds are the WPILib 2026 Kraken X60 curve (6000 rpm). Each kV is
-        // typed (U6), but its range still makes room for a measured value.
+        // typed, but its range still makes room for a measured value.
         assertEquals(15.0, range(r, "Arm/kV").max(), 1e-12);       // 2 x 7.2
         assertEquals(11.0, range(r, "Elevator/kV").max(), 1e-12);  // 2 x 5.4
         assertEquals(9.6, range(r, "Wrist/kV").max(), 1e-12);      // 2 x 4.8
@@ -121,15 +121,15 @@ class LiveRangesTest {
         assertEquals(120.0, range(r, "Arm/StatorCurrentLimit").max(), 0.0);
 
         // A TalonFX motor has no mechanism ceiling of its own: the declared top stands.
-        assertEquals(60.0, range(Resolved.shipped(), "Arm/SupplyCurrentLimit").max(), 0.0);
+        assertEquals(60.0, range(ReferenceRobot.resolved(), "Arm/SupplyCurrentLimit").max(), 0.0);
         // A NEO's 80 A ceiling is above the declared 60 A top.
         HardwareSelection.Builder neo = base();
         neo.allMechanisms(Motor.NEO);
         assertEquals(60.0, range(Resolved.of(neo.build()), "Arm/SupplyCurrentLimit").max(), 0.0);
 
         // The swerve current tops are the fitted motor's ceiling.
-        assertEquals(120.0, range(Resolved.shipped(), "Swerve/DriveCurrentLimit").max(), 0.0);
-        assertEquals(60.0, range(Resolved.shipped(), "Swerve/SteerCurrentLimit").max(), 0.0);
+        assertEquals(120.0, range(ReferenceRobot.resolved(), "Swerve/DriveCurrentLimit").max(), 0.0);
+        assertEquals(60.0, range(ReferenceRobot.resolved(), "Swerve/SteerCurrentLimit").max(), 0.0);
         HardwareSelection.Builder neoDrive = base();
         neoDrive.driveMotor = Motor.NEO;
         assertEquals(80.0, range(Resolved.of(neoDrive.build()), "Swerve/DriveCurrentLimit").max(), 0.0);

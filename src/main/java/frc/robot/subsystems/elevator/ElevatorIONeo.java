@@ -1,5 +1,6 @@
 package frc.robot.subsystems.elevator;
 
+import com.revrobotics.REVLibError;
 import com.revrobotics.PersistMode;
 import com.revrobotics.RelativeEncoder;
 import com.revrobotics.ResetMode;
@@ -62,6 +63,7 @@ public class ElevatorIONeo implements ElevatorIO {
             .idleMode(IdleMode.kBrake)
             .smartCurrentLimit((int) Math.round(Resolved.Elevator.supplyCurrentLimit()))
             .voltageCompensation(12.0);
+        leaderConfig.signals.warningsPeriodMs(SparkUtil.RESTART_REPORT_MS);
         leaderConfig.encoder
             .positionConversionFactor(INCHES_PER_MOTOR_ROTATION)
             .velocityConversionFactor(INCHES_PER_MOTOR_ROTATION / 60.0);
@@ -86,9 +88,9 @@ public class ElevatorIONeo implements ElevatorIO {
             .forwardSoftLimitEnabled(false)
             .reverseSoftLimitEnabled(false);
 
-        SparkUtil.tryUntilOk(5, () ->
+        SparkUtil.tryUntilOk(5, "Elevator leader " + leader.getDeviceId(), () ->
             leader.configure(leaderConfig, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters));
-        SparkUtil.tryUntilOk(5, () ->
+        SparkUtil.tryUntilOk(5, "Elevator follower " + follower.getDeviceId(), () ->
             follower.configure(followerConfig, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters));
 
         leaderEncoder = leader.getEncoder();
@@ -96,10 +98,12 @@ public class ElevatorIONeo implements ElevatorIO {
         controller = leader.getClosedLoopController();
         // A Spark MAX keeps its encoder position across a code redeploy - see
         // BootSeed. Zeroing a raised carriage moves both soft limits up with it.
-        if (BootSeed.isFreshPowerCycle("Elevator", leaderEncoder.getPosition(),
-                Constants.REDEPLOY_DETECT_INCHES, "in")) {
-            leaderEncoder.setPosition(0);
-            followerEncoder.setPosition(0);
+        BootSeed.Zero zero = BootSeed.spark(NAME, leader.getDeviceId(), ElevatorConstants.LEADER_INVERTED,
+            0.0, INCHES_PER_MOTOR_ROTATION, Constants.REDEPLOY_DETECT_INCHES, "in");
+        if (BootSeed.isFreshPowerCycle(zero, BootSeed.firstReading(leader, leaderEncoder))
+                && BootSeed.writeStart(NAME, () -> leaderEncoder.setPosition(0) == REVLibError.kOk)) {
+            // Only the leader says where the elevator is, but the two counts are compared (see ElevatorIOTalonFX).
+            SparkUtil.tryUntilOk(5, "Elevator follower " + follower.getDeviceId(), () -> followerEncoder.setPosition(0));
             System.out.println("[Elevator] Boot: encoders zeroed - the carriage must be fully lowered.");
         }
 
@@ -146,11 +150,15 @@ public class ElevatorIONeo implements ElevatorIO {
                 RobotController.getBatteryVoltage(), Constants.LOOP_PERIOD_SECS);
         }
         inputs.leaderConnected = sim != null || leader.getBusVoltage() > 4.0;
+        inputs.leaderRestarted = SparkUtil.restarted(leader);
+        inputs.noZeroAtBoot = BootSeed.gaveNoPosition(NAME);
+        inputs.followerRestarted = SparkUtil.restarted(follower);
         inputs.followerConnected = sim != null || follower.getBusVoltage() > 4.0;
         inputs.positionInches = leaderEncoder.getPosition();
         // An OPPOSED follower spins (and counts) opposite its configured positive
         // direction - negate so both sides report carriage travel in the same
-        // convention, keeping sidesInSync() and the Dashboard alert meaningful.
+        // convention, keeping sidesInSync() and the Dashboard alert meaningful. Not tried on
+        // a real robot: check it by hand (see FOLLOWER_OPPOSES_LEADER in Constants).
         inputs.followerPositionInches = (ElevatorConstants.FOLLOWER_OPPOSES_LEADER ? -1.0 : 1.0)
             * followerEncoder.getPosition();
         inputs.velocityInchesPerSec = leaderEncoder.getVelocity();
@@ -180,7 +188,7 @@ public class ElevatorIONeo implements ElevatorIO {
     public void setGains(double kP, double kI, double kD, double kS, double kV, double kG) {
         SparkMaxConfig config = new SparkMaxConfig();
         applyGains(config, kP, kI, kD, kS, kV, kG);
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Elevator leader " + leader.getDeviceId(), () ->
             leader.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }
 
@@ -190,7 +198,7 @@ public class ElevatorIONeo implements ElevatorIO {
         config.closedLoop.maxMotion
             .cruiseVelocity(maxVelocityInchesPerSec)
             .maxAcceleration(maxAccelInchesPerSec2);
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Elevator leader " + leader.getDeviceId(), () ->
             leader.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }
 
@@ -199,7 +207,7 @@ public class ElevatorIONeo implements ElevatorIO {
     public void setProfileTolerance(double toleranceInches) {
         SparkMaxConfig config = new SparkMaxConfig();
         config.closedLoop.maxMotion.allowedProfileError(toleranceInches);
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Elevator leader " + leader.getDeviceId(), () ->
             leader.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }
 
@@ -211,9 +219,9 @@ public class ElevatorIONeo implements ElevatorIO {
         // 30 A). The stator value is for the TalonFX IOs and is not applied here.
         SparkMaxConfig config = new SparkMaxConfig();
         config.smartCurrentLimit((int) Math.round(supplyAmps));
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Elevator leader " + leader.getDeviceId(), () ->
             leader.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Elevator follower " + follower.getDeviceId(), () ->
             follower.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }
 
@@ -226,7 +234,7 @@ public class ElevatorIONeo implements ElevatorIO {
         config.softLimit
             .forwardSoftLimit(maxInches).forwardSoftLimitEnabled(true)
             .reverseSoftLimit(minInches).reverseSoftLimitEnabled(true);
-        SparkUtil.tryUntilOk(3, () ->
+        SparkUtil.tryUntilOk(3, "Elevator leader " + leader.getDeviceId(), () ->
             leader.configure(config, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters));
     }
 }

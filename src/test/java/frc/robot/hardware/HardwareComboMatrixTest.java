@@ -23,7 +23,7 @@ import frc.robot.hardware.HardwareValidation.Problem;
 import frc.robot.hardware.HardwareValidation.Result;
 
 /**
- * The factory half of the combo matrix (design 7.1): for every hardware
+ * The factory half of the combo matrix: for every hardware
  * combination that validates, the IO {@link BackendChoice} picks matches the
  * backend tables, and a combination whose IO is not built yet is refused at
  * boot instead of failing at construction. The validation half is
@@ -34,7 +34,7 @@ import frc.robot.hardware.HardwareValidation.Result;
 class HardwareComboMatrixTest {
 
     private static HardwareSelection.Builder base() {
-        HardwareSelection.Builder b = HardwareSelection.shipped().toBuilder();
+        HardwareSelection.Builder b = ReferenceRobot.selection().toBuilder();
         b.vendorLibraries = EnumSet.allOf(VendorLibrary.class);
         return b;
     }
@@ -48,10 +48,14 @@ class HardwareComboMatrixTest {
     }
 
     @Test
-    void theShippedSelectionIsBuildable() {
-        HardwareSelection s = HardwareSelection.shipped();
-        List<Problem> notYet = BackendChoice.notBuiltYet(s);
-        assertTrue(notYet.isEmpty(), "the shipped Constants must be buildable:\n" + dump(notYet));
+    void theHardwareInConstantsIsBuildable() {
+        List<Problem> notYet = BackendChoice.notBuiltYet(HardwareSelection.shipped());
+        assertTrue(notYet.isEmpty(), "the hardware in Constants must be buildable:\n" + dump(notYet));
+    }
+
+    @Test
+    void theReferenceRobotGetsItsIos() {
+        HardwareSelection s = ReferenceRobot.selection();
         assertEquals(ModuleIoKind.TALONFX, BackendChoice.module(Mode.REAL, s));
         assertEquals(GyroIoKind.PIGEON2, BackendChoice.gyro(Mode.REAL, s));
         assertEquals(VisionIoKind.LIMELIGHT, BackendChoice.vision(Mode.REAL, s.vision()));
@@ -77,7 +81,7 @@ class HardwareComboMatrixTest {
                                     b.absEncoder = enc;
                                     b.gyro = gyro;
                                     b.phoenixPro = pro;
-                                    // The drive kV is typed: a kV never derives (U6).
+                                    // The drive kV is typed: a kV never derives.
                                     b.swerve = SwerveInputs.allAuto(0.62865, 0.62865, 68.0, 0.85, 0.85)
                                         .withDriveKv(0.1)
                                         .withDriveGearRatio(ratio == ModuleRatio.CUSTOM ? 6.0 : Double.NaN)
@@ -216,7 +220,7 @@ class HardwareComboMatrixTest {
         for (LedBackend leds : LedBackend.values()) {
             HardwareSelection.Builder b = base();
             b.leds = leds;
-            assertEquals(leds != LedBackend.CANDLE, fields(BackendChoice.notBuiltYet(b.build())).contains("Hardware.LEDS"),
+            assertEquals(leds == LedBackend.ADDRESSABLE, fields(BackendChoice.notBuiltYet(b.build())).contains("Hardware.LEDS"),
                 "LEDS = " + leds);
         }
         for (PowerBackend power : PowerBackend.values()) {

@@ -58,10 +58,10 @@ public class IntakeIOTalonFX implements IntakeIO {
         configureRoller();
         // Seed ONLY on a real power-up - a redeploy with the intake deployed
         // would otherwise call "down" the retracted angle. See BootSeed.
-        if (BootSeed.isFreshPowerCycle("Intake",
-                pivot.getPosition().getValueAsDouble() * 360.0,
-                Constants.REDEPLOY_DETECT_DEG, "deg")) {
-            pivot.setPosition(IntakeConstants.PIVOT_START_ANGLE / 360.0);
+        BootSeed.Zero zero = BootSeed.talonFX(NAME, pivot.getDeviceID(), IntakeConstants.PIVOT_INVERTED,
+            IntakeConstants.PIVOT_START_ANGLE, 360.0 / IntakeConstants.PIVOT_GEAR_RATIO, Constants.REDEPLOY_DETECT_DEG, "deg");
+        if (BootSeed.isFreshPowerCycle(zero, BootSeed.firstReading(pivot.getPosition()) * 360.0)
+                && BootSeed.writeStart(NAME, () -> pivot.setPosition(IntakeConstants.PIVOT_START_ANGLE / 360.0).isOK())) {
             System.out.println("[Intake] Boot: pivot encoder seeded to PIVOT_START_ANGLE ("
                 + IntakeConstants.PIVOT_START_ANGLE + " deg) - the intake must be resting on its hard stop.");
         }
@@ -115,7 +115,7 @@ public class IntakeIOTalonFX implements IntakeIO {
         config.SoftwareLimitSwitch.ForwardSoftLimitEnable = true;
         config.SoftwareLimitSwitch.ReverseSoftLimitThreshold = IntakeConstants.PIVOT_MIN_ANGLE / 360.0;
         config.SoftwareLimitSwitch.ReverseSoftLimitEnable = true;
-        PhoenixUtil.tryUntilOk(5, () -> pivot.getConfigurator().apply(config));
+        PhoenixUtil.tryUntilOk(5, "Intake pivot " + pivot.getDeviceID(), () -> pivot.getConfigurator().apply(config));
         PhoenixUtil.warnIfUnlicensed(Resolved.IntakePivot.foc(), "Intake pivot", pivot);
         appliedPivotSlot0 = config.Slot0;
     }
@@ -132,7 +132,7 @@ public class IntakeIOTalonFX implements IntakeIO {
         // it with headroom so the detector fires reliably.
         config.CurrentLimits.StatorCurrentLimit = Resolved.IntakeRoller.statorCurrentLimit();
         config.CurrentLimits.StatorCurrentLimitEnable = true;
-        PhoenixUtil.tryUntilOk(5, () -> roller.getConfigurator().apply(config));
+        PhoenixUtil.tryUntilOk(5, "Intake roller " + roller.getDeviceID(), () -> roller.getConfigurator().apply(config));
         PhoenixUtil.warnIfUnlicensed(Resolved.IntakeRoller.foc(), "Intake roller", roller);
     }
 
@@ -143,11 +143,15 @@ public class IntakeIOTalonFX implements IntakeIO {
             simState.setSupplyVoltage(RobotController.getBatteryVoltage());
             pivotSim.setInputVoltage(simState.getMotorVoltage());
             pivotSim.update(Constants.LOOP_PERIOD_SECS);
-            simState.setRawRotorPosition(Units.radiansToRotations(pivotSim.getAngleRads()) * IntakeConstants.PIVOT_GEAR_RATIO);
+            // The rotor counts from where it stood at power-up. The seed adds PIVOT_START_ANGLE.
+            simState.setRawRotorPosition((Units.radiansToRotations(pivotSim.getAngleRads())
+                - IntakeConstants.PIVOT_START_ANGLE / 360.0) * IntakeConstants.PIVOT_GEAR_RATIO);
             simState.setRotorVelocity(Units.radiansToRotations(pivotSim.getVelocityRadPerSec()) * IntakeConstants.PIVOT_GEAR_RATIO);
         }
         inputs.pivotConnected = BaseStatusSignal.refreshAll(
             pivotPosition, pivotVelocity, pivotAppliedVolts, pivotSupplyCurrent).isOK();
+        inputs.pivotRestarted = PhoenixUtil.restarted(pivot);
+        inputs.noZeroAtBoot = BootSeed.gaveNoPosition(NAME);
         inputs.pivotPositionDeg = pivotPosition.getValueAsDouble() * 360.0;
         inputs.pivotVelocityDegPerSec = pivotVelocity.getValueAsDouble() * 360.0;
         inputs.pivotAppliedVolts = pivotAppliedVolts.getValueAsDouble();
@@ -155,6 +159,7 @@ public class IntakeIOTalonFX implements IntakeIO {
 
         // One refreshAll for all four roller signals, so the current and the
         // velocity the jam detector compares come from the same instant.
+        inputs.rollerRestarted = PhoenixUtil.restarted(roller);
         inputs.rollerConnected = BaseStatusSignal.refreshAll(
             rollerAppliedVolts, rollerSupplyCurrent, rollerStatorCurrent, rollerVelocity).isOK();
         inputs.rollerAppliedVolts = rollerAppliedVolts.getValueAsDouble();
@@ -173,7 +178,7 @@ public class IntakeIOTalonFX implements IntakeIO {
         appliedPivotSlot0.kI = kI;
         appliedPivotSlot0.kD = kD;
         appliedPivotSlot0.kG = kG;
-        PhoenixUtil.tryUntilOk(3, () -> pivot.getConfigurator().apply(appliedPivotSlot0));
+        PhoenixUtil.tryUntilOk(3, "Intake pivot " + pivot.getDeviceID(), () -> pivot.getConfigurator().apply(appliedPivotSlot0));
     }
 
     @Override
@@ -181,7 +186,7 @@ public class IntakeIOTalonFX implements IntakeIO {
         MotionMagicConfigs profile = new MotionMagicConfigs();
         profile.MotionMagicCruiseVelocity = maxVelocityDegPerSec / 360.0;
         profile.MotionMagicAcceleration = maxAccelDegPerSec2 / 360.0;
-        PhoenixUtil.tryUntilOk(3, () -> pivot.getConfigurator().apply(profile));
+        PhoenixUtil.tryUntilOk(3, "Intake pivot " + pivot.getDeviceID(), () -> pivot.getConfigurator().apply(profile));
     }
 
     @Override
@@ -191,15 +196,15 @@ public class IntakeIOTalonFX implements IntakeIO {
         limits.ForwardSoftLimitEnable = true;
         limits.ReverseSoftLimitThreshold = minDegrees / 360.0;
         limits.ReverseSoftLimitEnable = true;
-        PhoenixUtil.tryUntilOk(3, () -> pivot.getConfigurator().apply(limits));
+        PhoenixUtil.tryUntilOk(3, "Intake pivot " + pivot.getDeviceID(), () -> pivot.getConfigurator().apply(limits));
     }
 
     @Override
     public void setCurrentLimits(double pivotSupplyAmps, double pivotStatorAmps,
             double rollerSupplyAmps, double rollerStatorAmps) {
-        PhoenixUtil.tryUntilOk(3, () ->
+        PhoenixUtil.tryUntilOk(3, "Intake pivot " + pivot.getDeviceID(), () ->
             pivot.getConfigurator().apply(limits(pivotSupplyAmps, pivotStatorAmps)));
-        PhoenixUtil.tryUntilOk(3, () ->
+        PhoenixUtil.tryUntilOk(3, "Intake roller " + roller.getDeviceID(), () ->
             roller.getConfigurator().apply(limits(rollerSupplyAmps, rollerStatorAmps)));
     }
 

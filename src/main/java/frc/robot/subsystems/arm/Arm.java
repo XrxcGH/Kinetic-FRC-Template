@@ -3,11 +3,16 @@ package frc.robot.subsystems.arm;
 import org.littletonrobotics.junction.AutoLogOutput;
 import org.littletonrobotics.junction.Logger;
 
+import edu.wpi.first.wpilibj.Timer;
+
 import frc.robot.Constants.ArmConstants;
 import frc.robot.hardware.LiveRanges;
 import frc.robot.hardware.Resolved;
+import frc.robot.subsystems.Mechanism;
 import frc.robot.util.LoggedTunableNumber;
+import frc.robot.util.TravelLimits;
 import frc.robot.util.TunableSpec;
+import frc.robot.util.ZeroWatch;
 
 /**
  * EXAMPLE MECHANISM (state-based + AdvantageKit IO): a single-jointed pivot arm,
@@ -22,7 +27,7 @@ import frc.robot.util.TunableSpec;
  * Copy this whole package (ArmIO + ArmIOTalonFX + Arm) for any rotational
  * position mechanism; {@link frc.robot.subsystems.wrist} is a second copy.
  */
-public class Arm {
+public class Arm implements Mechanism {
 
     private enum ControlMode { POSITION, DUTY_CYCLE, NEUTRAL }
 
@@ -30,6 +35,7 @@ public class Arm {
     private final ArmIOInputsAutoLogged inputs = new ArmIOInputsAutoLogged();
 
     private ControlMode mode = ControlMode.NEUTRAL;
+    private final ZeroWatch zero = new ZeroWatch(ArmIO.NAME);
     private double targetDegrees = ArmConstants.START_ANGLE;
     private double manualOutput = 0.0;
 
@@ -195,12 +201,13 @@ public class Arm {
         "Where the arm sits while the robot is just driving around.");
     private final LoggedTunableNumber intakeAngle = presetAngle(
         "Arm/IntakeAngle", ArmConstants.Preset.INTAKE, "pick-up",
-        "The angle the arm holds while collecting a game piece.");
+        "Nothing in this template uses it yet: the arm stays stowed while "
+            + "the intake runs. For a robot whose arm collects the game piece.");
     private final LoggedTunableNumber scoreAngle = presetAngle(
         "Arm/ScoreAngle", ArmConstants.Preset.SCORE, "scoring",
         "The angle the arm holds while placing a game piece.");
 
-    // ---- Frozen while the robot is enabled (safety contract rule 3) ----
+    // ---- Frozen while the robot is enabled ----
     private final LoggedTunableNumber supplyCurrentLimit = new LoggedTunableNumber(
         TunableSpec.number("Arm/SupplyCurrentLimit", Resolved.Arm.supplyCurrentLimit())
             .label("Arm: battery current limit")
@@ -210,9 +217,10 @@ public class Arm {
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("ArmConstants.SUPPLY_CURRENT_LIMIT")
-            .describe("How much current the arm may draw from the battery. Protects the "
+            .describe(Resolved.currentLimitText("Arm/SupplyCurrentLimit",
+                    "How much current the arm may draw from the battery. Protects the "
                     + "battery and the breaker, not the motor. Takes effect the next time the "
-                    + "robot is disabled.")
+                    + "robot is disabled."))
             .build());
     private final LoggedTunableNumber statorCurrentLimit = new LoggedTunableNumber(
         TunableSpec.number("Arm/StatorCurrentLimit", Resolved.Arm.statorCurrentLimit())
@@ -223,10 +231,11 @@ public class Arm {
             .step(1.0)
             .unsafeWhileEnabled()
             .constant("ArmConstants.STATOR_CURRENT_LIMIT")
-            .describe("The limit that protects the motor and gearbox when the arm runs into "
+            .describe(Resolved.currentLimitText("Arm/StatorCurrentLimit",
+                    "The limit that protects the motor and gearbox when the arm runs into "
                     + "its hard stop. Lower it if the motor gets hot; raise it only if the "
                     + "arm cannot lift itself. Takes effect the next time the robot is "
-                    + "disabled.")
+                    + "disabled."))
             .build());
     private final LoggedTunableNumber minAngle = new LoggedTunableNumber(
         TunableSpec.number("Arm/MinAngle", ArmConstants.MIN_ANGLE)
@@ -253,6 +262,7 @@ public class Arm {
                     + "physically clears everything before you raise it. Takes effect the "
                     + "next time the robot is disabled.")
             .build());
+    private final TravelLimits travel = new TravelLimits("Arm", minAngle, maxAngle);
 
     /** One preset angle, bounded by the shipped travel. */
     private static LoggedTunableNumber presetAngle(
@@ -264,6 +274,7 @@ public class Arm {
                 .unit("degrees")
                 .range(ArmConstants.MIN_ANGLE, ArmConstants.MAX_ANGLE)
                 .step(0.5)
+                .unsafeWhileEnabled() // the state machine asks for it every loop, so an edit would move it
                 .constant("ArmConstants.Preset." + preset.name())
                 .describe(description)
                 .build());
@@ -273,37 +284,47 @@ public class Arm {
         this.io = io;
     }
 
+    @Override public String getName() { return "Arm"; }
+    @Override public void holdStill() { holdCurrentAngle(); }
+
     /** Reads logged inputs and re-applies the current setpoint. Call once per loop. */
+    @Override
     public void periodic() {
         io.updateInputs(inputs);
+        inputs.readTimeSec = Timer.getFPGATimestamp();
         Logger.processInputs("Arm", inputs);
+        zero.update(inputs.connected, inputs.restarted, inputs.noZeroAtBoot, inputs.positionDeg,
+            inputs.velocityDegPerSec, travel.length(), inputs.readTimeSec);
 
         // Non-short-circuit OR so every tunable's change edge is consumed each loop.
+        // A SPARK that lost power has forgotten the live values, so "restarted" sends them all again.
         if (kP.hasChanged() | kI.hasChanged() | kD.hasChanged()
-                | kS.hasChanged() | kV.hasChanged() | kG.hasChanged()) {
+                | kS.hasChanged() | kV.hasChanged() | kG.hasChanged() | inputs.restarted) {
             io.setGains(kP.get(), kI.get(), kD.get(), kS.get(), kV.get(), kG.get());
         }
-        if (maxVelocity.hasChanged() | maxAcceleration.hasChanged()) {
+        if (maxVelocity.hasChanged() | maxAcceleration.hasChanged() | inputs.restarted) {
             io.setMotionProfile(maxVelocity.get(), maxAcceleration.get());
         }
-        if (profileTolerance.hasChanged()) {
+        if (profileTolerance.hasChanged() | inputs.restarted) {
             io.setProfileTolerance(profileTolerance.get());
         }
         // Declared unsafeWhileEnabled, so these two only ever report a change
         // while the robot is DISABLED; the edit is held until then. Re-applying a
-        // config does not command motion (safety contract rule 4).
-        if (supplyCurrentLimit.hasChanged() | statorCurrentLimit.hasChanged()) {
+        // config does not command motion.
+        if (supplyCurrentLimit.hasChanged() | statorCurrentLimit.hasChanged() | inputs.restarted) {
             io.setCurrentLimits(supplyCurrentLimit.get(), statorCurrentLimit.get());
         }
-        if (minAngle.hasChanged() | maxAngle.hasChanged()) {
-            io.setSoftLimits(minAngle.get(), maxAngle.get());
+        if (travel.hasChanged()) {
+            io.setSoftLimits(travel.min(), travel.max());
             // Pull the standing target back into the new travel, or the arm would
             // keep asking for an angle the controller now refuses and never
             // report "at target" again.
             targetDegrees = clampToTravel(targetDegrees);
+        } else if (inputs.restarted) {
+            io.setSoftLimits(travel.min(), travel.max());
         }
 
-        switch (mode) {
+        switch (zero.isLost() ? ControlMode.NEUTRAL : mode) {
             case POSITION: io.setAngle(targetDegrees); break;
             case DUTY_CYCLE: io.setDutyCycle(manualOutput); break;
             case NEUTRAL: io.setNeutral(); break;
@@ -329,10 +350,20 @@ public class Arm {
 
     /** The travel bounds, which are themselves live (and frozen while enabled). */
     private double clampToTravel(double degrees) {
-        return Math.max(minAngle.get(), Math.min(maxAngle.get(), degrees));
+        return travel.clamp(degrees);
     }
 
-    public void holdCurrentAngle() { setAngle(getAngleDegrees()); }
+    /** Holds exactly here, also when it was pushed past a soft limit by hand: holding must not move it. */
+    public void holdCurrentAngle() {
+        targetDegrees = getAngleDegrees();
+        mode = ControlMode.POSITION;
+    }
+
+    /** True within a tenth of its travel from the stowed position. */
+    @Override
+    public boolean isNearStowed() {
+        return Math.abs(getAngleDegrees() - stowedAngle.get()) <= 0.1 * travel.length();
+    }
 
     /** Duty-cycle control from a stick; captures/holds the angle on release. */
     public void setManual(double stickInput) {
@@ -344,6 +375,7 @@ public class Arm {
         }
     }
 
+    @Override
     public void stop() { mode = ControlMode.NEUTRAL; }
 
     // ------------------------------------------------------------------
@@ -351,7 +383,18 @@ public class Arm {
     // ------------------------------------------------------------------
     public double getAngleDegrees() { return inputs.positionDeg; }
     public double getCurrent() { return inputs.supplyCurrentAmps; }
+    @Override
     public boolean isConnected() { return inputs.connected; }
+    /** Call this when a sensor says that the arm is at START_ANGLE (Sensors.java, entry 2). */
+    public void resetEncoder() {
+        io.resetPosition(ArmConstants.START_ANGLE);
+        targetDegrees = ArmConstants.START_ANGLE;
+        zero.zeroed();
+    }
+
+    /** True after its motor controller restarted and forgot the position. */
+    @Override
+    public boolean isZeroLost() { return zero.isLost(); }
 
     @AutoLogOutput(key = "Arm/TargetDeg")
     public double getTargetDegrees() { return targetDegrees; }
@@ -360,7 +403,8 @@ public class Arm {
      *  true while swinging through the target mid-profile. */
     @AutoLogOutput(key = "Arm/AtTarget")
     public boolean isAtTarget() {
-        return Math.abs(inputs.positionDeg - targetDegrees) <= allowedError.get()
+        return inputs.connected // a silent motor keeps its last angle
+            && Math.abs(inputs.positionDeg - targetDegrees) <= allowedError.get()
             && Math.abs(inputs.velocityDegPerSec) <= atTargetMaxVelocity.get();
     }
 }

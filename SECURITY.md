@@ -23,4 +23,4 @@ The template is robot code that teams copy and change. Its threat model:
 
 ## Supported versions
 
-Only the latest release gets fixes. A team's copy does not update itself: read [docs/changelog.md](docs/changelog.md) and apply a fix to your copy by hand.
+Only the latest release gets fixes. A team's copy does not update itself: read [docs/changelog.md](docs/changelog.md), and follow [Updating your copy](README.md#updating-your-copy) in the README.
