@@ -63,6 +63,7 @@ class BadAutoTest {
         auto("Nothing", "sequential");
         auto("A Short Path", "sequential", follow("Half A Meter"));
         choreoAuto("With Choreo", follow(TestDeploy.CHOREO + ".0"));
+        auto("Hot Reload", "sequential", follow(STRAIGHT));
         auto("Resets", "sequential", follow(STRAIGHT));
         change("autos/Resets.auto", "\"resetOdom\": false", "\"resetOdom\": true");
         assertTrue(HAL.initialize(500, 0));
@@ -150,6 +151,20 @@ class BadAutoTest {
         refused("Resets", "Resets", "has Reset Odometry on", "Untick it in PathPlanner");
         // A robot without cameras sees this too.
         assertFalse(RobotContainer.autoFileProblem("Resets").contains("tags"));
+    }
+
+    /** PathPlanner's hot reload writes the file while the robot code runs, and the selection stays the same. */
+    @Test
+    void anAutoThatWasChangedAfterItWasSelectedIsCheckedAgain() throws IOException {
+        h.reset(new Pose2d());
+        h.select("Hot Reload");
+        h.run(0.1);
+        assertEquals("", h.robot.getAutoStartProblem());
+        change("autos/Hot Reload.auto", "\"resetOdom\": false", "\"resetOdom\": true");
+        h.setMode(Mode.AUTO);
+        h.run(1.0);
+        assertTrue(h.speed() < 0.05, "it drives");
+        assertTrue(h.robot.getAutoStartProblem().contains("has Reset Odometry on"));
     }
 
     /** They are unusual, and nothing is wrong with them. */

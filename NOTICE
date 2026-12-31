@@ -8,13 +8,15 @@ WPILib, the vendor libraries named in vendordeps/ (AdvantageKit, CTRE Phoenix 6,
 REVLib, PathPlannerLib, and PhotonLib), and GradleRIO keep their own licenses.
 Gradle downloads them; they are not part of this repository.
 
-Two files in this repository were written by others and are under the MIT License
-below:
+Three files in this repository were written by others, or are based on their code,
+and are under the MIT License below:
 
   src/main/java/frc/robot/LimelightHelpers.java
     Copyright (c) 2026 Limelight Vision
   src/main/java/frc/robot/util/Elastic.java
     Copyright (c) 2023-2026 Gold87 and other Elastic contributors
+  src/main/java/frc/robot/util/GeomUtil.java
+    Copyright (c) 2025 FRC 6328
 
   Permission is hereby granted, free of charge, to any person obtaining a copy
   of this software and associated documentation files (the "Software"), to deal
@@ -33,6 +35,40 @@ below:
   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
   SOFTWARE.
+
+Seven files are based on AdvantageKit's template projects. The code taken from them
+is under the BSD license below:
+
+  src/main/java/frc/robot/util/LocalADStarAK.java
+  src/main/java/frc/robot/subsystems/swerve/
+    GyroIO.java, GyroIOPigeon2.java, ModuleIO.java, ModuleIOSim.java,
+    ModuleIOTalonFX.java, and PhoenixOdometryThread.java
+    Copyright (c) 2021-2026 Littleton Robotics. All rights reserved.
+
+  Redistribution and use in source and binary forms, with or without
+  modification, are permitted provided that the following conditions are met:
+
+  - Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+  - Redistributions in binary form must reproduce the above copyright
+    notice, this list of conditions and the following disclaimer in the
+    documentation and/or other materials provided with the distribution.
+  - Neither the name of Littleton Robotics, FRC 6328 ("Mechanical Advantage"),
+    AdvantageKit, nor the names of other AdvantageKit contributors may be
+    used to endorse or promote products derived from this software without
+    specific prior written permission.
+
+  THIS SOFTWARE IS PROVIDED BY LITTLETON ROBOTICS AND OTHER ADVANTAGEKIT
+  CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT
+  NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY NONINFRINGEMENT
+  AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL
+  LITTLETON ROBOTICS OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT,
+  INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
+  NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+  DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+  OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+  NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE,
+  EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 FIRST, FIRST Robotics Competition, and FRC are trademarks of FIRST (For
 Inspiration and Recognition of Science and Technology).

@@ -1,3 +1,7 @@
+// Based on Team 6328's robot code: Copyright (c) 2025 FRC 6328.
+// http://github.com/Mechanical-Advantage
+// MIT license, in the NOTICE file at the root of this project. Changed for this template.
+
 package frc.robot.util;
 
 import edu.wpi.first.math.geometry.Pose2d;

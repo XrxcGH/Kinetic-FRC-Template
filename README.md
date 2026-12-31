@@ -220,7 +220,7 @@ A new laptop and a new roboRIO need more first: the FRC Driver Station, the robo
 image for this season, and the radio setup. WPILib's
 [2026 Zero to Robot guide](https://docs.wpilib.org/en/2026/docs/zero-to-robot/introduction.html)
 covers all three. Use the 2026 guide for a roboRIO, not the newest one. Give your CTRE devices their
-2026 firmware with Phoenix Tuner X, and your SPARKs theirs with the REV Hardware Client.
+2026 firmware with Phoenix Tuner X, and your SPARKs theirs with REV Hardware Client 2.
 
 **Plug a FAT32 USB stick into the roboRIO.** The match log is saved there and nowhere else.
 Without one, or with one that is full or write-protected, a Driver Station warning and an alert say
@@ -279,7 +279,7 @@ and the absolute encoder follow the module (`AUTO`). See
 [The Hardware block and AUTO](#the-hardware-block-and-auto).
 
 **2. Enter the CAN IDs.** Open CTRE Tuner X (Kraken, Falcon, CANcoder, Pigeon 2)
-or the REV Hardware Client (NEO), read the device IDs off the bus, and fill in
+or REV Hardware Client 2 (NEO), read the device IDs off the bus, and fill in
 `new ModuleConfig(driveId, steerId, cancoderId)` for each corner and `PIGEON_ID`.
 If you type the same ID twice, `./gradlew test` fails and names the field that
 clashed, so run it before you deploy. A named CANivore goes in
@@ -309,6 +309,11 @@ L3_PLUS)`, `0.102 typed`), followed by notes and warnings. A warning also raises
 dashboard alert. An error stops the robot code with the full list. If you changed the
 drive motor or the ratio, the report warns that `SwerveConstants.DRIVE_kV` is still
 the old robot's number and prints the one to type until you have run SysId.
+
+Then open the dashboard, because the alerts and the calibration buttons are there. **Elastic** comes
+with WPILib: in VS Code, run **WPILib: Start Tool** and pick Elastic. Type your team number under
+**Settings**, and load the layout with **File > Download From Robot** while you are connected to the
+robot. The **Setup** tab shows the alerts.
 
 **5. Calibrate the swerve.** Put the Driver Station in **Test**, leave the robot
 **disabled**, and follow the prompts. See [Swerve calibration](#swerve-calibration).
@@ -351,9 +356,10 @@ measured amount in its positive direction, and read its position. It must rise b
 | Climber | extending | half a turn of the drum | `Climber/PositionRotations`, by 0.5 |
 | Intake pivot | deploying (down) | 20 degrees | `Intake/PivotPositionDeg` |
 
-The shooter and the rollers count no position. Turn each one by hand in the direction in which it
-should run: its speed in the log (`Shooter/TopRps`, `Shooter/BottomRps`, `Indexer/VelocityRps`,
-`EndEffector/VelocityRps`, and `Intake/RollerVelocityRps`) must be positive. If it is negative,
+The shooter and the rollers count no position. Turn each one by hand in its positive direction: the
+shooter so that it shoots, the indexer so that it feeds toward the shooter, and the end effector and
+the intake roller so that they take a piece in. Its speed in the log (`Shooter/TopRps`, `Shooter/BottomRps`, `Indexer/VelocityRps`,
+`EndEffector/VelocityRps`, and `Intake/RollerVelocityRps`) must then be positive. If it is negative,
 change its `INVERTED` (for the shooter,
 `TOP_INVERTED` or `BOTTOM_INVERTED`; for the intake roller, `ROLLER_INVERTED`).
 
@@ -1230,7 +1236,7 @@ Run **Straight 3m** and **Rotate In Place** first to dial translation and rotati
 ## AdvantageScope, Elastic, and replay
 
 - **Elastic:** all publishing is centralized in `Dashboard.java`. Load the layout
-  once with **File > Load Layout From Robot**: the robot serves
+  once with **File > Download From Robot**: the robot serves
   `elastic-layout.json` from its deploy folder on **port 5800**. The robot
   switches tabs by mode (Setup, Autonomous, Teleop, Testing). The **Field** widget
   shows the live robot pose (vision-driven even while disabled), the selected

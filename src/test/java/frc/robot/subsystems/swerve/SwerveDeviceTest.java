@@ -86,6 +86,17 @@ class SwerveDeviceTest {
         return field.get(owner);
     }
 
+    /** The steer motor reads the CANcoder from the bus itself. Without these signals it does not know its angle. */
+    @Test
+    void theCancoderKeepsSendingWhatTheSteerMotorReads() throws ReflectiveOperationException {
+        assertTrue(HAL.initialize(500, 0));
+        ModuleIOTalonFX module = new ModuleIOTalonFX(new SwerveConstants.ModuleConfig(51, 52, 53),
+            SwerveCalibration.boot().module(Corner.FRONT_LEFT));
+        CANcoder encoder = (CANcoder) part(module, "cancoder");
+        assertTrue(encoder.getPosition().getAppliedUpdateFrequency() >= 100.0, "position");
+        assertTrue(encoder.getVelocity().getAppliedUpdateFrequency() >= 100.0, "velocity");
+    }
+
     private static boolean reportsFast(SparkMax spark) {
         return spark.configAccessor.signals.getWarningsPeriodMs() == SparkUtil.RESTART_REPORT_MS;
     }

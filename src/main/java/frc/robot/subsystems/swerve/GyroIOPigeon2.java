@@ -1,3 +1,7 @@
+// Based on AdvantageKit's template projects: Copyright (c) 2021-2026 Littleton Robotics.
+// http://github.com/Mechanical-Advantage
+// BSD license, in the NOTICE file at the root of this project. Changed for this template.
+
 package frc.robot.subsystems.swerve;
 
 import java.util.Queue;
