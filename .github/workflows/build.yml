@@ -4,52 +4,33 @@ on:
 permissions:
   contents: read
 jobs:
-  undone:
+  repeat:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2]
+        part: [1, 2, 3, 4, 5, 6]
     runs-on: ubuntu-latest
-    name: undone ${{ matrix.part }}
+    name: repeat ${{ matrix.part }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
         with: {distribution: temurin, java-version: 17, cache: gradle}
-      - run: sed -i '/^org\.gradle\.java\.home=/d' gradle.properties
-      - name: Undo one thing at a time, and expect a red test
-        env:
-          PART: ${{ matrix.part }}
+      - name: The same setting again and again
         run: |
-          J=src/main/java/frc/robot
-          bad=0
           sed -i '/^org\.gradle\.java\.home=/d' gradle.properties
-          git add -A; git -c user.name=check -c user.email=check@example.com commit -qm base
-          try() { # test, file, change, more settings for Constants.java
-            if [ -n "$4" ]; then sed -i "$4" $J/Constants.java; git add -A; fi
-            sed -i "$3" "$J/$2"
-            if git diff --quiet; then echo "RESULT not applied: $1 $3"; bad=1; git reset -q --hard; return; fi
-            if bash ./gradlew test --tests "*.$1" > out.txt 2>&1; then echo "RESULT MISSED: $1 $3"; bad=1
-            elif grep -q 'There were failing tests' out.txt; then echo "RESULT found: $1 $3"; grep -E '\) FAILED' out.txt | head -4
-            else echo "RESULT no test result: $1 $3"; grep -E 'error:' out.txt | head -5; bad=1; fi
-            git reset -q --hard
+          C=src/main/java/frc/robot/Constants.java
+          sed -i 's/SWERVE_MODULE = SwerveModule\.SDS_MK4I/SWERVE_MODULE = SwerveModule.SDS_MK5I/; s/MODULE_RATIO = ModuleRatio\.L3_PLUS/MODULE_RATIO = ModuleRatio.CUSTOM/; s/ DRIVE_GEAR_RATIO = AUTO/ DRIVE_GEAR_RATIO = 6.0/; s/ TURN_GEAR_RATIO = AUTO/ TURN_GEAR_RATIO = 26.09/' $C
+          test "$(git diff --numstat -- $C | cut -f1)" = 4
+          P=src/main/java/frc/robot/util/PhoenixUtil.java
+          sed -i 's/^            if (command\.get()\.isOK()) {/            long began = System.nanoTime(); StatusCode answer = command.get();\n            if (!answer.isOK()) System.err.println("[TRY] " + (i + 1) + " " + answer + " after " + (System.nanoTime() - began) \/ 1000000 + " ms, at " + java.time.Instant.now());\n            if (answer.isOK()) {/' $P
+          grep -q 'TRY' $P
+          bad=0
+          one() { # name, gradle arguments
+            n=$1; shift
+            if bash ./gradlew test --rerun-tasks "$@" > out.txt 2>&1; then echo "RESULT green: $n"
+            else echo "RESULT RED: $n"; grep -E '\) FAILED|error:' out.txt | head -8; bad=1; fi
+            grep -h -A1 '\[TRY\]' build/test-results/test/*.xml | grep -v '^--' | sort | uniq | head -14 | sed "s/^/   $n: /" || true
           }
-          if [ $PART = 1 ]; then
-            try LeavingAStateTest Superstructure.java 's/^ *climber\.holdCurrentPosition();/;/'
-            try LeavingAStateTest util/PhoenixUtil.java '/setMotorType(MotorType.KrakenX44)/d' 's/MECHANISM_MOTOR = Motor.KRAKEN_X60/MECHANISM_MOTOR = Motor.KRAKEN_X44/'
-            try LeavingAStateTest Superstructure.java 's/ && s != SuperState\.EJECT) {/) {/'
-            try SwerveOutputTest subsystems/swerve/Swerve.java 's/new SwerveModuleState(0\.0, SwerveConstants\.MODULE_TRANSLATIONS\[i\]\.getAngle())/new SwerveModuleState(0.0, Rotation2d.kZero)/'
-            try ControllerRestartTest subsystems/swerve/Module.java 's/^\( *\)dropImpossibleSteps();/\1;/'
-            try ControllerRestartTest util/ZeroWatch.java 's/boolean impossible = step .*/boolean impossible = false;/'
-            try SysIdHoldTest RobotContainer.java 's/^ *running\.cancel();.*/;/'
-            try NobodyDrivesTest util/DriveToPose.java 's/TIMEOUT_SECONDS = 3\.0/TIMEOUT_SECONDS = 0.3/'
-          else
-            try VisionPoseTest subsystems/vision/Vision.java 's/easing = isPoseDisputed() \&\& left/easing = false \&\& left/'
-            try VisionPoseTest subsystems/vision/Vision.java 's/return isPoseDisputed() \&\& lastJump/return false \&\& lastJump/'
-            try LateDriveReportTest subsystems/swerve/Swerve.java 's/^\( *\)takeBackStep(m);/\1;/'
-            try ShootingGateTest Superstructure.java 's/\&\& lastShot\.withinTableRange();/;/'
-            try ShootingGateTest subsystems/turret/Turret.java 's/Math\.abs(inputs\.velocityDegPerSec - trackingRate)/Math.abs(inputs.velocityDegPerSec)/'
-            try BootSeedCallersTest subsystems/elevator/ElevatorIOTalonFX.java 's/() -> leader\.setPosition(0)\.isOK()/() -> true/'
-            try VisionIOPhotonTest subsystems/vision/VisionIOPhoton.java 's/getPoseAmbiguity() > maxAmbiguity/getPoseAmbiguity() > 2.0/'
-            try StaleButtonTest RobotContainer.java 's/xIsSpent = !xIsRelease .*/xIsSpent = false;/'
-          fi
+          for i in 1 2 3; do one "all tests, $i"; done
+          for i in $(seq 1 10); do one "DashboardAlertsTest $i" --tests '*DashboardAlertsTest'; done
           exit $bad
