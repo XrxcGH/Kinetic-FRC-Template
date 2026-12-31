@@ -97,7 +97,7 @@ import frc.robot.hardware.VisionBackend;
  *
  * ============================= CAN ID MAP ====================================
  * All devices share one CAN bus; naming a CANivore moves every CTRE motor,
- * encoder, and the Pigeon 2 onto it (SPARKs stay on the roboRIO's bus).
+ * encoder, the Pigeon 2, and the CANdle onto it (SPARKs stay on the roboRIO's bus).
  * The bus is chosen in {@link Hardware}: {@link Hardware#CANIVORE_NAME} is blank
  * for the roboRIO's bus, or the CANivore's name. IDs must be UNIQUE across all
  * devices on a bus (0-62 for Phoenix devices). This template ships with a
@@ -245,8 +245,8 @@ public final class Constants {
     public static final class SwerveConstants {
 
         /** The CTRE devices' CAN bus, built from {@link Hardware#CANIVORE_NAME}
-         *  ("" is the roboRIO's bus). Every TalonFX, CANcoder, and Pigeon 2 is
-         *  built on it, the mechanism TalonFXs included, so a named CANivore
+         *  ("" is the roboRIO's bus). Every TalonFX, CANcoder, Pigeon 2, and CANdle
+         *  is built on it, the mechanism TalonFXs included, so a named CANivore
          *  carries all of them. Edit {@link Hardware#CANIVORE_NAME}, not this line. */
         public static final CANBus CAN_BUS_HANDLE = new CANBus(Hardware.CANIVORE_NAME);
         // For Swerve.takeBackGyro. One loop never turns the robot farther than the first
@@ -1308,10 +1308,11 @@ public final class Constants {
         // number in code (reviewable, versioned) is the number the camera uses -
         // not whatever was last typed into the web UI. Paired 1:1 with
         // LIMELIGHT_NAMES (must be the same length - checked at boot).
-        // Limelight robot space: {forward m, RIGHT m (right of robot center is
-        // POSITIVE), up m, roll deg, pitch deg, yaw deg}.
-        // Which sign of pitch looks up is the camera's convention, and this template has not
-        // checked it on a real camera. Check it: README, "Vision".
+        // {forward m, side m, up m, roll deg, pitch deg, yaw deg}.
+        // The signs of side and pitch are the camera's convention, and this template has not
+        // checked them on a real camera. Limelight's pages disagree about side (one says that
+        // right is positive, another left), and one gives a pitch of -30 as tilted down.
+        // Check both in the camera's own 3D view: README, "Vision".
         // FIXED, and this is the same argument as the swerve encoder offsets: a
         // camera mounting is where the camera physically is. Every pose the
         // camera reports is measured through it, so a nudged mounting moves the
