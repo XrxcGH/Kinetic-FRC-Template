@@ -142,7 +142,7 @@ public class ModuleIOTalonFX implements ModuleIO {
         BaseStatusSignal.setUpdateFrequencyForAll(50.0,
             driveVelocity, driveAppliedVolts, driveCurrent, turnVelocity, turnAppliedVolts, turnCurrent, turnAbsolutePosition,
             turnRotorPosition);
-        // The steer TalonFX reads these two from the bus itself. Without a rate of their own, the CANcoder's line below slows them down.
+        // The steer TalonFX reads these two from the bus itself. Without a rate of their own, they depend on what shares their message.
         BaseStatusSignal.setUpdateFrequencyForAll(100.0, cancoder.getPosition(), cancoder.getVelocity());
         driveTalon.optimizeBusUtilization();
         turnTalon.optimizeBusUtilization();
