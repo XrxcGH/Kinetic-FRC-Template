@@ -105,7 +105,7 @@ class LeavingAStateTest {
         h.operator.setPOV(-1);
         h.operator.notifyNewData();
         double at = elevator.getPositionInches();
-        assertTrue(at > 10.0, "the elevator is up: " + at);
+        assertTrue(at > 0.8 * Constants.ElevatorConstants.Preset.HIGH.inches(), "the elevator is up: " + at);
         button(h.operator, BACK, true);
         run(1.0);
         assertEquals(SuperState.EJECT, h.robot.superstructureState());

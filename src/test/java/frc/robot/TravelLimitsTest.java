@@ -71,7 +71,7 @@ class TravelLimitsTest {
         type("Elevator/MinPosition", 15.0);
         loop();
         loop();
-        assertEquals(0.0, softLimits[0], 1e-9);
+        assertEquals(Constants.ElevatorConstants.MIN_POSITION, softLimits[0], 1e-9);
         assertEquals(30.0, softLimits[1], 1e-9, "the last good pair stays");
         elevator[0].setPosition(8.0);
         assertEquals(8.0, elevator[0].getTargetInches(), 1e-9);

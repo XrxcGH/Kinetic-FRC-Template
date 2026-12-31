@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import com.pathplanner.lib.config.ModuleConfig;
 import com.pathplanner.lib.config.RobotConfig;
@@ -596,13 +597,17 @@ class HardwareValidationTest {
     @Test
     void eachCameraNeedsAMounting() {
         HardwareSelection.Builder b = base();
-        b.cameraNames = new ArrayList<>(List.of("front", "back"));
+        // One name more than there are mountings in Constants, however many that is.
+        int photon = frc.robot.Constants.VisionConstants.PHOTON_ROBOT_TO_CAMERAS.length;
+        b.cameraNames = IntStream.rangeClosed(0, photon).mapToObj(i -> "camera" + i).toList();
         b.vision = VisionBackend.PHOTONVISION;
         assertWarning(HardwareValidation.check(b.build()), "VisionConstants.PHOTON_CAMERA_NAMES",
-            "has 2 entries but VisionConstants.PHOTON_ROBOT_TO_CAMERAS has 1");
+            "has " + (photon + 1) + " entries but VisionConstants.PHOTON_ROBOT_TO_CAMERAS has " + photon);
+        int limelight = frc.robot.Constants.VisionConstants.LIMELIGHT_ROBOT_TO_CAMERA.length;
+        b.cameraNames = IntStream.rangeClosed(0, limelight).mapToObj(i -> "camera" + i).toList();
         b.vision = VisionBackend.LIMELIGHT;
         assertWarning(HardwareValidation.check(b.build()), "VisionConstants.LIMELIGHT_NAMES",
-            "has 2 entries but VisionConstants.LIMELIGHT_ROBOT_TO_CAMERA has 1");
+            "has " + (limelight + 1) + " entries but VisionConstants.LIMELIGHT_ROBOT_TO_CAMERA has " + limelight);
     }
 
     @Test

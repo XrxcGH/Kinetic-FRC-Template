@@ -41,6 +41,11 @@ class NobodyDrivesTest {
     @AfterAll static void close() { h.close(); }
     @BeforeEach void reset() { h.reset(RobotHarness.at(2, 4, 0)); }
 
+    /** What a full stick gives, with the team's own DRIVE_SPEED_SCALE. */
+    private static double top() {
+        return Swerve.pathPlannerConfig().moduleConfig.maxDriveVelocityMPS * Constants.OperatorConstants.DRIVE_SPEED_SCALE;
+    }
+
     /** A straight 3 m path from (2, 4) to (5, 4). */
     private static Command path(double endSpeed) {
         return follow(2.0, 5.0, 0.0, endSpeed);
@@ -99,7 +104,7 @@ class NobodyDrivesTest {
         h.driver.setLeftY(-1.0);
         h.driver.notifyNewData();
         h.run(1.0);
-        assertTrue(h.speed() > 1.0, "teleop still works");
+        assertTrue(h.speed() > 0.35 * top(), "teleop still works");
     }
 
     /** The actions only set a state, so without a safe state the shooter would run on. */
@@ -170,7 +175,7 @@ class NobodyDrivesTest {
         h.driver.setLeftY(-1.0);
         h.driver.notifyNewData();
         h.run(1.0);
-        assertTrue(h.speed() > 1.0);
+        assertTrue(h.speed() > 0.35 * top());
         h.releaseAll();
         h.run(1.0);
         assertStaysStopped("sticks released");
@@ -187,7 +192,7 @@ class NobodyDrivesTest {
         Command command = new DriveToPose(h.robot.swerve, RobotHarness.at(12, 4, 0));
         CommandScheduler.getInstance().schedule(command);
         h.run(1.0);
-        assertTrue(command.isScheduled() && h.speed() > 1.0, "it drives by itself first");
+        assertTrue(command.isScheduled() && h.speed() > 0.66 * DriveToPose.MAX_SPEED_MPS, "it drives by itself first");
         return command;
     }
 
@@ -198,7 +203,7 @@ class NobodyDrivesTest {
         h.driver.notifyNewData();
         h.run(1.5);
         assertTrue(!command.isScheduled(), "the stick ends the command");
-        assertTrue(h.robot.swerve.getRobotRelativeSpeeds().vxMetersPerSecond < -1.0, "and the robot follows it");
+        assertTrue(h.robot.swerve.getRobotRelativeSpeeds().vxMetersPerSecond < -0.35 * top(), "and the robot follows it");
     }
 
     @Test
@@ -214,14 +219,14 @@ class NobodyDrivesTest {
     @Test
     void aFullStickGivesTheScaledTopSpeedAndASmallOneNothing() {
         h.setMode(Mode.TELEOP);
-        h.driver.setLeftY(-0.05); // inside the deadband
-        h.driver.setLeftX(-0.05);
+        double rest = Constants.OperatorConstants.TRANSLATION_DEADBAND / 2; // in each axis: inside the deadband
+        h.driver.setLeftY(-rest);
+        h.driver.setLeftX(-rest);
         h.driver.notifyNewData();
         h.run(1.0);
         assertEquals(0.0, h.speed(), 0.01, "a stick at rest does not creep");
 
-        double top = Swerve.pathPlannerConfig().moduleConfig.maxDriveVelocityMPS
-            * Constants.OperatorConstants.DRIVE_SPEED_SCALE;
+        double top = top();
         h.driver.setLeftX(0.0);
         h.driver.setLeftY(-1.0);
         h.driver.notifyNewData();
@@ -240,14 +245,15 @@ class NobodyDrivesTest {
         Command command = new DriveToPose(h.robot.swerve, RobotHarness.at(12, 4, 0)); // 10 m: too far to arrive
         CommandScheduler.getInstance().schedule(command);
         double fastest = 0.0;
-        for (int i = 0; i < 140; i++) { // 2.8 s
+        for (int i = 0; i < Math.round((DriveToPose.TIMEOUT_SECONDS - 0.2) / Constants.LOOP_PERIOD_SECS); i++) {
             h.run(Constants.LOOP_PERIOD_SECS);
             fastest = Math.max(fastest, h.speed());
         }
         assertTrue(command.isScheduled(), "still trying");
-        assertTrue(fastest > 1.0 && fastest < 1.7, "fastest " + fastest + " m/s");
+        assertTrue(fastest > 0.66 * DriveToPose.MAX_SPEED_MPS && fastest < 1.13 * DriveToPose.MAX_SPEED_MPS,
+            "fastest " + fastest + " m/s");
         h.run(0.4);
-        assertTrue(!command.isScheduled(), "it gave up after 3 s");
+        assertTrue(!command.isScheduled(), "it gave up in time");
     }
 
     @Test

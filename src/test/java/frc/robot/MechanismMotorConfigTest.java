@@ -48,7 +48,8 @@ import frc.robot.subsystems.wrist.WristIOTalonFX;
  * What each mechanism tells its motor controllers, read back from them: brake or
  * coast, the direction, the current limits, and the travel limits. Without these
  * a heavy arm can fall, run the wrong way, or drive into its stop, and nothing
- * else in the tests notices.
+ * else in the tests notices. When you change one of these settings in a mechanism
+ * on purpose, change its line here too.
  */
 class MechanismMotorConfigTest {
 
