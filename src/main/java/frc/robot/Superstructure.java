@@ -87,7 +87,8 @@ public class Superstructure {
         ShooterConstants.RELEASE_LATENCY_SEC);
 
     private SuperState state = SuperState.START;
-    private SuperState prevState = null; // last state applied; null until the first loop
+    private SuperState prevState = null; // last state applied; null until the second loop
+    private boolean inputsRead = false; // the mechanisms read their inputs after periodic()
     private double manualElevator = 0.0;
     private double manualArm = 0.0;
 
@@ -162,14 +163,27 @@ public class Superstructure {
         //  captured, read a beam-break/CANrange (see Sensors.java) and do:
         //    if (state == SuperState.INTAKE && intake.hasPiece()) state = SuperState.HOLD;
 
+        // In the first loop no mechanism has read where it stands. "Stay where you are" would
+        // be 0 then, and it would go there if the robot is enabled already, for example after
+        // the code restarted in a match. They start without power, so one loop later is soon enough.
+        if (!inputsRead) {
+            inputsRead = true;
+            return;
+        }
+
         boolean onEntry = state != prevState;
         prevState = state;
         applyState(state, onEntry);
     }
 
     private void applyState(SuperState s, boolean onEntry) {
-        // TEST: hands-off - SysId / characterization commands own the actuators.
+        // TEST: hands-off - SysId / characterization commands own the actuators. At the
+        // start every mechanism stays where it is: a target left over from before must
+        // not move it, and a raised one must not sink.
         if (s == SuperState.TEST) {
+            if (onEntry) {
+                holdStill();
+            }
             return;
         }
         // START: somebody may have moved a mechanism by hand while the robot was
@@ -285,7 +299,7 @@ public class Superstructure {
     }
 
     /** Every mechanism stays where it is now, held against gravity, and everything that spins stops. */
-    public void holdStill() {
+    private void holdStill() {
         mechanisms.forEach(Mechanism::holdStill);
     }
 

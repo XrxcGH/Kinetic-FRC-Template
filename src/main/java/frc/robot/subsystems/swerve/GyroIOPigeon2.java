@@ -44,7 +44,7 @@ public class GyroIOPigeon2 implements GyroIO {
         pigeon.optimizeBusUtilization();
 
         yawTimestampQueue = PhoenixOdometryThread.getInstance().makeTimestampQueue();
-        yawPositionQueue = PhoenixOdometryThread.getInstance().registerSignal(yaw);
+        yawPositionQueue = PhoenixOdometryThread.getInstance().registerSignal(yaw.clone()); // a copy, as in ModuleIOTalonFX
     }
 
     @Override

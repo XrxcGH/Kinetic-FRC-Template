@@ -1,6 +1,11 @@
-// Based on AdvantageKit's template projects: Copyright (c) 2021-2026 Littleton Robotics.
+// Copyright (c) 2021-2026 Littleton Robotics
 // http://github.com/Mechanical-Advantage
-// BSD license, in the NOTICE file at the root of this project. Changed for this template.
+//
+// Use of this source code is governed by a BSD license
+// that can be found in the NOTICE file
+// at the root directory of this project.
+//
+// Changed for the Kinetic FRC Template.
 
 package frc.robot.util;
 

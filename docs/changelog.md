@@ -8,12 +8,11 @@ Fixes from a review of 1.0.1. Tested with unit tests and a simulated robot, not 
 
 **What your drive team will notice**
 
-- **Match log**: it is saved to a FAT32 USB stick in the roboRIO, and nowhere else. Without a stick, or with one that is full or write-protected, a Driver Station warning and an alert say that no log is being saved. Before, the warning said that the roboRIO kept the log, and nothing was written.
+- **Enabled right after the robot code starts**: no mechanism moves now. Before, when the robot was already enabled in the first 0.04 seconds, for example after the code restarted during a match, every mechanism that holds a position went to 0, in teleop and in Test mode.
+- **Match log**: it is saved to a FAT32 USB stick with at least 50 MB of free space in the roboRIO, and nowhere else. Without a stick, or with one that is full, write-protected, or too slow, a Driver Station warning and an alert say that no log is being saved. Before, the warning said that the roboRIO kept the log, and nothing was written.
 - **Autonomous**: an auto with **Reset Odometry** ticked does not run, and an alert says so while the robot is disabled. PathPlanner ticks it in every new auto. It threw away the heading that the tags found, so a robot that was placed turned drove off its path. Without cameras, or with no tag in view, the robot takes the pose and heading of the path start either way, so it must stand exactly there.
 - **Alerts**: the Teleop and Testing tabs of the dashboard show them now.
 - **A silent drive motor or Pigeon 2 (TalonFX swerve)**: camera corrections keep working. Before, the odometry times fell further and further behind, and the pose stopped following the tags.
-- **Steering (TalonFX swerve)**: each CANcoder keeps sending its position and velocity. Before, the code switched both off to save bus time, but the steer motor reads them from the bus. By CTRE's documentation it needs them to steer. Not tried on a real robot.
-- **Elevator with two TalonFX**: the first motor keeps sending the output that the second one copies. Before, two of the three signals that CTRE asks for were off, so the second motor may not have helped.
 - **PathPlanner's hot reload**: an auto that was changed after you selected it is checked again when autonomous starts.
 - **CANivore**: the CANdle is now addressed on the same bus as the other CTRE devices.
 - **PhotonVision**: a camera name without a mounting no longer stops the robot code at boot. It is left out, and a warning names both lists. A Limelight list of the wrong length gets the warning too.
@@ -23,11 +22,15 @@ Fixes from a review of 1.0.1. Tested with unit tests and a simulated robot, not 
 - The README has new steps: the Driver Station, roboRIO image, radio, and firmware; a check of each mechanism, shooter, and roller by hand while the robot is disabled; the setup on the camera; what a positive camera pitch means, and how to check it; and how to open Elastic and load the layout. The Zero to Robot link now opens the 2026 guide, which is the one for a roboRIO.
 - **Updating your copy**: copy only the autos and paths that you made or changed.
 
-- **NOTICE** and the files themselves now name AdvantageKit and Team 6328 as the source of eight files, with their licenses.
+- **NOTICE** and the files themselves now name AdvantageKit, Team 6328, PathPlanner, and WPILib as the source of the code that comes from them, with their licenses.
+
+**CAN bus**: each CANcoder now sends the position and velocity that its steer motor reads 100 times a second instead of 50. The elevator's first motor sends its output to the second one 100 times a second too; the 50 of before were enough. Seen in simulation, not tried on a real robot.
+
+**NEO motors**: the speed of the drive and shooter motors is filtered less, so it is no longer about 0.1 seconds old (calculated from REV's settings, not measured). Check your shooter's gains again.
 
 **For your code**: tests now read back the brake mode, direction, current limits, and travel limits of every mechanism motor, and check the driver's takeover from AutoAlign, the drive speed limit, and what stops on Start. More tests keep passing when you change your own numbers, such as a second camera, a fifth dashboard tab, another deadband, or a lower high preset. The build workflows use newer actions, and also try NEO 2.0 motors and two cameras.
 
-- **After this update**: plug a FAT32 USB stick into the roboRIO. In PathPlanner, untick **Reset Odometry** in every auto that you made. With a CANivore, wire the CANdle on the CANivore's bus. If you load the dashboard layout from the robot, load it again. If you changed a motor's setup in a mechanism on purpose, `MechanismMotorConfigTest` needs the same change.
+- **After this update**: plug a FAT32 USB stick into the roboRIO. In PathPlanner, untick **Reset Odometry** in every auto that you made. With a CANivore, wire the CANdle on the CANivore's bus. If you load the dashboard layout from the robot, load it again and choose **Overwrite**, which replaces your own changes on its four tabs. With Merge, the new alerts on the Teleop tab can be left out. If you changed a motor's setup in a mechanism on purpose, `MechanismMotorConfigTest` needs the same change.
 
 ## 1.0.1
 

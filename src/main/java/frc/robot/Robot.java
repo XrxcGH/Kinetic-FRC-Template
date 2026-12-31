@@ -1,8 +1,14 @@
+// Based on WPILib's robot template: Copyright (c) FIRST and other WPILib contributors.
+// The logger setup is based on AdvantageKit's template projects: Copyright (c) 2021-2026 Littleton Robotics.
+// BSD licenses, in the NOTICE file at the root of this project. Changed for this template.
+
 package frc.robot;
 
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import com.pathplanner.lib.commands.FollowPathCommand;
 import com.pathplanner.lib.commands.PathfindingCommand;
@@ -128,12 +134,13 @@ public class Robot extends LoggedRobot {
      * fallback: the roboRIO's own storage is small and could fill up during a match.
      */
     static void startMatchLog(File stick) {
-        if (canSaveLog(stick)) {
+        // On a thread of its own: a stick that is slow or broken must not hold up the robot code.
+        if (CompletableFuture.supplyAsync(() -> canSaveLog(stick)).completeOnTimeout(false, 2, TimeUnit.SECONDS).join()) {
             Logger.addDataReceiver(new WPILOGWriter());
             return;
         }
-        String problem = "No match log is being saved: the USB stick is missing, full, or write-protected. "
-            + "Plug a FAT32 USB stick with free space into the roboRIO, then restart the robot code.";
+        String problem = "No match log is being saved: the USB stick is missing, full, write-protected, or too slow. "
+            + "Plug a FAT32 USB stick with at least 50 MB of free space into the roboRIO, then restart the robot code.";
         DriverStation.reportWarning("[Logging] " + problem, false);
         new Alert(problem, AlertType.kWarning).set(true);
     }

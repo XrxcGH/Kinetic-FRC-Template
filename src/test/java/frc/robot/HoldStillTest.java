@@ -202,10 +202,34 @@ class HoldStillTest {
         robot.superstructure.setState(SuperState.SCORE_HIGH);
         loops(2);
         moveByHand(HoldStillTest::byHand);
-        robot.superstructure.holdStill(); // what RobotContainer.setTestMode does
-        robot.superstructure.setState(SuperState.TEST);
+        robot.superstructure.setState(SuperState.TEST); // what RobotContainer.setTestMode does
         loops(50);
         assertEveryTargetIsWhereItStands("50 loops in Test mode");
+    }
+
+    /** As after a restart of the code in a match: enabled in the first, second, or third loop, and nobody pressed anything. */
+    @Test
+    void enabledRightAfterTheCodeStartsNothingMoves() {
+        for (SuperState state : new SuperState[] {SuperState.START, SuperState.TEST}) {
+            for (int disabledLoops = 0; disabledLoops < 3; disabledLoops++) {
+                FakeMechanisms fresh = new FakeMechanisms();
+                fresh.parts.forEach(p -> p.at = byHand(p));
+                for (int loop = 0; loop < 10; loop++) {
+                    enable(loop >= disabledLoops);
+                    if (loop == disabledLoops) {
+                        fresh.superstructure.setState(state);
+                    }
+                    fresh.superstructure.periodic();
+                    for (Part p : fresh.parts) {
+                        p.periodic.run();
+                        if (loop == 9 || p.told.equals("position")) {
+                            assertEquals(p.at, p.target.getAsDouble(), 1e-9,
+                                p.name + ", " + state + " after " + disabledLoops + " disabled loops, in loop " + loop);
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /** Everything that goes to a place of its own for scoring must have arrived before the piece is let go. */

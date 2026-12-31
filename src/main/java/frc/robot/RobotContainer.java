@@ -427,12 +427,10 @@ public class RobotContainer {
     // of either button stops the test, and so does disabling.
     // ==================================================================
     /**
-     * Called from Robot.testInit. Every mechanism stays where it is: a target left
-     * over from before must not move it, and a raised one must not sink. From here on
+     * Called from Robot.testInit. Every mechanism stays where it is. From here on
      * the state machine commands nothing, and only SysId moves the elevator.
      */
     public void setTestMode() {
-        superstructure.holdStill();
         superstructure.setState(SuperState.TEST);
     }
 
@@ -608,6 +606,7 @@ public class RobotContainer {
         // The path controller drives straight to the path, whatever is in the way, so
         // a robot that is meters from the start would cross the field.
         // Standing still is safer.
+        previewedAutoName = null; // read the files again: PathPlanner's hot reload can have changed them
         String problem = getAutoStartProblem();
         if (!problem.isEmpty()) {
             DriverStation.reportError("[Auto] " + problem, false);

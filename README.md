@@ -100,6 +100,10 @@ The installer brings its own copy of VS Code and its own Java. That is on
 purpose: this project builds with the Java that WPILib ships, because WPILib's
 native libraries can crash a unit test on an older one.
 
+A Mac or a Linux computer is enough for the code and the simulator. The FRC Driver Station and the
+roboRIO Imaging Tool run **only on Windows 10 or 11**, so you need such a computer for the real robot
+(step 7).
+
 **Nothing below works until this is done.** [`settings.gradle`](settings.gradle)
 looks for the WPILib install by name, and [`gradle.properties`](gradle.properties)
 points Gradle at its Java, so a fresh clone on a machine without WPILib fails at
@@ -220,11 +224,14 @@ A new laptop and a new roboRIO need more first: the FRC Driver Station, the robo
 image for this season, and the radio setup. WPILib's
 [2026 Zero to Robot guide](https://docs.wpilib.org/en/2026/docs/zero-to-robot/introduction.html)
 covers all three. Use the 2026 guide for a roboRIO, not the newest one. Give your CTRE devices their
-2026 firmware with Phoenix Tuner X, and your SPARKs theirs with REV Hardware Client 2.
+2026 firmware with Phoenix Tuner X, and your SPARKs theirs with
+[REV Hardware Client 2](https://docs.revrobotics.com/rev-hardware-client-2). A SPARK with 2025 firmware
+or older has to be updated in Recovery Mode first; that page says how. The Driver Station and the
+imaging tool need Windows 10 or 11.
 
 **Plug a FAT32 USB stick into the roboRIO.** The match log is saved there and nowhere else.
-Without one, or with one that is full or write-protected, a Driver Station warning and an alert say
-that no log is being saved. After you plug in a good one, restart the robot code. The stick is
+It needs at least 50 MB of free space. Without a stick, or with one that is full, write-protected, or
+too slow to answer, a Driver Station warning and an alert say that no log is being saved. After you plug in a good one, restart the robot code. The stick is
 checked only when the code starts.
 
 Connect your laptop to the robot's radio, or a USB cable to the roboRIO, start
@@ -313,7 +320,7 @@ the old robot's number and prints the one to type until you have run SysId.
 Then open the dashboard, because the alerts and the calibration buttons are there. **Elastic** comes
 with WPILib: in VS Code, run **WPILib: Start Tool** and pick Elastic. Type your team number under
 **Settings**, and load the layout with **File > Download From Robot** while you are connected to the
-robot. The **Setup** tab shows the alerts.
+robot. Choose **Overwrite**. The **Setup** tab shows the alerts.
 
 **5. Calibrate the swerve.** Put the Driver Station in **Test**, leave the robot
 **disabled**, and follow the prompts. See [Swerve calibration](#swerve-calibration).
@@ -341,6 +348,9 @@ letting go stops the robot.
 **Check each mechanism by hand, with the robot disabled.** The motors brake while the robot is on, so
 move slowly, and never use a lever. If a climber or another mechanism with a high gear ratio does not
 move, turn its motor shaft with the motor uncoupled from the mechanism, or leave its motor unplugged.
+The shaft turns `GEAR_RATIO` times as far as the mechanism would. Turn the robot off and hold the
+mechanism while you uncouple or couple a motor. After you couple it again, put the mechanism in its
+start position before you turn the whole robot on, because the motor counted while it was turned alone.
 This check tests `INVERTED`,
 `GEAR_RATIO`, and the CAN ID without giving a motor any power. Turn the robot on with every
 mechanism in its start position, and open the log values under `AdvantageKit` in
@@ -711,7 +721,7 @@ serves both vendors; still re-verify with SysId after switching.
 Set `LoggingConstants.SIM_MODE = Mode.REPLAY`, then `./gradlew replayWatch` (or
 open a `.wpilog` in AdvantageScope) to step through a match frame by frame.
 
-**The drivetrain is AdvantageKit-native** (a hand-rolled `GyroIO` and four
+**The drivetrain is AdvantageKit-native** (a `GyroIO` and four
 `ModuleIO`s with a WPILib `SwerveDrivePoseEstimator`), so it replays
 deterministically like every mechanism, with no CTRE `SwerveDrivetrain` black box.
 Odometry runs on a high-frequency signal thread (`PhoenixOdometryThread`, at the
@@ -1022,13 +1032,17 @@ tag-count trust model.
 
 **Which way is a positive pitch?** For PhotonVision (WPILib's convention), a negative pitch
 looks up: the shipped `Math.toRadians(-15)` is a camera tilted 15 degrees up. For a Limelight the
-sign is the camera's own, and this template has not checked it on a real camera. Whichever you
+sign is the camera's own, and so is the sign of the side value: Limelight's pages disagree about it,
+and this template has not checked either on a real camera. Whichever you
 use, check the mounting numbers: place the robot at a measured spot where the camera sees tags,
 keep it disabled, and compare the logged pose (`Swerve/Pose`) with where the robot stands. The flat
 pose moves little when a pitch is wrong, so look at the height too. With PhotonVision, the logged
-`Vision/ObservationHeightMeters` must be close to 0. With a Limelight, look at the robot's height and
+`Vision/ObservationHeightMeters` must be close to 0. It is also 0 in every loop without a new picture,
+so look only where `Vision/HasObservation` is true. With a Limelight, look at the robot's height and
 tilt in the camera's own 3D view. A pose within about 5 cm is normal. A steady error of 10 cm or more,
-in the pose or in the height, means that a mounting number is wrong.
+in the pose or in the height, means that a mounting number is wrong. When the camera is less than about
+20 cm from the middle of the robot, a wrong pitch makes a smaller error. The robot's tilt in the
+camera's own 3D view, which PhotonVision has too, shows it better.
 
 **Every rejected frame is named and counted once** (`Vision/LastRejectReasons`, and per
 camera `Vision/Camera0/Rejected/OUT_OF_BOUNDS`), so "vision is broken" becomes "camera 0 rejected 340
@@ -1236,7 +1250,9 @@ Run **Straight 3m** and **Rotate In Place** first to dial translation and rotati
 ## AdvantageScope, Elastic, and replay
 
 - **Elastic:** all publishing is centralized in `Dashboard.java`. Load the layout
-  once with **File > Download From Robot**: the robot serves
+  with **File > Download From Robot**, and again after an update that changes it. Choose
+  **Overwrite**: with Merge, a widget that has no room is left out. Overwrite replaces your own
+  changes on these four tabs. The robot serves
   `elastic-layout.json` from its deploy folder on **port 5800**. The robot
   switches tabs by mode (Setup, Autonomous, Teleop, Testing). The **Field** widget
   shows the live robot pose (vision-driven even while disabled), the selected
@@ -1250,8 +1266,8 @@ Run **Straight 3m** and **Rotate In Place** first to dial translation and rotati
   light each, on the **Setup** tab, next to the auto chooser.
 - **AdvantageScope:** every subsystem logs its IO inputs and outputs through
   AdvantageKit. On the robot the data streams over NetworkTables, and a `.wpilog` is
-  written to a FAT32 USB stick in the roboRIO (`/U/logs`). Without a stick, or with a full or
-  write-protected one, **no log is saved**, and an alert says so. Connect
+  written to a FAT32 USB stick in the roboRIO (`/U/logs`). Without a stick, or with a write-protected
+  one, one that is too slow, or one with less than 50 MB free, **no log is saved**, and an alert says so. Connect
   AdvantageScope to the robot or open the log. Logs carry the git SHA, branch,
   dirty flag, build date, and the whole hardware selection as metadata.
 - **Automatic output logging:** subsystem outputs are logged with AdvantageKit's
@@ -1647,7 +1663,7 @@ version for WPILib 2027 **has not been published yet**, and there is no branch f
 You can still use this one to learn, to practice, and at off-season events that allow
 a roboRIO (ask the event). The Game Manual has the last word.
 
-**The hardware decisions are the part that costs money.** SystemCore drops a list
+**The hardware decisions are the part that costs money.** Systemcore drops a list
 of things the roboRIO had. The ones a small team plausibly owns: **SPI IMUs** (the
 navX2-MXP and the ADIS parts, along with SPI itself), the **WPILib ultrasonic**
 ping/echo class, **relays**, **servos**, and the **analog gyro**. A part that will
@@ -1656,7 +1672,7 @@ not plug into next year's controller is not fixed by any migrator, so work throu
 
 **Where this template stands.** Everything it drives today is CAN (TalonFX, SPARK
 MAX, CANcoder, Pigeon 2, CANdle) or NetworkTables (vision), so nothing in the build
-touches removed hardware. An all-CAN design is the cheap answer to SystemCore and
+touches removed hardware. An all-CAN design is the cheap answer to Systemcore and
 worth copying.
 
 ---
@@ -1680,6 +1696,8 @@ back to this list once the robot drives.
 - [ ] Set up each camera: name, AprilTag pipeline, and field layout (see [Vision](#vision-limelight-or-photonvision)).
 - [ ] Before every match: a FAT32 USB stick is in the roboRIO, and no alert says that no match log is being saved.
 - [ ] In every auto that you made, **Reset Odometry** is unticked.
+- [ ] Open Elastic and load the layout from the robot (step 4 of
+      [the first hour](#the-first-hour-on-a-real-robot)). The **Setup** tab shows the alerts.
 - [ ] Run [Swerve calibration](#swerve-calibration) (disabled), then paste the printed lines into `SwerveConstants`.
 - [ ] First enable: on blocks, with one person ready to disable (step 6 of
       [the first hour](#the-first-hour-on-a-real-robot)).
@@ -1706,9 +1724,9 @@ back to this list once the robot drives.
 
 ## Credits
 
-The AdvantageKit IO-layer and deterministic-replay structure and the
-`LocalADStarAK` pathfinder follow the patterns popularized by **Team 6328
-(Mechanical Advantage)**, and the utility and hardware-abstraction design was
+The swerve code, the logger setup, and the `LocalADStarAK` pathfinder are adapted from
+AdvantageKit's template projects by **Team 6328 (Mechanical Advantage)**, and `GeomUtil`
+from their robot code. The IO layer and the deterministic replay follow their structure. The utility and hardware-abstraction design was
 informed by **Team 4738 (Patribots)**. Licensed under the Apache License 2.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
 <p align="center"><a href="https://groundworkrobotics.org"><img src="docs/assets/groundwork-mark.svg" width="28" height="28" alt="Groundwork Robotics"></a><br><sub>A GROUNDWORK ROBOTICS PROJECT</sub></p>

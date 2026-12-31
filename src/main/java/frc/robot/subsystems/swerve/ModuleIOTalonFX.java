@@ -1,3 +1,7 @@
+// Based on AdvantageKit's template projects: Copyright (c) 2021-2026 Littleton Robotics.
+// http://github.com/Mechanical-Advantage
+// BSD license, in the NOTICE file at the root of this project. Changed for this template.
+
 package frc.robot.subsystems.swerve;
 
 import java.util.Queue;
@@ -138,14 +142,17 @@ public class ModuleIOTalonFX implements ModuleIO {
         BaseStatusSignal.setUpdateFrequencyForAll(50.0,
             driveVelocity, driveAppliedVolts, driveCurrent, turnVelocity, turnAppliedVolts, turnCurrent, turnAbsolutePosition,
             turnRotorPosition);
+        // The steer TalonFX reads these two from the bus itself. Without a rate of their own, they depend on what shares their message.
+        BaseStatusSignal.setUpdateFrequencyForAll(100.0, cancoder.getPosition(), cancoder.getVelocity());
         driveTalon.optimizeBusUtilization();
         turnTalon.optimizeBusUtilization();
         cancoder.optimizeBusUtilization();
 
         // Register with the high-frequency odometry thread.
         timestampQueue = PhoenixOdometryThread.getInstance().makeTimestampQueue();
-        drivePositionQueue = PhoenixOdometryThread.getInstance().registerSignal(drivePosition);
-        turnPositionQueue = PhoenixOdometryThread.getInstance().registerSignal(turnPosition);
+        // Copies: that thread and updateInputs() must not refresh the same object.
+        drivePositionQueue = PhoenixOdometryThread.getInstance().registerSignal(drivePosition.clone());
+        turnPositionQueue = PhoenixOdometryThread.getInstance().registerSignal(turnPosition.clone());
     }
 
     /**

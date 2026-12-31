@@ -110,6 +110,7 @@ class MechanismListTest {
             h.run(Constants.LOOP_PERIOD_SECS);
             assertEquals(List.of("periodic"), calls);
             h.setMode(Mode.TEST);
+            h.run(Constants.LOOP_PERIOD_SECS);
             assertTrue(calls.contains("holdStill"), "entering Test mode: " + calls);
             h.setMode(Mode.DISABLED);
             assertTrue(calls.contains("stop"), "disabling: " + calls);

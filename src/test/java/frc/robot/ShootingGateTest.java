@@ -36,6 +36,10 @@ import frc.robot.subsystems.turret.TurretIO;
  */
 class ShootingGateTest {
 
+    /** Halfway through the team's own table, so a shot from there is in range. */
+    private static final double MIDDLE = (ShooterConstants.DISTANCE_TO_FLYWHEEL_RPS[0][0]
+        + ShooterConstants.DISTANCE_TO_FLYWHEEL_RPS[ShooterConstants.DISTANCE_TO_FLYWHEEL_RPS.length - 1][0]) / 2.0;
+
     private static double flywheelFactor; // 1.0 = exactly the asked speed
     private static double turretErrorDeg;
     private static String silent; // the motor that does not answer; its last numbers stay
@@ -152,7 +156,7 @@ class ShootingGateTest {
         turretErrorDeg = 0.0;
         turretExtraDegPerSec = 0.0;
         turretMaxDegPerSec = 1200.0; // a bigger jump looks like a motor controller that lost its zero
-        stand(3.0, 180.0);
+        stand(MIDDLE, 180.0);
         feeds(50, new ChassisSpeeds());
     }
 
@@ -245,7 +249,7 @@ class ShootingGateTest {
     @Test
     void aStepOfTheAimHoldsThePieceUntilTheTurretIsThere() {
         turretMaxDegPerSec = 300.0; // 30 degrees in 5 loops
-        stand(3.0, 150.0);
+        stand(MIDDLE, 150.0);
         int fed = 0;
         for (int i = 0; i < 40; i++) {
             if (feeds(1, new ChassisSpeeds()) == 1) {
@@ -261,14 +265,14 @@ class ShootingGateTest {
     @Test
     void shootingWhileDrivingSidewaysOrTurningWorks() {
         for (double speed : new double[] {1.0, 1.5}) {
-            stand(3.0, 180.0);
+            stand(MIDDLE, 180.0);
             feeds(40, new ChassisSpeeds(0.0, speed, 0.0)); // up to speed
-            stand(3.0, 180.0);
+            stand(MIDDLE, 180.0);
             feeds(10, new ChassisSpeeds(0.0, speed, 0.0)); // resetting the pose is a jump of the aim
             int fed = feeds(30, new ChassisSpeeds(0.0, speed, 0.0));
             assertTrue(fed >= 28, speed + " m/s sideways: fed in " + fed + " of 30 loops; " + held);
         }
-        stand(3.0, 180.0);
+        stand(MIDDLE, 180.0);
         feeds(50, new ChassisSpeeds(0.0, 0.0, Math.toRadians(40)));
         int fed = feeds(50, new ChassisSpeeds(0.0, 0.0, Math.toRadians(40)));
         assertTrue(fed >= 48, "turning at 40 degrees per second: fed in " + fed + " of 50 loops; " + held);
@@ -284,20 +288,20 @@ class ShootingGateTest {
     @Test
     void theShippedTurretShootsWhileTheRobotDrivesOrTurns() {
         shippedTurret = true;
-        stand(3.0, 180.0);
+        stand(MIDDLE, 180.0);
         feeds(100, new ChassisSpeeds());
         assertEquals(50, feeds(), "standing still; " + held);
         for (double speed : new double[] {0.66, 1.16, 1.5, -1.0}) {
-            stand(3.0, 180.0);
+            stand(MIDDLE, 180.0);
             feeds(40, new ChassisSpeeds(0.0, speed, 0.0)); // up to speed
-            stand(3.0, 180.0);
+            stand(MIDDLE, 180.0);
             feeds(20, new ChassisSpeeds(0.0, speed, 0.0)); // resetting the pose is a jump of the aim
             int fed = feeds(30, new ChassisSpeeds(0.0, speed, 0.0));
             assertTrue(fed >= 28, speed + " m/s sideways: fed in " + fed + " of 30 loops; turret "
                 + (turret.getTargetDegrees() - turret.getAngleDegrees()) + " degrees behind; " + held);
         }
         for (double turning : new double[] {40.0, -40.0}) {
-            stand(3.0, 180.0);
+            stand(MIDDLE, 180.0);
             feeds(50, new ChassisSpeeds(0.0, 0.0, Math.toRadians(turning)));
             int fed = feeds(30, new ChassisSpeeds(0.0, 0.0, Math.toRadians(turning)));
             assertTrue(fed >= 28, "turning at " + turning + " degrees per second: fed in " + fed + " of 30 loops; "
