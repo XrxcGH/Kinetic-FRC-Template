@@ -91,7 +91,8 @@ public class ModuleIONeo implements ModuleIO {
             .voltageCompensation(12.0);
         driveConfig.encoder
             .positionConversionFactor(2.0 * Math.PI / Resolved.Swerve.driveGearRatio())
-            .velocityConversionFactor(2.0 * Math.PI / Resolved.Swerve.driveGearRatio() / 60.0);
+            .velocityConversionFactor(2.0 * Math.PI / Resolved.Swerve.driveGearRatio() / 60.0)
+            .uvwMeasurementPeriod(10).uvwAverageDepth(2); // REV's defaults (32 ms, 8) make the speed about 0.1 s old
         // Constants are VOLTS per wheel rad/s; the REV loop outputs DUTY CYCLE with
         // 12 V compensation, so divide by 12. (kS/kV feedforward is applied per-call
         // in volts - no conversion needed there.)

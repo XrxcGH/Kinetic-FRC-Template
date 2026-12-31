@@ -150,8 +150,9 @@ public class ModuleIOTalonFX implements ModuleIO {
 
         // Register with the high-frequency odometry thread.
         timestampQueue = PhoenixOdometryThread.getInstance().makeTimestampQueue();
-        drivePositionQueue = PhoenixOdometryThread.getInstance().registerSignal(drivePosition);
-        turnPositionQueue = PhoenixOdometryThread.getInstance().registerSignal(turnPosition);
+        // Copies: that thread and updateInputs() must not refresh the same object.
+        drivePositionQueue = PhoenixOdometryThread.getInstance().registerSignal(drivePosition.clone());
+        turnPositionQueue = PhoenixOdometryThread.getInstance().registerSignal(turnPosition.clone());
     }
 
     /**

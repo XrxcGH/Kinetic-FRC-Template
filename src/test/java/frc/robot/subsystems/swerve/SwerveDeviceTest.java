@@ -2,16 +2,17 @@ package frc.robot.subsystems.swerve;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.Arrays;
 import java.util.List;
 import java.util.Queue;
 
 import org.junit.jupiter.api.Test;
 
+import com.ctre.phoenix6.BaseStatusSignal;
 import com.ctre.phoenix6.hardware.CANcoder;
+import com.ctre.phoenix6.hardware.DeviceIdentifier;
 import com.ctre.phoenix6.hardware.Pigeon2;
 import com.ctre.phoenix6.signals.InvertedValue;
 import com.revrobotics.sim.SparkSimFaultManager;
@@ -198,8 +199,12 @@ class SwerveDeviceTest {
         var signals = (Object[]) part(thread, "signals");
         var queues = (List<?>) part(thread, "queues");
         for (String what : new String[] {"drivePosition", "turnPosition"}) {
-            int index = Arrays.asList(signals).indexOf(part(module, what));
-            assertSame(part(module, what + "Queue"), queues.get(index), what);
+            var sampled = (BaseStatusSignal) signals[queues.indexOf(part(module, what + "Queue"))];
+            assertEquals("Position", sampled.getName(), what);
+            var device = BaseStatusSignal.class.getDeclaredField("deviceIdentifier");
+            device.setAccessible(true);
+            assertEquals(what.equals("drivePosition") ? 51 : 52, ((DeviceIdentifier) device.get(sampled)).getDeviceID(), what);
+            assertNotSame(part(module, what), sampled, "the main loop refreshes this one: " + what);
         }
         ModuleIO.ModuleIOInputs in = new ModuleIO.ModuleIOInputs();
         PhoenixOdometryThread.odometryLock.lock(); // the thread may run already, and adds its own samples
