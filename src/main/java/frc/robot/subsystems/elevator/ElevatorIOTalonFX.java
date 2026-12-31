@@ -100,6 +100,7 @@ public class ElevatorIOTalonFX implements ElevatorIO {
             ? InvertedValue.Clockwise_Positive : InvertedValue.CounterClockwise_Positive;
         PhoenixUtil.tryUntilOk(5, "Elevator follower " + follower.getDeviceID(), () -> follower.getConfigurator().apply(config));
         PhoenixUtil.warnIfUnlicensed(Resolved.Elevator.foc(), "Elevator", leader, follower);
+        PhoenixUtil.setSimMotor(ElevatorConstants.MOTOR, leader, follower);
         appliedSlot0 = config.Slot0;
         // Seed ONLY on a real power-up - see BootSeed. Zeroing a raised carriage
         // after a redeploy moves MIN_POSITION and MAX_POSITION up with it, so the

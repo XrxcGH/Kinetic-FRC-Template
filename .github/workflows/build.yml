@@ -9,7 +9,7 @@ jobs:
       fail-fast: false
       matrix:
         motor: [KRAKEN_X60, KRAKEN_X44]
-        part: [1, 2]
+        part: [1]
     runs-on: ubuntu-latest
     name: ${{ matrix.motor }} ${{ matrix.part }}
     steps:
@@ -21,8 +21,8 @@ jobs:
         run: |
           sed -i 's/MECHANISM_MOTOR = Motor.KRAKEN_X60/MECHANISM_MOTOR = Motor.${{ matrix.motor }}/' src/main/java/frc/robot/Constants.java
           red=0
-          for i in $(seq 12); do
-            if bash ./gradlew test --rerun --tests '*.LeavingAStateTest' > log.txt 2>&1; then echo "RESULT $i green"; else
+          for i in $(seq 5); do
+            if bash ./gradlew test --rerun --tests '*.LeavingAStateTest' --tests '*.BootSeedCallersTest' --tests '*.SwerveOutputTest' --tests '*.ControllerRestartTest' > log.txt 2>&1; then echo "RESULT $i green"; else
               red=$((red+1)); echo "RESULT $i red"; grep -E 'FAILED|AssertionFailed|error:' log.txt | head -5; fi
           done
-          echo "RESULT ${{ matrix.motor }}: $red of 12 red"
+          echo "RESULT ${{ matrix.motor }}: $red of 5 red"

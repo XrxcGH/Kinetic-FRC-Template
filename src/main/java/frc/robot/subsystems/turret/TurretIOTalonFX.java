@@ -73,6 +73,7 @@ public class TurretIOTalonFX implements TurretIO {
         config.SoftwareLimitSwitch.ReverseSoftLimitEnable = true;
         PhoenixUtil.tryUntilOk(5, "Turret motor " + motor.getDeviceID(), () -> motor.getConfigurator().apply(config));
         PhoenixUtil.warnIfUnlicensed(Resolved.Turret.foc(), "Turret", motor);
+        PhoenixUtil.setSimMotor(TurretConstants.MOTOR, motor);
         appliedSlot0 = config.Slot0;
         // Seed ONLY on a real power-up. Redeploying after a session spent aimed
         // sideways would otherwise call that direction "straight ahead", and

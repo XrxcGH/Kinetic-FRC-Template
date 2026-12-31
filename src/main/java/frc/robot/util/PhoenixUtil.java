@@ -7,10 +7,13 @@ import java.util.function.Supplier;
 
 import com.ctre.phoenix6.StatusCode;
 import com.ctre.phoenix6.hardware.TalonFX;
+import com.ctre.phoenix6.sim.TalonFXSimState.MotorType;
 
 import edu.wpi.first.wpilibj.Alert;
 import edu.wpi.first.wpilibj.Alert.AlertType;
 import edu.wpi.first.wpilibj.RobotBase;
+
+import frc.robot.hardware.Motor;
 
 /**
  * Small Phoenix 6 helpers. The most useful is {@link #tryUntilOk}: applying a
@@ -86,6 +89,18 @@ public final class PhoenixUtil {
                 licenseAlert("PHOENIX_PRO is true but " + what + " TalonFX " + device.getDeviceID()
                     + " reports no Pro license; it will refuse the FOC requests. License it or set "
                     + "Constants.Hardware.PHOENIX_PRO to false.");
+            }
+        }
+    }
+
+    /**
+     * Tells a simulated TalonFX which motor it drives. It takes a Kraken X60 otherwise, works out a wrong current for
+     * the faster X44, and its current limit then keeps the motor running. A real TalonFX does not need this.
+     */
+    public static void setSimMotor(Motor motor, TalonFX... devices) {
+        if (RobotBase.isSimulation() && motor == Motor.KRAKEN_X44) {
+            for (TalonFX device : devices) {
+                device.getSimState().setMotorType(MotorType.KrakenX44);
             }
         }
     }
