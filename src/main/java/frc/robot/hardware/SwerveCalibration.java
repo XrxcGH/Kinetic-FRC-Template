@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import edu.wpi.first.wpilibj.Filesystem;
 
@@ -231,7 +232,7 @@ public final class SwerveCalibration {
                     + ROUTINE + " prints"
                 : "the inversions typed in " + corner.field() + " are for " + typedFamily + " motors, and "
                     + (typedFamily.equals(driveFamily) ? steerFamily : driveFamily) + " are fitted; measure "
-                    + "them again";
+                    + "them again, paste the new lines over the typed ones, and deploy";
             note = note.isEmpty() ? why : note + "; " + why;
         }
         return new Applied(corner, offset, offsetSource, drive, driveSource, turn, turnSource, note);
@@ -386,6 +387,21 @@ public final class SwerveCalibration {
         return resolveAll(real, SwerveConstants.MODULE_CONFIGS, loaded, family(Resolved.Swerve.driveMotor()),
             family(Resolved.Swerve.steerMotor()), module == null ? "" : module.name(),
             module == null ? null : module.expectedSteerInverted());
+    }
+
+    /** Which of these modules do not run with the numbers that were just measured, because typed ones count first, or "". */
+    public static String overruled(Set<Corner> measured) {
+        List<String> names = new ArrayList<>();
+        for (Corner c : Corner.values()) {
+            ModuleConfig typed = c.config();
+            if (measured.contains(c) && (Double.isFinite(typed.encoderOffsetRotations()) || typed.driveInverted() != null
+                    || typed.turnInverted() != null)) {
+                names.add(c.name());
+            }
+        }
+        return names.isEmpty() ? "" : "The new swerve calibration is NOT in use for " + String.join(", ", names)
+            + ": the numbers typed in SwerveConstants count first. Paste the lines that the robot printed in the "
+            + "Driver Station console over them, and deploy.";
     }
 
     /** A finished run's file contents, for the fitted motors. */

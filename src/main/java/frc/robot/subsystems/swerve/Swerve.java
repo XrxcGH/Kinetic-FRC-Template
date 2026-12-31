@@ -152,6 +152,7 @@ public class Swerve implements Subsystem {
     private final LoggedNetworkBoolean calibrationNext = new LoggedNetworkBoolean(CALIBRATION_NEXT, false);
     private final LoggedNetworkBoolean calibrationCancel = new LoggedNetworkBoolean(CALIBRATION_CANCEL, false);
     private String calibrationWriteProblem = "";
+    private String calibrationOverruled = ""; // typed numbers count before the ones that were just measured
     // The routine stopped while the robot was enabled: the values are written
     // into the devices on the next disabled loop (ModuleIO.setCalibration is
     // never called while enabled), and every module stays refused until then.
@@ -520,8 +521,8 @@ public class Swerve implements Subsystem {
             Rotation2d wheelTurn = new Rotation2d(kinematics.toTwist2d(deltas).dtheta);
             wheelRotation = wheelRotation.plus(wheelTurn);
             if (useGyro) {
-                // The gyro may queue MORE samples per loop than the modules (e.g.
-                // NEO modules produce one per loop at 100 Hz gyro sampling). Align
+                // The gyro may queue MORE samples per loop than the modules (NEO
+                // modules produce one per loop, the gyro's thread now and then two). Align
                 // from the NEWEST samples so current wheel positions pair with
                 // current yaw rather than a stale one.
                 int gyroCount = gyroInputs.odometryYawPositions.length;
@@ -698,6 +699,10 @@ public class Swerve implements Subsystem {
             calibrationWriteProblem = problem.isEmpty() ? ""
                 : problem + " The new calibration applies until the code restarts, and is then lost.";
             calibration = SwerveCalibration.forThisRobot(true, new SwerveCalibration.Loaded(stored, ""));
+            calibrationOverruled = SwerveCalibration.overruled(result.measured().keySet());
+            if (!calibrationOverruled.isEmpty()) {
+                lines.add(calibrationOverruled);
+            }
             lines.add(problem.isEmpty() ? "Stored in " + SwerveCalibration.operatingFile() + "." : calibrationWriteProblem);
             lines.add("To pin these in source control, paste over SwerveConstants:");
             for (Corner c : Corner.values()) {
@@ -705,6 +710,10 @@ public class Swerve implements Subsystem {
                 if (m != null) {
                     lines.add(SwerveCalibration.pasteLine(c, c.config(), m, stored.driveFamily()));
                 }
+            }
+            if (!result.notMeasured().isEmpty()) {
+                lines.add("The numbers that an earlier run stored for the wheels that were not measured now are gone. "
+                    + "Run the routine again before you drive.");
             }
         }
         lines.addAll(result.notMeasured());
@@ -799,9 +808,9 @@ public class Swerve implements Subsystem {
         return calibration.refusal().isEmpty() ? getDeviceProblem() : calibration.refusal();
     }
 
-    /** The MEDIUM alert's text (a measured value that looks wrong, or a file that was not written), or "". */
+    /** The MEDIUM alert's text (a measured value that looks wrong or is not used, or a file that was not written), or "". */
     public String getCalibrationWarning() {
-        return String.join(" ", List.of(calibration.warning(), calibrationWriteProblem).stream()
+        return String.join(" ", List.of(calibrationOverruled, calibration.warning(), calibrationWriteProblem).stream()
             .filter(t -> !t.isEmpty()).toList());
     }
 

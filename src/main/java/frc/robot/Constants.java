@@ -234,13 +234,13 @@ public final class Constants {
      * {@link Hardware#MODULE_RATIO}. The CAN IDs, the encoder offsets, and the
      * gains carry over. The module inversions do not: after a change of motor
      * family (TalonFX to SPARK or back) the robot refuses to drive until they
-     * are measured again, whether they came from the calibration file or were
-     * pinned here; see the per-module block.
+     * are measured again. If they were pinned here, also paste the new lines and
+     * deploy: typed values count before the file. See the per-module block.
      *
-     * Get the module CAN IDs and gains from the CTRE Tuner X Swerve Project
-     * Generator / SysId and paste them into the fields below. The encoder
-     * offsets and inversions are measured on the robot by the Calibrate swerve
-     * routine in Test mode.
+     * Take the module CAN IDs from CTRE Tuner X, and the gains from SysId. The
+     * gains of Tuner X's Swerve Project Generator use other units: see the caution
+     * at the gains below. The encoder offsets and inversions are measured on the
+     * robot by the Calibrate swerve routine in Test mode.
      */
     public static final class SwerveConstants {
 

@@ -184,5 +184,10 @@ class MechanismMotorConfigTest {
         spark(shooter, "top", ShooterConstants.TOP_INVERTED, IdleMode.kCoast, Resolved.Shooter.supplyCurrentLimit(), NONE);
         spark(shooter, "bottom", ShooterConstants.BOTTOM_INVERTED, IdleMode.kCoast,
             Resolved.Shooter.supplyCurrentLimit(), NONE);
+        for (String motor : new String[] {"top", "bottom"}) { // with REV's own filter the speed is about 0.1 s old
+            var encoder = ((SparkMax) field(shooter, motor)).configAccessor.encoder;
+            assertEquals(10, encoder.getUvwMeasurementPeriod(), motor);
+            assertEquals(2, encoder.getUvwAverageDepth(), motor);
+        }
     }
 }

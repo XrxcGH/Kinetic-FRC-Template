@@ -210,7 +210,8 @@ class SwerveCalibrationTest {
         assertNull(fl.turnInverted());
         assertTrue(s.refuses(Corner.FRONT_LEFT));
         assertTrue(s.refusal().contains("FRONT_LEFT has no drive inversion or steer inversion (the inversions typed "
-            + "in SwerveConstants.FRONT_LEFT are for TALONFX motors, and SPARK are fitted; measure them again)."),
+            + "in SwerveConstants.FRONT_LEFT are for TALONFX motors, and SPARK are fitted; measure them again, "
+            + "paste the new lines over the typed ones, and deploy)."),
             s.refusal());
 
         // A typed inversion with no family is not trusted either.

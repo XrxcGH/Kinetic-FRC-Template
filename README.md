@@ -35,8 +35,9 @@ short routine in Test mode, and the robot **refuses to drive** until they are.
 drivetrain, and wants a robot project that already logs, replays, simulates,
 tunes, and checks itself, instead of assembling those pieces during build season.
 A team that has never opened a robot project can follow
-[Start here](#start-here) in order: about three hours from nothing to a robot
-driving in simulation, and about an hour more to make a real robot drive straight.
+[Start here](#start-here) in order: about an hour and a half from nothing to a robot
+driving in simulation, and about an hour more to make a real robot drive straight, once its
+roboRIO, radio, and motor controllers are set up.
 
 ---
 
@@ -85,7 +86,7 @@ and most of the long ones are waiting on a download.
 | 4 | Open it in WPILib VS Code | 5 min + indexing |
 | 5 | Build it | 5 to 20 min |
 | 6 | Drive it in simulation | 10 min |
-| 7 | Deploy to the real robot | 15 min |
+| 7 | Deploy to the real robot | 15 min, plus the first setup of the laptop, roboRIO, radio, and firmware |
 
 You can stop after step 6 and still have a robot that drives, logs, and runs an
 autonomous, without owning a robot yet.
@@ -218,7 +219,7 @@ calibration is not used, so the simulated robot drives without one.
 Nothing in this step needs a real robot or real numbers, which is why it is the
 step that proves the code is sound before the robot exists.
 
-### 7. Deploy to the real robot (15 minutes)
+### 7. Deploy to the real robot (15 minutes, plus the first setup)
 
 A new laptop and a new roboRIO need more first: the FRC Driver Station, the roboRIO
 image for this season, and the radio setup. WPILib's
@@ -285,8 +286,10 @@ and skip everything else. Every value is in
 and the absolute encoder follow the module (`AUTO`). See
 [The Hardware block and AUTO](#the-hardware-block-and-auto).
 
-**2. Enter the CAN IDs.** Open CTRE Tuner X (Kraken, Falcon, CANcoder, Pigeon 2)
-or REV Hardware Client 2 (NEO), read the device IDs off the bus, and fill in
+**2. Enter the CAN IDs.** New devices all have ID 0. Give each one an ID of its own in CTRE Tuner X
+(Kraken, Falcon, CANcoder, Pigeon 2) or REV Hardware Client 2 (NEO), with only one new device
+connected at a time. If you use the map at the top of `Constants.java`, you have nothing to type here.
+Otherwise read the device IDs off the bus, and fill in
 `new ModuleConfig(driveId, steerId, cancoderId)` for each corner and `PIGEON_ID`.
 If you type the same ID twice, `./gradlew test` fails and names the field that
 clashed, so run it before you deploy. A named CANivore goes in
@@ -329,8 +332,10 @@ robot. Choose **Overwrite**. The **Setup** tab shows the alerts.
 
 - Put the robot on blocks, with all wheels off the floor. Secure it, so it cannot roll off.
 - If mechanisms are fitted, first check each one by hand, as below, or unplug its motors.
-  Also read its soft limits and start position in `Constants.java`. Nothing moves at enable,
-  but the first button does.
+  Also read its soft limits and start position in `Constants.java`. Nothing moves at enable
+  while all sticks are centered. The first button moves mechanisms, and so does a light touch of an
+  operator stick: it moves the elevator or the arm, turns the turret to 0, and retracts the intake.
+  Lay the operator's controller down so that nothing touches it.
 - Everybody steps back and keeps hands, hair, and sleeves away. Say "enabling" out loud.
 - One person does nothing but watch the robot, with a finger on **Enter**: that
   **disables** it. The **Space bar** is the **emergency stop**. Use it when something is
@@ -488,7 +493,8 @@ previews, and `PathPlannerSettingsSyncTest` checks that the two agree.
 
 **After a swap.** Change the line, build, deploy, and read the boot report. After
 a change of motor family (TalonFX to SPARK or back), the swerve refuses to drive
-until its motor directions are measured again (one minute in Test mode), and
+until its motor directions are measured again (one minute in Test mode; if you had pasted
+them into `SwerveConstants`, also paste the new lines and deploy), and
 every mechanism's direction should be checked by hand (step 6 of
 [the first hour](#the-first-hour-on-a-real-robot)), because the
 template does not yet know whether the two vendors spin the same way for the same
@@ -529,7 +535,9 @@ the module and the missing value. The simulator does not need a calibration.
 
 The modules coast while the routine runs, so the wheels turn by hand. When it
 finishes, the robot writes the result to
-`/home/lvuser/calibration/swerve-offsets.json`, applies it, and may drive.
+`/home/lvuser/calibration/swerve-offsets.json`, applies it, and may drive. **Numbers that are typed in
+`SwerveConstants` count before the new ones.** The robot then says that the new calibration is not in
+use: paste the lines that it printed over the typed ones, and deploy.
 
 **Check the drive motor IDs.** With the robot on blocks and **disabled**, roll one wheel
 forward by hand, and look at `Swerve/Module0/DrivePositionRad` to `Module3` in
@@ -560,7 +568,9 @@ apply only while that family is fitted.
 
 - A module whose absolute encoder counted down during the counterclockwise turn,
   or that moved less than 0.05 of a turn in a step, stores nothing, and the robot
-  says which module and why. Run the routine again.
+  says which module and why. When other modules were measured, the numbers that an earlier run
+  stored for this one are gone too, so the robot does not drive unless they are typed in
+  `SwerveConstants`. Run the routine again.
 - So does a module whose wheel was more than 10 degrees from straight while the robot
   was pushed, whose steer motor turned 20% more or less than its encoder (a wrong
   gear ratio), or whose wheel was turned while another wheel's encoder moved (swapped
@@ -676,7 +686,7 @@ There are no button-to-command bindings. Instead:
   `periodic()` applies SAFE DEFAULTS for every actuator first, then the current
   state overrides only what it names, so a state can never leave an actuator
   running at a previous state's command. **START** is the state after every enable:
-  everything is held where it is until the first button or auto action.
+  everything is held where it is until the first button, operator stick, or auto action.
 - **Control is polling-based** in [`RobotContainer`](src/main/java/frc/robot/RobotContainer.java):
   teleop reads the controllers to drive the chassis and pick the state.
 
@@ -1096,8 +1106,9 @@ Back/Start + Y/X = elevator SysId.
 
 **The newest choice wins.** A D-pad, A, B, Start, bumper, or stick that you use while X shoots ends
 that press of X: the new choice stays, and X does nothing until you let go. **Even a light touch of
-an operator stick starts MANUAL**, and that ends scoring. X does nothing in MANUAL, so the elevator
-does not come down by surprise. Press the D-pad again and then X to release the piece, or B and then
+an operator stick starts MANUAL**, and that ends scoring: the elevator, arm, and wrist stop where they
+are, and each stick moves only its own one. The turret turns to 0, and the intake retracts. X does nothing
+in MANUAL, so the elevator does not come down by surprise. Press the D-pad again and then X to release the piece, or B and then
 X to shoot.
 
 ---
@@ -1499,8 +1510,9 @@ before you trust them:
   mechanism TalonFXs on the roboRIO's bus and the drivetrain on a CANivore is not
   supported yet: those mechanisms report "not responding".
 - **The gyro and odometry rates.** The Pigeon 2 and TalonFX odometry run at 100 Hz
-  on the roboRIO's bus and 250 Hz on a CANivore. With SPARK modules the odometry
-  runs at the 50 Hz loop and pairs each loop with the newest gyro sample.
+  on the roboRIO's bus and 250 Hz on a CANivore. With SPARK modules both run at the 50 Hz of the
+  loop, and each loop uses the newest gyro sample. By calculation, that heading can be up to about
+  0.04 seconds old.
 - **NEO 2.0.** WPILib 2026 has no NEO 2.0 model, so the template uses WPILib
   2027's numbers for it.
 - **A boot error stops the robot code.** That is on purpose: the Driver Station
@@ -1629,10 +1641,19 @@ this at home, not at an event, and keep your old folder until the robot has driv
    [the first hour on a real robot](#the-first-hour-on-a-real-robot) again.
 
 **What changed from 1.0.1 to 1.0.2**, for step 6, if you changed one of these files. All are in `src/main`, under
-`java/frc/robot` unless the path says otherwise: `Robot.java`, `RobotContainer.java`, `Constants.java` (comments only),
-`hardware/HardwareValidation.java`, `subsystems/leds/LEDs.java`, `subsystems/swerve/PhoenixOdometryThread.java`,
-`subsystems/vision/VisionIOPhoton.java`, `util/DriveToPose.java`, and `deploy/elastic-layout.json`. New and changed tests are in `src/test`, and the
-build workflows are in `.github/workflows`.
+`java/frc/robot` unless the path says otherwise.
+
+- These do something else now: `Robot.java`, `RobotContainer.java`, `Superstructure.java`,
+  `hardware/HardwareValidation.java`, `hardware/SwerveCalibration.java`, `subsystems/leds/LEDs.java`,
+  `subsystems/elevator/ElevatorIOTalonFX.java`, `subsystems/shooter/ShooterIONeo.java`, the other `IONeo` classes of
+  the arm, climber, elevator, intake, turret, and wrist, `subsystems/swerve/` with `GyroIOPigeon2.java`,
+  `ModuleIONeo.java`, `ModuleIOTalonFX.java`, `PhoenixOdometryThread.java`, and `Swerve.java`,
+  `subsystems/vision/VisionIOPhoton.java`, `util/BootSeed.java`, `util/DriveToPose.java`, and `deploy/elastic-layout.json`.
+- In these only comments or license notes changed: `Constants.java`, `Sensors.java`, `subsystems/swerve/` with
+  `GyroIO.java`, `Module.java`, `ModuleIO.java`, and `ModuleIOSim.java`, `util/GeomUtil.java`,
+  `util/LocalADStarAK.java`, and `util/TuningSwitch.java`.
+
+New and changed tests are in `src/test`, and the build workflows are in `.github/workflows`.
 
 The swerve calibration stays on the roboRIO, so you do not need to repeat it. If you have pinned its lines in
 `Constants.java`, carry them over too.

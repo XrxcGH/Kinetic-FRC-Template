@@ -36,8 +36,8 @@ import frc.robot.hardware.Resolved;
  * queue the subsystem drains each loop.
  *
  * Only used by {@link ModuleIOTalonFX} / {@link GyroIOPigeon2}; if nothing
- * registers a timestamp queue (NEO or sim), {@link #start()} is a no-op and the
- * drivetrain simply updates once per loop. Reads/writes of the sample queues are
+ * registers a timestamp queue (sim, or NEO modules without a Pigeon 2), {@link #start()}
+ * is a no-op and the drivetrain simply updates once per loop. Reads/writes of the sample queues are
  * guarded by {@link #odometryLock}, which {@link Swerve} holds while it drains.
  */
 public class PhoenixOdometryThread extends Thread {
@@ -122,6 +122,9 @@ public class PhoenixOdometryThread extends Thread {
         return good == 0 ? 0.0 : total / good;
     }
 
+    /** False for a device that is silent or was never there. */
+    static boolean answers(BaseStatusSignal signal) { return signal.getStatus().isOK(); }
+
     @Override
     public void run() {
         while (true) {
@@ -149,7 +152,7 @@ public class PhoenixOdometryThread extends Thread {
             try {
                 double timestamp = RobotController.getFPGATime() / 1e6;
                 timestamp -= averageLatency(
-                    signals, signal -> signal.getStatus().isOK(), signal -> signal.getTimestamp().getLatency());
+                    signals, PhoenixOdometryThread::answers, signal -> signal.getTimestamp().getLatency());
                 for (int i = 0; i < signals.length; i++) {
                     queues.get(i).offer(signals[i].getValueAsDouble());
                 }
