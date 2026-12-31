@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.stream.Stream;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -44,14 +46,39 @@ class DriveTeamScreenTest {
         assertEquals(0, stick.toFile().list().length, "the trial file is removed");
     }
 
-    @Test
-    void withoutAUsbStickItSaysThatNothingIsSaved() {
-        assertTrue(HAL.initialize(500, 0));
-        Robot.startMatchLog(new File("no-such-stick"));
+    private static List<String> logWarnings() {
         SmartDashboard.updateValues();
-        String warnings = String.join("\n", NetworkTableInstance.getDefault()
-            .getEntry("/SmartDashboard/Alerts/warnings").getStringArray(new String[0]));
-        assertTrue(warnings.contains("No match log is being saved"), warnings);
-        assertTrue(warnings.contains("FAT32 USB stick"), warnings);
+        return Stream.of(NetworkTableInstance.getDefault().getEntry("/SmartDashboard/Alerts/warnings")
+            .getStringArray(new String[0])).filter(text -> text.contains("No match log is being saved")).toList();
+    }
+
+    /** Missing, taking no file, almost full, and one that does not answer. */
+    @Test
+    void withoutAGoodUsbStickItSaysThatNothingIsSaved(@TempDir Path folder) throws Exception {
+        assertTrue(HAL.initialize(500, 0));
+        File full = new File(folder.toString()) {
+            @Override public long getUsableSpace() { return 10L * 1024 * 1024; }
+        };
+        File stuck = new File(folder.toString()) {
+            @Override
+            public long getUsableSpace() {
+                try {
+                    Thread.sleep(20_000);
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                }
+                return Long.MAX_VALUE;
+            }
+        };
+        File locked = Files.createFile(folder.resolve("locked")).toFile();
+        for (File stick : new File[] {new File("no-such-stick"), locked, full, stuck}) {
+            int before = logWarnings().size();
+            long start = System.nanoTime();
+            Robot.startMatchLog(stick);
+            assertTrue(System.nanoTime() - start < 15e9, "the robot code waits for the stick");
+            List<String> warnings = logWarnings();
+            assertEquals(before + 1, warnings.size(), stick + ": " + warnings);
+            assertTrue(warnings.get(0).contains("FAT32 USB stick with at least 50 MB"), warnings.get(0));
+        }
     }
 }
