@@ -2,6 +2,28 @@
 
 What changed in each version of the Kinetic FRC Template. The newest version is at the top.
 
+## 1.0.2
+
+Fixes from a review of 1.0.1. Tested with unit tests and a simulated robot, not on a real one.
+
+**What your drive team will notice**
+
+- **Match log**: it is saved to a FAT32 USB stick in the roboRIO, and nowhere else. Without a stick, a Driver Station warning and an alert say that no log is being saved. Before, the warning said that the roboRIO kept the log, and nothing was written.
+- **Autonomous**: an auto with **Reset Odometry** ticked does not run, and an alert says so while the robot is disabled. PathPlanner ticks it in every new auto. It threw away the heading that the tags found, so a robot that was placed turned drove off its path.
+- **Alerts**: the Teleop and Testing tabs of the dashboard show them now.
+- **A silent drive motor or Pigeon 2 (TalonFX swerve)**: camera corrections keep working. Before, the odometry times fell further and further behind, and the pose stopped following the tags.
+- **CANivore**: the CANdle is now addressed on the same bus as the other CTRE devices.
+- **PhotonVision**: a camera name without a mounting no longer stops the robot code at boot. It is left out, and a warning names both lists. A Limelight list of the wrong length gets the warning too.
+
+**Setting up the robot**
+
+- The README has new steps: the Driver Station, roboRIO image, radio, and firmware; a check of each mechanism by hand while the robot is disabled; the setup on the camera; and what a positive camera pitch means.
+- **Updating your copy**: copy only the autos and paths that you made or changed.
+
+**For your code**: tests now read back the brake mode, direction, current limits, and travel limits of every mechanism motor, and check the driver's takeover from AutoAlign, the drive speed limit, and what stops on Start. The build workflows use newer actions, and also try NEO 2.0 motors.
+
+- **After this update**: plug a FAT32 USB stick into the roboRIO. In PathPlanner, untick **Reset Odometry** in every auto that you made. With a CANivore, wire the CANdle on the CANivore's bus. If you load the dashboard layout from the robot, load it again. If you changed a motor's setup in a mechanism on purpose, `MechanismMotorConfigTest` needs the same change.
+
 ## 1.0.1
 
 Safety fixes. **Update before you drive**: the README says how, under [Updating your copy](../README.md#updating-your-copy). Tested with unit tests and a simulated robot, not on a real one.
