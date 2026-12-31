@@ -21,6 +21,7 @@ import edu.wpi.first.hal.HAL;
 import edu.wpi.first.math.geometry.Pose3d;
 import edu.wpi.first.math.geometry.Rotation3d;
 import edu.wpi.first.math.geometry.Transform3d;
+import edu.wpi.first.math.geometry.Translation3d;
 import edu.wpi.first.networktables.NetworkTableInstance;
 
 import frc.robot.Constants.VisionConstants;
@@ -33,6 +34,10 @@ class VisionIOPhotonTest {
 
     private static final Pose3d ROBOT = new Pose3d(3.0, 5.0, 0.0, new Rotation3d(0.0, 0.0, Math.toRadians(40.0)));
 
+    /** Not the team's own: its lists may be empty. */
+    private static final Transform3d MOUNTING =
+        new Transform3d(new Translation3d(0.3, 0.0, 0.2), new Rotation3d(0.0, Math.toRadians(-15), 0.0));
+
     private static NTTopicSet topics;
     private static VisionIOPhoton io;
     private static long sequence = 0;
@@ -40,14 +45,13 @@ class VisionIOPhotonTest {
     @BeforeAll
     static void build() {
         assertTrue(HAL.initialize(500, 0));
-        io = new VisionIOPhoton();
+        io = new VisionIOPhoton(new String[] {"test"}, new Transform3d[] {MOUNTING});
         topics = new NTTopicSet();
-        topics.subTable = NetworkTableInstance.getDefault().getTable("photonvision")
-            .getSubTable(VisionConstants.PHOTON_CAMERA_NAMES[0]);
+        topics.subTable = NetworkTableInstance.getDefault().getTable("photonvision").getSubTable("test");
         topics.updateEntries();
     }
 
-    private static Pose3d camera() { return ROBOT.transformBy(VisionConstants.PHOTON_ROBOT_TO_CAMERAS[0]); }
+    private static Pose3d camera() { return ROBOT.transformBy(MOUNTING); }
 
     private static PhotonTrackedTarget tag(int id, double ambiguity) {
         Transform3d seen = new Transform3d(camera(), VisionConstants.FIELD_LAYOUT.getTagPose(id).orElseThrow());

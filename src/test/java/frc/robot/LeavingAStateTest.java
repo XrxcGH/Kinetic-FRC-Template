@@ -111,5 +111,6 @@ class LeavingAStateTest {
         run(1.0);
         assertEquals(SuperState.EJECT, h.robot.superstructureState());
         assertEquals(at, elevator.getPositionInches(), 2.0, "it stays up while the piece leaves");
+        assertEquals(at, elevator.getTargetInches(), 2.0, "and it is told to stay, however slowly it would sink");
     }
 }

@@ -38,9 +38,10 @@ final class RobotHarness {
 
     /** A camera the test controls. {@code seen} null means no tag in view. */
     static final class FakeCamera implements VisionIO {
+        static final double NEAR = 0.4 * Constants.VisionConstants.MAX_TAG_DISTANCE_METERS; // inside every team's limit
         Supplier<Pose2d> seen = () -> null;
         int tags = 1;
-        double tagDistance = 2.5;
+        double tagDistance = NEAR;
         boolean connected = true;
         boolean ambiguous = false;
         double height = 0.0;

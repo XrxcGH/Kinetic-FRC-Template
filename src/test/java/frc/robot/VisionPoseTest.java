@@ -402,10 +402,10 @@ class VisionPoseTest {
     void badFramesAreRejectedByName() {
         h.robot.swerve.resetPose(START);
         h.camera.seen = () -> START;
-        h.camera.tagDistance = 20.0;
+        h.camera.tagDistance = 5.0 * RobotHarness.FakeCamera.NEAR;
         int before = rejects(RejectReason.TOO_FAR);
         h.run(0.1);
-        h.camera.tagDistance = 2.5;
+        h.camera.tagDistance = RobotHarness.FakeCamera.NEAR;
         assertTrue(rejects(RejectReason.TOO_FAR) > before, "a tag too far away");
 
         h.camera.seen = () -> RobotHarness.at(-3, 4, 0);
