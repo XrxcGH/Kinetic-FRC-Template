@@ -608,7 +608,6 @@ public class RobotContainer {
         // The path controller drives straight to the path, whatever is in the way, so
         // a robot that is meters from the start would cross the field.
         // Standing still is safer.
-        previewedAutoName = null; // read the files again: PathPlanner's hot reload can have changed them
         String problem = getAutoStartProblem();
         if (!problem.isEmpty()) {
             DriverStation.reportError("[Auto] " + problem, false);
