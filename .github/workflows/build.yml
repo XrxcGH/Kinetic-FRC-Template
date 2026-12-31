@@ -43,6 +43,10 @@ jobs:
         run: sed -i '/^org\.gradle\.java\.home=/d' gradle.properties
       - name: Build and test
         run: ./gradlew build
+      # A test skips itself when a team changed what it tests. The template as shipped must not skip any.
+      - name: No skipped tests
+        if: github.repository == 'XrxcGH/Kinetic-FRC-Template'
+        run: if grep -l '<testsuite [^>]* skipped="[1-9]' build/test-results/test/*.xml; then exit 1; fi
       # A run with too few tests is as much a problem as a failed one.
       - name: Count the tests
         if: always()

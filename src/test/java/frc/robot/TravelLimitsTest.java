@@ -2,6 +2,7 @@ package frc.robot;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -49,6 +50,7 @@ class TravelLimitsTest {
         DriverStationSim.setEnabled(false);
         Logger.AdvancedHooks.disableRobotBaseCheck();
         Logger.start();
+        assumeTrue(Constants.LoggingConstants.TUNING_AVAILABLE, "your team has removed live tuning");
         TuningSwitch.initialize();
         elevator[0] = new Elevator(new ElevatorIO() {
             @Override

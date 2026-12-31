@@ -259,7 +259,8 @@ class StaleButtonTest {
         h.run(0.1);
         dpad(0);
         dpad(-1);
-        stick.accept(0.11);
+        double touched = Constants.OperatorConstants.TRANSLATION_DEADBAND + 0.01;
+        stick.accept(touched);
         stick.accept(0.0);
         x(true);
         assertEquals(SuperState.MANUAL, h.robot.superstructureState(), "X does nothing in MANUAL");
@@ -275,7 +276,7 @@ class StaleButtonTest {
 
         tap(h.operator, B);
         x(true);
-        stick.accept(0.11);
+        stick.accept(touched);
         stick.accept(0.0);
         h.run(0.1);
         assertEquals(SuperState.MANUAL, h.robot.superstructureState(), "a stick touched while X shoots ends the shot");

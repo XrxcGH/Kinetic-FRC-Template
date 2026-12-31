@@ -58,7 +58,8 @@ class DashboardAlertsTest {
     private static void stow() {
         h.setMode(Mode.TELEOP);
         superstructure().setState(SuperState.IDLE);
-        runUntil(() -> superstructure().notStowed().isEmpty(), "everything is stowed");
+        runUntil(() -> superstructure().notStowed().isEmpty(), "everything is stowed. With a kG that does not fit the "
+            + "mechanism's SIM mass in Constants, the simulated mechanism stands beside its target");
         h.setMode(Mode.DISABLED);
         h.run(0.1);
     }

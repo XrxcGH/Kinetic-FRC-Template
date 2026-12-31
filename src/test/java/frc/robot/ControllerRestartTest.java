@@ -1050,9 +1050,10 @@ class ControllerRestartTest {
         FakeElevator io = new FakeElevator();
         Elevator elevator = new Elevator(io);
         Runnable periodic = elevator::periodic;
-        for (int i = 0; i <= 40; i++) { // raise it to 20 inches
-            io.both(i / 2.0);
-            elevator.setPosition(20.0);
+        double high = ElevatorConstants.MAX_POSITION / 2.0;
+        for (int i = 0; i <= 40; i++) { // raise it
+            io.both(high * i / 40.0);
+            elevator.setPosition(high);
             loop(periodic, 1);
         }
         assertEquals("position", told);
@@ -1072,18 +1073,18 @@ class ControllerRestartTest {
         io.both(0.0);
         loop(periodic, 1);
         assertTrue(elevator.isZeroLost());
-        elevator.setPosition(20.0);
+        elevator.setPosition(high);
         loop(periodic, 50);
-        assertEquals("neutral", told, "it must not drive 20 inches too high");
+        assertEquals("neutral", told, "it must not drive " + high + " inches too high");
 
         elevator.resetEncoder(); // code that found the hard stop
-        elevator.setPosition(20.0);
+        elevator.setPosition(high);
         loop(periodic, 5);
         assertFalse(elevator.isZeroLost());
         assertEquals("position", told);
 
         // One side stays behind: stop, but not for a single late reading.
-        elevator.setPosition(20.0);
+        elevator.setPosition(high);
         loop(periodic, 5);
         io.follower = 2.0;
         loop(periodic, 20);
