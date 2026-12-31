@@ -240,11 +240,23 @@
         "layouts": [],
         "containers": [
           {
+            "title": "Alerts",
+            "x": 0.0,
+            "y": 640.0,
+            "width": 1280.0,
+            "height": 256.0,
+            "type": "Alerts",
+            "properties": {
+              "topic": "/SmartDashboard/Alerts",
+              "period": 0.033
+            }
+          },
+          {
             "title": "Field",
             "x": 0.0,
             "y": 0.0,
             "width": 1280.0,
-            "height": 896.0,
+            "height": 640.0,
             "type": "Field",
             "properties": {
               "topic": "/SmartDashboard/Field",
@@ -376,6 +388,18 @@
       "grid_layout": {
         "layouts": [],
         "containers": [
+          {
+            "title": "Alerts",
+            "x": 1280.0,
+            "y": 0.0,
+            "width": 256.0,
+            "height": 896.0,
+            "type": "Alerts",
+            "properties": {
+              "topic": "/SmartDashboard/Alerts",
+              "period": 0.033
+            }
+          },
           {
             "title": "Command Scheduler",
             "x": 0.0,

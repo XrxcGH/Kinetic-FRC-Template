@@ -24,7 +24,8 @@ public class VisionIOPhoton implements VisionIO {
     private final PhotonPoseEstimator[] estimators;
 
     public VisionIOPhoton() {
-        int n = VisionConstants.PHOTON_CAMERA_NAMES.length;
+        // A name without a mounting is left out, and not a crash at boot. The boot check names it.
+        int n = Math.min(VisionConstants.PHOTON_CAMERA_NAMES.length, VisionConstants.PHOTON_ROBOT_TO_CAMERAS.length);
         cameras = new PhotonCamera[n];
         estimators = new PhotonPoseEstimator[n];
         for (int i = 0; i < n; i++) {

@@ -1,5 +1,7 @@
 package frc.robot;
 
+import java.io.File;
+
 import com.pathplanner.lib.commands.FollowPathCommand;
 import com.pathplanner.lib.commands.PathfindingCommand;
 import com.pathplanner.lib.pathfinding.Pathfinding;
@@ -12,6 +14,8 @@ import org.littletonrobotics.junction.wpilog.WPILOGReader;
 import org.littletonrobotics.junction.wpilog.WPILOGWriter;
 
 import edu.wpi.first.net.WebServer;
+import edu.wpi.first.wpilibj.Alert;
+import edu.wpi.first.wpilibj.Alert.AlertType;
 import edu.wpi.first.wpilibj.DriverStation;
 import edu.wpi.first.wpilibj.Filesystem;
 import edu.wpi.first.wpilibj.Timer;
@@ -74,12 +78,7 @@ public class Robot extends LoggedRobot {
 
         switch (LoggingConstants.getMode()) {
             case REAL:
-                // Log to a USB stick if present (/U/logs), else the roboRIO; publish live to NT.
-                if (!new java.io.File("/U").exists()) {
-                    DriverStation.reportWarning(
-                        "[Logging] No USB stick found at /U - logging to the roboRIO's small internal storage.", false);
-                }
-                Logger.addDataReceiver(new WPILOGWriter());
+                startMatchLog(new File("/U"));
                 Logger.addDataReceiver(new NT4Publisher());
                 break;
             case SIM:
@@ -120,6 +119,21 @@ public class Robot extends LoggedRobot {
         // first autonomous path/align doesn't stutter.
         CommandScheduler.getInstance().schedule(FollowPathCommand.warmupCommand());
         CommandScheduler.getInstance().schedule(PathfindingCommand.warmupCommand());
+    }
+
+    /**
+     * Writes the match log to the USB stick (/U/logs), or says that none is saved. There is no
+     * fallback: the roboRIO's own storage is small and could fill up during a match.
+     */
+    static void startMatchLog(File stick) {
+        if (stick.exists()) {
+            Logger.addDataReceiver(new WPILOGWriter());
+            return;
+        }
+        String problem = "No match log is being saved. Plug a FAT32 USB stick into the roboRIO, then restart "
+            + "the robot code.";
+        DriverStation.reportWarning("[Logging] " + problem, false);
+        new Alert(problem, AlertType.kWarning).set(true);
     }
 
     /**

@@ -95,6 +95,22 @@ public class PhoenixOdometryThread extends Thread {
         return queue;
     }
 
+    /**
+     * The average latency of the signals that answer, or 0 when none does. A silent device's
+     * latency grows without end, and would date every sample further and further back.
+     */
+    static double averageLatency(BaseStatusSignal[] signals) {
+        double total = 0.0;
+        int good = 0;
+        for (BaseStatusSignal signal : signals) {
+            if (signal.getStatus().isOK()) {
+                total += signal.getTimestamp().getLatency();
+                good++;
+            }
+        }
+        return good == 0 ? 0.0 : total / good;
+    }
+
     @Override
     public void run() {
         while (true) {
@@ -121,13 +137,7 @@ public class PhoenixOdometryThread extends Thread {
             odometryLock.lock();
             try {
                 double timestamp = RobotController.getFPGATime() / 1e6;
-                double totalLatency = 0.0;
-                for (BaseStatusSignal signal : signals) {
-                    totalLatency += signal.getTimestamp().getLatency();
-                }
-                if (signals.length > 0) {
-                    timestamp -= totalLatency / signals.length;
-                }
+                timestamp -= averageLatency(signals);
                 for (int i = 0; i < signals.length; i++) {
                     queues.get(i).offer(signals[i].getValueAsDouble());
                 }

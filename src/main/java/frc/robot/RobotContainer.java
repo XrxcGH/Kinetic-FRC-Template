@@ -10,6 +10,7 @@ import java.util.Objects;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pathplanner.lib.auto.AutoBuilder;
 import com.pathplanner.lib.auto.NamedCommands;
 import com.pathplanner.lib.commands.PathPlannerAuto;
@@ -813,7 +814,8 @@ public class RobotContainer {
     }
 
     /** Why this auto cannot be used, or "": its files cannot be read, its paths do not join or take no time,
-     *  or it cannot be built. Such an auto does not run, and must not look fine. Building it runs nothing. */
+     *  it resets the odometry, or it cannot be built. Such an auto does not run, and must not look fine.
+     *  Building it runs nothing. */
     static String autoFileProblem(String optionName) {
         if (optionName == null || optionName.equals("None")) {
             return "";
@@ -821,8 +823,15 @@ public class RobotContainer {
         List<PathPlannerPath> paths;
         try {
             paths = readAutoPaths(optionName);
-            String gap = optionName.startsWith(CHOREO_PREFIX) ? "" : PathJoins.problemInAuto(Files.readString(
-                Filesystem.getDeployDirectory().toPath().resolve("pathplanner/autos/" + optionName + ".auto")));
+            String json = optionName.startsWith(CHOREO_PREFIX) ? "" : Files.readString(
+                Filesystem.getDeployDirectory().toPath().resolve("pathplanner/autos/" + optionName + ".auto"));
+            // PathPlanner turns this on in a new auto. It replaces the pose, heading included, with the
+            // start of the path, so a robot that was placed turned drives off in another direction.
+            if (!json.isEmpty() && new ObjectMapper().readTree(json).path("resetOdom").asBoolean()) {
+                return "Autonomous will not drive: '" + optionName + "' has Reset Odometry on, which throws away "
+                    + "where the tags put the robot. Untick it in PathPlanner, save, and deploy again.";
+            }
+            String gap = json.isEmpty() ? "" : PathJoins.problemInAuto(json);
             if (!gap.isEmpty()) {
                 return "Autonomous will not drive: in '" + optionName + "', " + gap;
             }

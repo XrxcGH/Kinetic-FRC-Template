@@ -1310,6 +1310,8 @@ public final class Constants {
         // LIMELIGHT_NAMES (must be the same length - checked at boot).
         // Limelight robot space: {forward m, RIGHT m (right of robot center is
         // POSITIVE), up m, roll deg, pitch deg, yaw deg}.
+        // Which sign of pitch looks up is the camera's convention, and this template has not
+        // checked it on a real camera. Check it: README, "Vision".
         // FIXED, and this is the same argument as the swerve encoder offsets: a
         // camera mounting is where the camera physically is. Every pose the
         // camera reports is measured through it, so a nudged mounting moves the
@@ -1321,6 +1323,7 @@ public final class Constants {
         // ---- PHOTONVISION backend ----
         // Camera names as configured in the PhotonVision web UI, paired 1:1 with
         // the robot-to-camera transforms (+X fwd, +Y left, +Z up). ADD/VERIFY.
+        // Pitch is negative for a camera that looks up: -15 degrees is tilted 15 degrees up.
         public static final String[] PHOTON_CAMERA_NAMES = {"front"}; // ADD/FIXED (camera identity, not a knob)
         // FIXED, same argument as LIMELIGHT_ROBOT_TO_CAMERA above: a camera
         // mounting is where the camera physically is, and every pose it reports

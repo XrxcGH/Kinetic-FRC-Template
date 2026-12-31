@@ -592,6 +592,19 @@ class HardwareValidationTest {
             dump(close));
     }
 
+    /** One name without a mounting used to stop PhotonVision's code at boot with an index error. */
+    @Test
+    void eachCameraNeedsAMounting() {
+        HardwareSelection.Builder b = base();
+        b.cameraNames = new ArrayList<>(List.of("front", "back"));
+        b.vision = VisionBackend.PHOTONVISION;
+        assertWarning(HardwareValidation.check(b.build()), "VisionConstants.PHOTON_CAMERA_NAMES",
+            "has 2 entries but VisionConstants.PHOTON_ROBOT_TO_CAMERAS has 1");
+        b.vision = VisionBackend.LIMELIGHT;
+        assertWarning(HardwareValidation.check(b.build()), "VisionConstants.LIMELIGHT_NAMES",
+            "has 2 entries but VisionConstants.LIMELIGHT_ROBOT_TO_CAMERA has 1");
+    }
+
     @Test
     void camerasAndMassAndMoi() {
         HardwareSelection.Builder b = base();
