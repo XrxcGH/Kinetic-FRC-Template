@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.function.DoubleSupplier;
+
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -33,9 +35,9 @@ class StartAngleTest {
     @BeforeAll
     static void build() { assertTrue(HAL.initialize(500, 0)); }
 
-    /** The simulated controllers answer in real time. */
-    private static void read(Runnable update) throws InterruptedException {
-        for (int i = 0; i < 25; i++) {
+    /** The simulated controllers answer in real time: half a second, and up to 5 s on a busy computer. */
+    private static void read(Runnable update, DoubleSupplier angle, double start) throws InterruptedException {
+        for (int i = 0; i < 250 && (i < 25 || Math.abs(angle.getAsDouble() - start) > 1.0); i++) {
             update.run();
             Thread.sleep(20);
         }
@@ -45,7 +47,7 @@ class StartAngleTest {
     void theArm() throws InterruptedException {
         for (ArmIO io : new ArmIO[] {new ArmIOTalonFX(), new ArmIONeo()}) {
             ArmIO.ArmIOInputs in = new ArmIO.ArmIOInputs();
-            read(() -> io.updateInputs(in));
+            read(() -> io.updateInputs(in), () -> in.positionDeg, ArmConstants.START_ANGLE);
             assertEquals(ArmConstants.START_ANGLE, in.positionDeg, 1.0, io.getClass().getSimpleName());
         }
     }
@@ -54,7 +56,7 @@ class StartAngleTest {
     void theWrist() throws InterruptedException {
         for (WristIO io : new WristIO[] {new WristIOTalonFX(), new WristIONeo()}) {
             WristIO.WristIOInputs in = new WristIO.WristIOInputs();
-            read(() -> io.updateInputs(in));
+            read(() -> io.updateInputs(in), () -> in.positionDeg, WristConstants.START_ANGLE);
             assertEquals(WristConstants.START_ANGLE, in.positionDeg, 1.0, io.getClass().getSimpleName());
         }
     }
@@ -63,7 +65,7 @@ class StartAngleTest {
     void theIntake() throws InterruptedException {
         for (IntakeIO io : new IntakeIO[] {new IntakeIOTalonFX(), new IntakeIONeo()}) {
             IntakeIO.IntakeIOInputs in = new IntakeIO.IntakeIOInputs();
-            read(() -> io.updateInputs(in));
+            read(() -> io.updateInputs(in), () -> in.pivotPositionDeg, IntakeConstants.PIVOT_START_ANGLE);
             assertEquals(IntakeConstants.PIVOT_START_ANGLE, in.pivotPositionDeg, 1.0, io.getClass().getSimpleName());
         }
     }

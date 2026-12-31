@@ -6,6 +6,8 @@ import java.util.Queue;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Predicate;
+import java.util.function.ToDoubleFunction;
 
 import com.ctre.phoenix6.BaseStatusSignal;
 import com.ctre.phoenix6.StatusSignal;
@@ -99,12 +101,12 @@ public class PhoenixOdometryThread extends Thread {
      * The average latency of the signals that answer, or 0 when none does. A silent device's
      * latency grows without end, and would date every sample further and further back.
      */
-    static double averageLatency(BaseStatusSignal[] signals) {
+    static <T> double averageLatency(T[] signals, Predicate<T> answers, ToDoubleFunction<T> latency) {
         double total = 0.0;
         int good = 0;
-        for (BaseStatusSignal signal : signals) {
-            if (signal.getStatus().isOK()) {
-                total += signal.getTimestamp().getLatency();
+        for (T signal : signals) {
+            if (answers.test(signal)) {
+                total += latency.applyAsDouble(signal);
                 good++;
             }
         }
@@ -137,7 +139,8 @@ public class PhoenixOdometryThread extends Thread {
             odometryLock.lock();
             try {
                 double timestamp = RobotController.getFPGATime() / 1e6;
-                timestamp -= averageLatency(signals);
+                timestamp -= averageLatency(
+                    signals, signal -> signal.getStatus().isOK(), signal -> signal.getTimestamp().getLatency());
                 for (int i = 0; i < signals.length; i++) {
                     queues.get(i).offer(signals[i].getValueAsDouble());
                 }
