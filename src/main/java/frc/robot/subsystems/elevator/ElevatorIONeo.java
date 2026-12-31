@@ -63,7 +63,7 @@ public class ElevatorIONeo implements ElevatorIO {
             .idleMode(IdleMode.kBrake)
             .smartCurrentLimit((int) Math.round(Resolved.Elevator.supplyCurrentLimit()))
             .voltageCompensation(12.0);
-        leaderConfig.signals.warningsPeriodMs(SparkUtil.RESTART_REPORT_MS);
+        leaderConfig.signals.warningsPeriodMs(SparkUtil.RESTART_REPORT_MS).primaryEncoderPositionAlwaysOn(true);
         leaderConfig.encoder
             .positionConversionFactor(INCHES_PER_MOTOR_ROTATION)
             .velocityConversionFactor(INCHES_PER_MOTOR_ROTATION / 60.0);
@@ -88,6 +88,7 @@ public class ElevatorIONeo implements ElevatorIO {
             .forwardSoftLimitEnabled(false)
             .reverseSoftLimitEnabled(false);
 
+        BootSeed.askIfTurnedOn(NAME, leader); // before configure()
         SparkUtil.tryUntilOk(5, "Elevator leader " + leader.getDeviceId(), () ->
             leader.configure(leaderConfig, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters));
         SparkUtil.tryUntilOk(5, "Elevator follower " + follower.getDeviceId(), () ->

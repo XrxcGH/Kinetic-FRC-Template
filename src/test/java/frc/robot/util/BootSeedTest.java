@@ -40,6 +40,7 @@ class BootSeedTest {
 
     @BeforeEach
     void theRobotIsTurnedOn() {
+        assertTrue(HAL.initialize(500, 0)); // for its clock
         BootSeed.folder = folder;
         BootSeed.bootId = () -> "boot-1";
         BootSeed.console = CONSOLE::add;
@@ -58,7 +59,13 @@ class BootSeedTest {
 
     /** The code starts and finds this count. Returns what it does with it. */
     private static String start(BootSeed.Zero zero, double reading) {
+        return start(zero, reading, true);
+    }
+
+    /** The same, and a SPARK says whether it was just turned on. */
+    private static String start(BootSeed.Zero zero, double reading, boolean turnedOn) {
         BootSeed.startOver();
+        BootSeed.askIfTurnedOn(zero.mechanism(), 0.0, () -> turnedOn);
         boolean seeds = BootSeed.isFreshPowerCycle(zero, reading);
         assertFalse(seeds && BootSeed.gaveNoPosition(zero.mechanism()));
         return seeds ? "sets the start" : BootSeed.gaveNoPosition(zero.mechanism()) ? "off" : "keeps";
@@ -139,8 +146,59 @@ class BootSeedTest {
         BootSeed.bootId = () -> "boot-3";
         BootSeed.startOver();
         for (BootSeed.Zero zero : new BootSeed.Zero[] {ARM, LIFT}) {
+            BootSeed.askIfTurnedOn(zero.mechanism(), 0.0, () -> true);
             assertTrue(BootSeed.isFreshPowerCycle(zero, 0.0), "all mechanisms of one start: " + zero.mechanism());
         }
+    }
+
+    /** The lift may be up: its zero was lost before the roboRIO restarted, or its first position is not there yet. */
+    @Test
+    void row4bASparkThatDoesNotReportAPowerUp() {
+        for (BootSeed.Zero zero : new BootSeed.Zero[] {ARM, LIFT}) {
+            BootSeed.bootId = () -> "boot-" + zero.mechanism();
+            assertEquals("off", start(zero, 0.0, false), zero.mechanism());
+            assertTrue(BootSeed.whyOff(zero.mechanism()).contains("does not report"), BootSeed.whyOff(zero.mechanism()));
+            assertEquals("off", start(zero, 0.0, true), "a deploy does not repair that");
+        }
+        BootSeed.bootId = () -> "boot-2";
+        BootSeed.startOver();
+        assertFalse(BootSeed.isFreshPowerCycle(LIFT, 0.0), "an IO class that does not ask");
+        assertTrue(BootSeed.gaveNoPosition("Lift"));
+        BootSeed.bootId = () -> "boot-3";
+        BootSeed.startOver();
+        BootSeed.askIfTurnedOn("Lift", 0.0, () -> true);
+        assertFalse(BootSeed.isFreshPowerCycle(ARM, 0.0), "the answer of the lift says nothing about the arm");
+        BootSeed.bootId = () -> "boot-4";
+        assertEquals("sets the start", start(BootSeed.talonFX("Arm", 16, false, -60.0, 6.0, 2.0, "deg"), 0.0, false), "a TalonFX is not asked");
+        BootSeed.bootId = () -> "boot-5";
+        assertEquals("keeps", start(ARM, -60.0, false), "row 5a");
+        assertEquals("keeps", start(ARM, 0.5 - 60.0, false), "a deploy");
+    }
+
+    @Test
+    void aSparkIsAskedUntilItsReportArrives() {
+        assertTrue(HAL.initialize(500, 0));
+        int[] calls = {0};
+        BootSeed.askIfTurnedOn("Lift", 5.0, () -> ++calls[0] == 4);
+        assertEquals(4, calls[0]);
+        assertTrue(BootSeed.isFreshPowerCycle(LIFT, 0.0));
+        BootSeed.startOver(); // now there is a note
+        BootSeed.askIfTurnedOn("Lift", 5.0, () -> ++calls[0] == 0);
+        assertEquals(4, calls[0], "a deploy does not wait for it");
+    }
+
+    /** The first voltage can arrive before the first position, and until then REVLib says 0. */
+    @Test
+    void aZeroThatIsNotAReadingYet() {
+        assertTrue(HAL.initialize(500, 0));
+        int[] calls = {0};
+        assertEquals(25.0, BootSeed.firstPosition(5.0, () -> ++calls[0] < 4 ? 0.0 : 25.0, () -> true), "a late position");
+        assertEquals(-25.0, BootSeed.firstPosition(5.0, () -> -25.0, () -> true));
+        assertEquals(0.0, BootSeed.firstPosition(0.05, () -> 0.0, () -> true), "it does stand at 0");
+        assertEquals(Double.NaN, BootSeed.firstPosition(0.05, () -> 0.0, () -> false), "no position came");
+        assertEquals(Double.NaN, BootSeed.firstPosition(0.05, () -> 25.0, () -> false), "an old position");
+        calls[0] = 0;
+        assertEquals(25.0, BootSeed.firstPosition(5.0, () -> 25.0, () -> ++calls[0] == 4), "one error is not the end");
     }
 
     /** A TalonFX starts to count at the angle of its rotor. With 60:1 that is up to 6 degrees of the arm. */
@@ -482,11 +540,11 @@ class BootSeedTest {
         assertTrue(HAL.initialize(500, 0));
         RobotController.setTimeSource(() -> 1_000_000L);
         try {
-            assertTimeoutPreemptively(Duration.ofSeconds(5), () -> assertFalse(BootSeed.answersWithin(0.2, () -> 0.0)));
+            assertTimeoutPreemptively(Duration.ofSeconds(5), () -> assertFalse(BootSeed.within(0.2, () -> false)));
             assertEquals(1.0, Timer.getTimestamp(), "this test needs the clock that stands still");
-            assertTrue(BootSeed.answersWithin(0.2, () -> 12.0));
+            assertTrue(BootSeed.within(0.2, () -> true));
             double answersAt = Timer.getFPGATimestamp() + 0.1;
-            assertTrue(BootSeed.answersWithin(2.0, () -> Timer.getFPGATimestamp() > answersAt ? 12.0 : 0.0));
+            assertTrue(BootSeed.within(2.0, () -> Timer.getFPGATimestamp() > answersAt));
         } finally {
             RobotController.setTimeSource(RobotController::getFPGATime);
         }

@@ -55,7 +55,7 @@ public class WristIONeo implements WristIO {
             .idleMode(IdleMode.kBrake)
             .smartCurrentLimit((int) Math.round(Resolved.Wrist.supplyCurrentLimit()))
             .voltageCompensation(12.0);
-        config.signals.warningsPeriodMs(SparkUtil.RESTART_REPORT_MS);
+        config.signals.warningsPeriodMs(SparkUtil.RESTART_REPORT_MS).primaryEncoderPositionAlwaysOn(true);
         config.encoder
             .positionConversionFactor(DEGREES_PER_MOTOR_ROTATION)
             .velocityConversionFactor(DEGREES_PER_MOTOR_ROTATION / 60.0);
@@ -69,6 +69,7 @@ public class WristIONeo implements WristIO {
         config.softLimit
             .forwardSoftLimit(WristConstants.MAX_ANGLE).forwardSoftLimitEnabled(true)
             .reverseSoftLimit(WristConstants.MIN_ANGLE).reverseSoftLimitEnabled(true);
+        BootSeed.askIfTurnedOn(NAME, motor); // before configure()
         SparkUtil.tryUntilOk(5, "Wrist motor " + motor.getDeviceId(), () ->
             motor.configure(config, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters));
 
