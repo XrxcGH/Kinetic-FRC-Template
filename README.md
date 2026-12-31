@@ -93,7 +93,7 @@ autonomous, without owning a robot yet.
 ### 1. Install WPILib 2026 (30 to 45 minutes, mostly download)
 
 Download the WPILib 2026 installer for your operating system from
-<https://github.com/wpilibsuite/allwpilib/releases> and run it. When it asks,
+<https://github.com/wpilibsuite/allwpilib/releases/tag/v2026.2.1> and run it. When it asks,
 pick **Everything** and **Install for this User**.
 
 The installer brings its own copy of VS Code and its own Java. That is on
@@ -218,13 +218,14 @@ step that proves the code is sound before the robot exists.
 
 A new laptop and a new roboRIO need more first: the FRC Driver Station, the roboRIO
 image for this season, and the radio setup. WPILib's
-[Zero to Robot](https://frcdocs.wpilib.org/en/stable/docs/zero-to-robot/introduction.html)
-guide covers all three. Give your CTRE devices their 2026 firmware with Phoenix Tuner X,
-and your SPARKs theirs with the REV Hardware Client.
+[2026 Zero to Robot guide](https://docs.wpilib.org/en/2026/docs/zero-to-robot/introduction.html)
+covers all three. Use the 2026 guide for a roboRIO, not the newest one. Give your CTRE devices their
+2026 firmware with Phoenix Tuner X, and your SPARKs theirs with the REV Hardware Client.
 
 **Plug a FAT32 USB stick into the roboRIO.** The match log is saved there and nowhere else.
-Without one, a Driver Station warning and an alert say that no log is being saved. After you
-plug one in, restart the robot code.
+Without one, or with one that is full or write-protected, a Driver Station warning and an alert say
+that no log is being saved. After you plug in a good one, restart the robot code. The stick is
+checked only when the code starts.
 
 Connect your laptop to the robot's radio, or a USB cable to the roboRIO, start
 the FRC Driver Station, then:
@@ -332,7 +333,10 @@ forward again.
 for three things: forward is forward, the wheels do not fight each other, and
 letting go stops the robot.
 
-**Check each mechanism by hand, with the robot disabled.** This tests `INVERTED`,
+**Check each mechanism by hand, with the robot disabled.** The motors brake while the robot is on, so
+move slowly, and never use a lever. If a climber or another mechanism with a high gear ratio does not
+move, turn its motor shaft with the motor uncoupled from the mechanism, or leave its motor unplugged.
+This check tests `INVERTED`,
 `GEAR_RATIO`, and the CAN ID without giving a motor any power. Turn the robot on with every
 mechanism in its start position, and open the log values under `AdvantageKit` in
 AdvantageScope or on the dashboard. Keep it **disabled**, move one mechanism by hand a
@@ -340,17 +344,25 @@ measured amount in its positive direction, and read its position. It must rise b
 
 | Mechanism | Positive direction | For example | Value that must rise |
 |---|---|---|---|
-| Elevator | up | 2 inches | `Elevator/PositionInches` |
+| Elevator | up | 2 inches | `Elevator/PositionInches` and `Elevator/FollowerPositionInches` (the [second motor](#known-limits)) |
 | Arm | up | 20 degrees | `Arm/PositionDeg` |
 | Wrist | up | 20 degrees | `Wrist/PositionDeg` |
 | Turret | counterclockwise, seen from above | 30 degrees | `Turret/PositionDeg` |
 | Climber | extending | half a turn of the drum | `Climber/PositionRotations`, by 0.5 |
 | Intake pivot | deploying (down) | 20 degrees | `Intake/PivotPositionDeg` |
 
-If the value falls, change that mechanism's `INVERTED`. If it moves by another amount,
-correct `GEAR_RATIO` (for the elevator, also `INCHES_PER_DRUM_ROTATION`). If it does not move,
-check the CAN ID. After a change, deploy, put every mechanism in its start position, turn the
-whole robot off and on, and check again. Move each mechanism back before you enable. Keep
+The shooter and the rollers count no position. Turn each one by hand in the direction in which it
+should run: its speed in the log (`Shooter/TopRps`, `Shooter/BottomRps`, `Indexer/VelocityRps`,
+`EndEffector/VelocityRps`, and `Intake/RollerVelocityRps`) must be positive. If it is negative,
+change its `INVERTED` (for the shooter,
+`TOP_INVERTED` or `BOTTOM_INVERTED`; for the intake roller, `ROLLER_INVERTED`).
+
+If the value falls, change that mechanism's `INVERTED`. A small move hides a small error, so make it
+as long as is safe, and measure it. If it moves by another amount, correct `GEAR_RATIO` (for the
+elevator, also `INCHES_PER_DRUM_ROTATION`): count the teeth, and do not type a ratio that you worked
+out from the move. If only the elevator's second value falls, change `FOLLOWER_OPPOSES_LEADER`
+(see [Known limits](#known-limits)). If it does not move, check the CAN ID. After a change, deploy,
+put every mechanism in its start position, turn the whole robot off and on, and check again. Move each mechanism back before you enable. Keep
 fingers out of belts, chains, and gears, and hold a raised elevator or arm so that it cannot fall.
 
 **The exception is a mechanism that takes its position from a CANcoder** (see entry 7 of the
@@ -461,7 +473,8 @@ previews, and `PathPlannerSettingsSyncTest` checks that the two agree.
 **After a swap.** Change the line, build, deploy, and read the boot report. After
 a change of motor family (TalonFX to SPARK or back), the swerve refuses to drive
 until its motor directions are measured again (one minute in Test mode), and
-every mechanism's typed `INVERTED` should be checked at low output, because the
+every mechanism's direction should be checked by hand (step 6 of
+[the first hour](#the-first-hour-on-a-real-robot)), because the
 template does not yet know whether the two vendors spin the same way for the same
 setting. Re-run SysId for the drive `kV`.
 
@@ -1005,7 +1018,11 @@ tag-count trust model.
 looks up: the shipped `Math.toRadians(-15)` is a camera tilted 15 degrees up. For a Limelight the
 sign is the camera's own, and this template has not checked it on a real camera. Whichever you
 use, check the mounting numbers: place the robot at a measured spot where the camera sees tags,
-keep it disabled, and compare the logged pose (`Swerve/Pose`) with where the robot stands.
+keep it disabled, and compare the logged pose (`Swerve/Pose`) with where the robot stands. The flat
+pose moves little when a pitch is wrong, so look at the height too. With PhotonVision, the logged
+`Vision/ObservationHeightMeters` must be close to 0. With a Limelight, look at the robot's height and
+tilt in the camera's own 3D view. A pose within about 5 cm is normal. A steady error of 10 cm or more,
+in the pose or in the height, means that a mounting number is wrong.
 
 **Every rejected frame is named and counted once** (`Vision/LastRejectReasons`, and per
 camera `Vision/Camera0/Rejected/OUT_OF_BOUNDS`), so "vision is broken" becomes "camera 0 rejected 340
@@ -1114,9 +1131,11 @@ with a tag fix it keeps the vision pose and lets the holonomic controller drive 
 Without vision it falls back to the path's start pose, so shop testing still works.
 
 **In every auto that you make, untick Reset Odometry.** PathPlanner ticks it in a new auto. It
-would replace the pose, heading included, with the start of the path, and a robot that was placed
-turned would drive off in another direction. The robot does not run such an auto: while it is
-disabled, an alert says so and names the auto. Untick the box, save, and deploy again.
+would replace the pose, heading included, with the start of the path, and throw away what the tags
+found, so a robot that was placed turned would drive off in another direction. The robot does not run
+such an auto: while it is disabled, an alert says so and names the auto. Untick the box, save, and
+deploy again. Without cameras, or with no tag in view, the robot takes the pose and heading of the
+path start either way, so it must stand exactly there, facing that way.
 
 **When an auto does not drive.** An auto that starts in the wrong place drives
 somewhere nobody expects, so:
@@ -1225,8 +1244,8 @@ Run **Straight 3m** and **Rotate In Place** first to dial translation and rotati
   light each, on the **Setup** tab, next to the auto chooser.
 - **AdvantageScope:** every subsystem logs its IO inputs and outputs through
   AdvantageKit. On the robot the data streams over NetworkTables, and a `.wpilog` is
-  written to a FAT32 USB stick in the roboRIO (`/U/logs`). Without a stick **no log is
-  saved**, and an alert says so. Connect
+  written to a FAT32 USB stick in the roboRIO (`/U/logs`). Without a stick, or with a full or
+  write-protected one, **no log is saved**, and an alert says so. Connect
   AdvantageScope to the robot or open the log. Logs carry the git SHA, branch,
   dirty flag, build date, and the whole hardware selection as metadata.
 - **Automatic output logging:** subsystem outputs are logged with AdvantageKit's
@@ -1309,7 +1328,7 @@ Among them:
 
 A GitHub Actions workflow ([.github/workflows/build.yml](.github/workflows/build.yml))
 runs `./gradlew build` on Windows and on Linux on every push and pull request, and in the
-template itself also the tests with three other sets of hardware. Tests fork one JVM per
+template itself also the tests with other sets of hardware. Tests fork one JVM per
 class because simulated CAN devices reject duplicate IDs within a process.
 
 ---
@@ -1533,8 +1552,10 @@ in its start position, and turn the whole robot off and on.
 - `TuningKeySnapshotTest`, `PresetsWaitForDisableTest`, and `AutoLogOutputTest` have lists
   of live tuning keys and log names. Add or delete the lines of your mechanism.
 - `SparkRestartTest` has one line for each SPARK. Add or delete yours.
+- `MechanismMotorConfigTest` has one line for each motor. Add or delete yours. When you change a
+  setting on purpose, change its line there.
 - Some tests are about one mechanism: `ElevatorFollowerTest`, `ElevatorSimTest`, `ElevatorSysIdTest`,
-  `IntakeJamTest`, `ShootingGateTest`, `ShotRefusalTest`, `StartAngleTest`,
+  `IntakeJamTest`, `LeavingAStateTest`, `ShootingGateTest`, `ShotRefusalTest`, `StartAngleTest`,
   `TravelLimitsTest`, `TurretDeviceTest`, and single methods in `BootSeedCallersTest`,
   `ControllerRestartTest`,
   `DashboardAlertsTest`, `DerivedValuesTest`, `HardwareComboMatrixTest`,
@@ -1543,7 +1564,8 @@ in its start position, and turn the whole robot off and on.
 
 When you **remove** a mechanism, the compiler and `./gradlew test` name every place that
 you forgot. When you **add** one, they find a mechanism that is not in the list or in
-`FakeMechanisms`, but not a missing safe default in `applyState`.
+`FakeMechanisms`, but not a missing safe default in `applyState` or a missing line in
+`MechanismMotorConfigTest`.
 
 ---
 
@@ -1581,7 +1603,7 @@ this at home, not at an event, and keep your old folder until the robot has driv
 **What changed from 1.0.1 to 1.0.2**, for step 6, if you changed one of these files. All are in `src/main`, under
 `java/frc/robot` unless the path says otherwise: `Robot.java`, `RobotContainer.java`, `Constants.java` (comments only),
 `hardware/HardwareValidation.java`, `subsystems/leds/LEDs.java`, `subsystems/swerve/PhoenixOdometryThread.java`,
-`subsystems/vision/VisionIOPhoton.java`, and `deploy/elastic-layout.json`. New and changed tests are in `src/test`, and the
+`subsystems/vision/VisionIOPhoton.java`, `util/DriveToPose.java`, and `deploy/elastic-layout.json`. New and changed tests are in `src/test`, and the
 build workflows are in `.github/workflows`.
 
 The swerve calibration stays on the roboRIO, so you do not need to repeat it. If you have pinned its lines in

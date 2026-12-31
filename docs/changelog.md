@@ -8,8 +8,8 @@ Fixes from a review of 1.0.1. Tested with unit tests and a simulated robot, not 
 
 **What your drive team will notice**
 
-- **Match log**: it is saved to a FAT32 USB stick in the roboRIO, and nowhere else. Without a stick, a Driver Station warning and an alert say that no log is being saved. Before, the warning said that the roboRIO kept the log, and nothing was written.
-- **Autonomous**: an auto with **Reset Odometry** ticked does not run, and an alert says so while the robot is disabled. PathPlanner ticks it in every new auto. It threw away the heading that the tags found, so a robot that was placed turned drove off its path.
+- **Match log**: it is saved to a FAT32 USB stick in the roboRIO, and nowhere else. Without a stick, or with one that is full or write-protected, a Driver Station warning and an alert say that no log is being saved. Before, the warning said that the roboRIO kept the log, and nothing was written.
+- **Autonomous**: an auto with **Reset Odometry** ticked does not run, and an alert says so while the robot is disabled. PathPlanner ticks it in every new auto. It threw away the heading that the tags found, so a robot that was placed turned drove off its path. Without cameras, or with no tag in view, the robot takes the pose and heading of the path start either way, so it must stand exactly there.
 - **Alerts**: the Teleop and Testing tabs of the dashboard show them now.
 - **A silent drive motor or Pigeon 2 (TalonFX swerve)**: camera corrections keep working. Before, the odometry times fell further and further behind, and the pose stopped following the tags.
 - **CANivore**: the CANdle is now addressed on the same bus as the other CTRE devices.
@@ -17,10 +17,10 @@ Fixes from a review of 1.0.1. Tested with unit tests and a simulated robot, not 
 
 **Setting up the robot**
 
-- The README has new steps: the Driver Station, roboRIO image, radio, and firmware; a check of each mechanism by hand while the robot is disabled; the setup on the camera; and what a positive camera pitch means.
+- The README has new steps: the Driver Station, roboRIO image, radio, and firmware; a check of each mechanism, shooter, and roller by hand while the robot is disabled; the setup on the camera; what a positive camera pitch means, and how to check it. The Zero to Robot link now opens the 2026 guide, which is the one for a roboRIO.
 - **Updating your copy**: copy only the autos and paths that you made or changed.
 
-**For your code**: tests now read back the brake mode, direction, current limits, and travel limits of every mechanism motor, and check the driver's takeover from AutoAlign, the drive speed limit, and what stops on Start. The build workflows use newer actions, and also try NEO 2.0 motors.
+**For your code**: tests now read back the brake mode, direction, current limits, and travel limits of every mechanism motor, and check the driver's takeover from AutoAlign, the drive speed limit, and what stops on Start. More tests keep passing when you change your own numbers, such as a second camera, a fifth dashboard tab, another deadband, or a lower high preset. The build workflows use newer actions, and also try NEO 2.0 motors and two cameras.
 
 - **After this update**: plug a FAT32 USB stick into the roboRIO. In PathPlanner, untick **Reset Odometry** in every auto that you made. With a CANivore, wire the CANdle on the CANivore's bus. If you load the dashboard layout from the robot, load it again. If you changed a motor's setup in a mechanism on purpose, `MechanismMotorConfigTest` needs the same change.
 
