@@ -44,8 +44,9 @@ jobs:
       - name: Build and test
         run: ./gradlew build
       # A test skips itself when a team changed what it tests. The template as shipped must not skip any.
+      # Only on Linux: one test of the roboRIO's folders needs it.
       - name: No skipped tests
-        if: github.repository == 'XrxcGH/Kinetic-FRC-Template'
+        if: github.repository == 'XrxcGH/Kinetic-FRC-Template' && matrix.os == 'ubuntu-latest'
         run: if grep -l '<testsuite [^>]* skipped="[1-9]' build/test-results/test/*.xml; then exit 1; fi
       # A run with too few tests is as much a problem as a failed one.
       - name: Count the tests
