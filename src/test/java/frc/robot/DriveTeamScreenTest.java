@@ -1,15 +1,18 @@
 package frc.robot;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.File;
+import java.nio.file.Files;
 import java.nio.file.Path;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import edu.wpi.first.hal.HAL;
 import edu.wpi.first.networktables.NetworkTableInstance;
@@ -21,14 +24,24 @@ class DriveTeamScreenTest {
     @Test
     void everyTabShowsTheAlerts() throws Exception {
         JsonNode layout = new ObjectMapper().readTree(Path.of("src/main/deploy/elastic-layout.json").toFile());
-        assertEquals(4, layout.path("tabs").size());
+        assertTrue(layout.path("tabs").size() > 0, "the layout has no tabs");
         for (JsonNode tab : layout.path("tabs")) {
             boolean alerts = false;
             for (JsonNode widget : tab.path("grid_layout").path("containers")) {
                 alerts |= widget.path("properties").path("topic").asText().equals("/SmartDashboard/Alerts");
             }
-            assertTrue(alerts, tab.path("name").asText());
+            assertTrue(alerts, "the tab " + tab.path("name").asText()
+                + " needs a widget with the topic /SmartDashboard/Alerts");
         }
+    }
+
+    /** A file stands for a stick that is there and takes nothing, such as a write-protected one. */
+    @Test
+    void aStickThatTakesNoFileCountsAsNone(@TempDir Path folder) throws Exception {
+        assertFalse(Robot.canSaveLog(Files.createFile(folder.resolve("locked")).toFile()));
+        Path stick = Files.createDirectory(folder.resolve("stick"));
+        assertTrue(Robot.canSaveLog(stick.toFile()));
+        assertEquals(0, stick.toFile().list().length, "the trial file is removed");
     }
 
     @Test

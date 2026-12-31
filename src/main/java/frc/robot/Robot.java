@@ -1,6 +1,8 @@
 package frc.robot;
 
 import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
 
 import com.pathplanner.lib.commands.FollowPathCommand;
 import com.pathplanner.lib.commands.PathfindingCommand;
@@ -126,14 +128,33 @@ public class Robot extends LoggedRobot {
      * fallback: the roboRIO's own storage is small and could fill up during a match.
      */
     static void startMatchLog(File stick) {
-        if (stick.exists()) {
+        if (canSaveLog(stick)) {
             Logger.addDataReceiver(new WPILOGWriter());
             return;
         }
-        String problem = "No match log is being saved. Plug a FAT32 USB stick into the roboRIO, then restart "
-            + "the robot code.";
+        String problem = "No match log is being saved: the USB stick is missing, full, or write-protected. "
+            + "Plug a FAT32 USB stick with free space into the roboRIO, then restart the robot code.";
         DriverStation.reportWarning("[Logging] " + problem, false);
         new Alert(problem, AlertType.kWarning).set(true);
+    }
+
+    /** Whether the stick has room for a log, and takes a file. Asked once at boot; never throws. */
+    static boolean canSaveLog(File stick) {
+        try {
+            // shortcut: 50 MB is checked at boot only; a stick that fills up later is not noticed.
+            if (stick.getUsableSpace() < 50L * 1024 * 1024) {
+                return false;
+            }
+            File probe = File.createTempFile("probe", ".tmp", stick);
+            try (var out = new FileOutputStream(probe)) {
+                out.write(0);
+            } finally {
+                probe.delete();
+            }
+            return true;
+        } catch (IOException | SecurityException ex) {
+            return false;
+        }
     }
 
     /**

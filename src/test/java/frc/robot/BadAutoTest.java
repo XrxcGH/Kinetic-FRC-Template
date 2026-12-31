@@ -8,6 +8,7 @@ import static frc.robot.TestDeploy.choreoAuto;
 import static frc.robot.TestDeploy.follow;
 import static frc.robot.TestDeploy.named;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -147,6 +148,8 @@ class BadAutoTest {
     @Test
     void anAutoThatResetsTheOdometryIsRefused() {
         refused("Resets", "Resets", "has Reset Odometry on", "Untick it in PathPlanner");
+        // A robot without cameras sees this too.
+        assertFalse(RobotContainer.autoFileProblem("Resets").contains("tags"));
     }
 
     /** They are unusual, and nothing is wrong with them. */

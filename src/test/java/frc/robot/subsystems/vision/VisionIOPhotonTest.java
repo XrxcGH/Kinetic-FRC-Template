@@ -99,6 +99,14 @@ class VisionIOPhotonTest {
         assertFalse(in.observationAmbiguous[0]);
     }
 
+    /** Without this, the robot code stops at boot with an index error. */
+    @Test
+    void aCameraWithoutAMountingIsLeftOut() {
+        VisionIO.VisionIOInputs in = new VisionIO.VisionIOInputs();
+        new VisionIOPhoton(new String[] {"left", "right"}, new Transform3d[] {new Transform3d()}).updateInputs(in);
+        assertEquals(1, in.cameraConnected.length);
+    }
+
     @Test
     void noTagIsNoObservation() {
         VisionIO.VisionIOInputs in = read(List.of(), Optional.empty());

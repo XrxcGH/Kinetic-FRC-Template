@@ -828,8 +828,8 @@ public class RobotContainer {
             // PathPlanner turns this on in a new auto. It replaces the pose, heading included, with the
             // start of the path, so a robot that was placed turned drives off in another direction.
             if (!json.isEmpty() && new ObjectMapper().readTree(json).path("resetOdom").asBoolean()) {
-                return "Autonomous will not drive: '" + optionName + "' has Reset Odometry on, which throws away "
-                    + "where the tags put the robot. Untick it in PathPlanner, save, and deploy again.";
+                return "Autonomous will not drive: '" + optionName + "' has Reset Odometry on. "
+                    + "Untick it in PathPlanner, save, and deploy again.";
             }
             String gap = json.isEmpty() ? "" : PathJoins.problemInAuto(json);
             if (!gap.isEmpty()) {
