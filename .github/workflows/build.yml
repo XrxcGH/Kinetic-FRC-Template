@@ -6,7 +6,7 @@
 # The second job types other hardware into Constants.java, as a team would, and
 # runs the tests again: they must not depend on the hardware the template ships with.
 # The last entry types other dimensions: a short elevator with opposed motors, a turret that turns to one
-# side, and mechanisms that do not rest at 0 degrees.
+# side, and mechanisms that do not rest at 0 degrees. Another one has two cameras.
 #
 # gradle.properties points Gradle at the WPILib installer's Java
 # (C:/Users/Public/wpilib/2026/jdk), which a GitHub runner does not have, so the
@@ -69,6 +69,7 @@ jobs:
           - 's/DRIVE_MOTOR = Motor.KRAKEN_X60/DRIVE_MOTOR = Motor.KRAKEN_X44/; s/DRIVE_kV = 0.102;/DRIVE_kV = 0.0791;/'
           - 's/ModuleRatio.L3_PLUS;/ModuleRatio.L2;/; s/VisionBackend.LIMELIGHT;/VisionBackend.NONE;/; s/LedBackend.CANDLE;/LedBackend.NONE;/; s/DRIVE_kV = 0.102;/DRIVE_kV = 0.129;/'
           - 's/FOLLOWER_OPPOSES_LEADER = false;/FOLLOWER_OPPOSES_LEADER = true;/; s/MAX_POSITION = 40.0;/MAX_POSITION = 20.0;/; s/MID(20.0), HIGH(38.0);/MID(12.0), HIGH(18.0);/; s/ START_ANGLE = 0.0;/ START_ANGLE = -60.0;/; s/ START_ANGLE = 0.0;/ START_ANGLE = -60.0;/; s/ MIN_ANGLE = 0.0;/ MIN_ANGLE = -60.0;/; s/PIVOT_START_ANGLE = 0.0;/PIVOT_START_ANGLE = -20.0;/; s/PIVOT_MIN_ANGLE = 0.0;/PIVOT_MIN_ANGLE = -20.0;/; s/ MIN_ANGLE = -180.0;/ MIN_ANGLE = 0.0;/; s/ MAX_ANGLE = 180.0;/ MAX_ANGLE = 270.0;/'
+          - 's/LIMELIGHT_NAMES = {"front"}/LIMELIGHT_NAMES = {"front", "back"}/; s/PHOTON_CAMERA_NAMES = {"front"}/PHOTON_CAMERA_NAMES = {"front", "back"}/; s/{0.3, 0.0, 0.2, 0.0, -15.0, 0.0},/{0.3, 0.0, 0.2, 0.0, -15.0, 0.0}, {-0.3, 0.0, 0.2, 0.0, -15.0, 180.0},/; s/new Rotation3d(0.0, Math.toRadians(-15), 0.0))/new Rotation3d(0.0, Math.toRadians(-15), 0.0)), new Transform3d(new Translation3d(-0.3, 0.0, 0.2), new Rotation3d(0.0, Math.toRadians(-15), Math.PI))/'
     runs-on: windows-latest
     defaults:
       run:
