@@ -181,6 +181,75 @@ class NobodyDrivesTest {
         assertEquals(target.getX(), h.pose().getX(), 0.1, "the command drove, with the sticks untouched");
     }
 
+    /** AutoAlign's last step, toward a place far down the field. */
+    private static Command align() {
+        h.setMode(Mode.TELEOP);
+        Command command = new DriveToPose(h.robot.swerve, RobotHarness.at(12, 4, 0));
+        CommandScheduler.getInstance().schedule(command);
+        h.run(1.0);
+        assertTrue(command.isScheduled() && h.speed() > 1.0, "it drives by itself first");
+        return command;
+    }
+
+    @Test
+    void aStickTakesOverFromAutoAlign() {
+        Command command = align();
+        h.driver.setLeftY(1.0); // pulled back
+        h.driver.notifyNewData();
+        h.run(1.5);
+        assertTrue(!command.isScheduled(), "the stick ends the command");
+        assertTrue(h.robot.swerve.getRobotRelativeSpeeds().vxMetersPerSecond < -1.0, "and the robot follows it");
+    }
+
+    @Test
+    void aBrakesDuringAutoAlign() {
+        Command command = align();
+        h.driver.setRawButton(1, true); // A
+        h.driver.notifyNewData();
+        h.run(1.0);
+        assertTrue(!command.isScheduled(), "A ends the command");
+        assertStaysStopped("with A held");
+    }
+
+    @Test
+    void aFullStickGivesTheScaledTopSpeedAndASmallOneNothing() {
+        h.setMode(Mode.TELEOP);
+        h.driver.setLeftY(-0.05); // inside the deadband
+        h.driver.setLeftX(-0.05);
+        h.driver.notifyNewData();
+        h.run(1.0);
+        assertEquals(0.0, h.speed(), 0.01, "a stick at rest does not creep");
+
+        double top = Swerve.pathPlannerConfig().moduleConfig.maxDriveVelocityMPS
+            * Constants.OperatorConstants.DRIVE_SPEED_SCALE;
+        h.driver.setLeftX(0.0);
+        h.driver.setLeftY(-1.0);
+        h.driver.notifyNewData();
+        h.run(1.5);
+        assertEquals(top, h.speed(), 0.1 * top, "forward");
+        h.driver.setLeftY(0.0);
+        h.driver.setLeftX(-1.0);
+        h.driver.notifyNewData();
+        h.run(1.5);
+        assertEquals(top, h.speed(), 0.1 * top, "sideways");
+    }
+
+    @Test
+    void autoAlignKeepsItsSpeedLimitAndGivesUpInTime() {
+        h.setMode(Mode.TELEOP);
+        Command command = new DriveToPose(h.robot.swerve, RobotHarness.at(12, 4, 0)); // 10 m: too far to arrive
+        CommandScheduler.getInstance().schedule(command);
+        double fastest = 0.0;
+        for (int i = 0; i < 140; i++) { // 2.8 s
+            h.run(Constants.LOOP_PERIOD_SECS);
+            fastest = Math.max(fastest, h.speed());
+        }
+        assertTrue(command.isScheduled(), "still trying");
+        assertTrue(fastest > 1.0 && fastest < 1.7, "fastest " + fastest + " m/s");
+        h.run(0.4);
+        assertTrue(!command.isScheduled(), "it gave up after 3 s");
+    }
+
     @Test
     void aSingleDriveCallDoesNotKeepDriving() {
         h.setMode(Mode.TELEOP);

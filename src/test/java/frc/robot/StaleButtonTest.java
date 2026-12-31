@@ -238,14 +238,29 @@ class StaleButtonTest {
         assertTrue(releases());
     }
 
+    private static void rightStick(double up) {
+        h.operator.setRawAxis(5, -up); // the right stick, up and down
+        h.operator.notifyNewData();
+        h.run(Constants.LOOP_PERIOD_SECS);
+    }
+
     @Test
     void aTouchedStickDoesNotTurnXIntoAShot() {
+        touchedStickDoesNotTurnXIntoAShot(StaleButtonTest::stick);
+    }
+
+    @Test
+    void aTouchedRightStickDoesNotTurnXIntoAShot() {
+        touchedStickDoesNotTurnXIntoAShot(StaleButtonTest::rightStick);
+    }
+
+    private static void touchedStickDoesNotTurnXIntoAShot(java.util.function.DoubleConsumer stick) {
         h.setMode(Mode.TELEOP);
         h.run(0.1);
         dpad(0);
         dpad(-1);
-        stick(0.11);
-        stick(0.0);
+        stick.accept(0.11);
+        stick.accept(0.0);
         x(true);
         assertEquals(SuperState.MANUAL, h.robot.superstructureState(), "X does nothing in MANUAL");
         assertFalse(releases());
@@ -260,8 +275,8 @@ class StaleButtonTest {
 
         tap(h.operator, B);
         x(true);
-        stick(0.11);
-        stick(0.0);
+        stick.accept(0.11);
+        stick.accept(0.0);
         h.run(0.1);
         assertEquals(SuperState.MANUAL, h.robot.superstructureState(), "a stick touched while X shoots ends the shot");
     }
