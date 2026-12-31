@@ -8,7 +8,7 @@ Fixes from a review of 1.0.1. Tested with unit tests and a simulated robot, not 
 
 **What your drive team will notice**
 
-- **Enabled right after the robot code starts**: no mechanism moves now. Before, when the robot was already enabled in the first 0.04 seconds, for example after the code restarted during a match, every mechanism that holds a position went to 0, in teleop and in Test mode.
+- **Enabled right after the robot code starts**: each mechanism holds the position that it has. Before, when the robot was already enabled in the first 0.04 seconds, for example after the code restarted during a match, every mechanism that holds a position went to 0, in teleop and in Test mode.
 - **Match log**: it is saved to a FAT32 USB stick with at least 50 MB of free space in the roboRIO, and nowhere else. Without a stick, or with one that is full, write-protected, or too slow, a Driver Station warning and an alert say that no log is being saved. Before, the warning said that the roboRIO kept the log, and nothing was written.
 - **Autonomous**: an auto with **Reset Odometry** ticked does not run, and an alert says so while the robot is disabled. PathPlanner ticks it in every new auto. It threw away the heading that the tags found, so a robot that was placed turned drove off its path. Without cameras, or with no tag in view, the robot takes the pose and heading of the path start either way, so it must stand exactly there.
 - **Alerts**: the Teleop and Testing tabs of the dashboard show them now.

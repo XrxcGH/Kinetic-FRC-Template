@@ -209,11 +209,12 @@ class HoldStillTest {
 
     /** As after a restart of the code in a match: enabled in the first, second, or third loop, and nobody pressed anything. */
     @Test
-    void enabledRightAfterTheCodeStartsNothingMoves() {
+    void enabledRightAfterTheCodeStartsEachHoldsWhereItIs() {
         for (SuperState state : new SuperState[] {SuperState.START, SuperState.TEST}) {
             for (int disabledLoops = 0; disabledLoops < 3; disabledLoops++) {
                 FakeMechanisms fresh = new FakeMechanisms();
-                fresh.parts.forEach(p -> p.at = byHand(p));
+                // Never at 0: that is also what an input says before it was read.
+                fresh.parts.forEach(p -> p.at = p.away(Math.abs(byHand(p)) > 0.05 * p.travel() ? 0.3 : 0.5));
                 for (int loop = 0; loop < 10; loop++) {
                     enable(loop >= disabledLoops);
                     if (loop == disabledLoops) {
@@ -222,9 +223,12 @@ class HoldStillTest {
                     fresh.superstructure.periodic();
                     for (Part p : fresh.parts) {
                         p.periodic.run();
-                        if (loop == 9 || p.told.equals("position")) {
-                            assertEquals(p.at, p.target.getAsDouble(), 1e-9,
-                                p.name + ", " + state + " after " + disabledLoops + " disabled loops, in loop " + loop);
+                        String when = p.name + ", " + state + " after " + disabledLoops + " disabled loops, in loop " + loop;
+                        if (p.told.equals("position")) {
+                            assertEquals(p.at, p.target.getAsDouble(), 1e-9, when);
+                        }
+                        if (loop > disabledLoops) {
+                            assertEquals("position", p.told, "it is held, " + when);
                         }
                     }
                 }
