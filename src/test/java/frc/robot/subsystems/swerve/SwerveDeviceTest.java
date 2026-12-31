@@ -93,8 +93,9 @@ class SwerveDeviceTest {
         ModuleIOTalonFX module = new ModuleIOTalonFX(new SwerveConstants.ModuleConfig(51, 52, 53),
             SwerveCalibration.boot().module(Corner.FRONT_LEFT));
         CANcoder encoder = (CANcoder) part(module, "cancoder");
-        assertTrue(encoder.getPosition().getAppliedUpdateFrequency() >= 100.0, "position");
-        assertTrue(encoder.getVelocity().getAppliedUpdateFrequency() >= 100.0, "velocity");
+        double position = encoder.getPosition().getAppliedUpdateFrequency();
+        double velocity = encoder.getVelocity().getAppliedUpdateFrequency();
+        assertTrue(Math.min(position, velocity) >= 100.0, "position " + position + " Hz, velocity " + velocity + " Hz");
     }
 
     private static boolean reportsFast(SparkMax spark) {

@@ -72,9 +72,11 @@ class ElevatorFollowerTest {
         var field = ElevatorIOTalonFX.class.getDeclaredField("leader");
         field.setAccessible(true);
         TalonFX leader = (TalonFX) field.get(new ElevatorIOTalonFX());
-        assertTrue(leader.getDutyCycle().getAppliedUpdateFrequency() >= 100.0, "duty cycle");
-        assertTrue(leader.getMotorVoltage().getAppliedUpdateFrequency() >= 100.0, "voltage");
-        assertTrue(leader.getTorqueCurrent().getAppliedUpdateFrequency() >= 100.0, "torque current");
+        double duty = leader.getDutyCycle().getAppliedUpdateFrequency();
+        double volts = leader.getMotorVoltage().getAppliedUpdateFrequency();
+        double torque = leader.getTorqueCurrent().getAppliedUpdateFrequency();
+        assertTrue(Math.min(duty, Math.min(volts, torque)) >= 100.0,
+            "duty cycle " + duty + " Hz, voltage " + volts + " Hz, torque current " + torque + " Hz");
     }
 
     /** With FOLLOWER_OPPOSES_LEADER the follower turns the other way, but a TalonFX follower counts like its leader. */
