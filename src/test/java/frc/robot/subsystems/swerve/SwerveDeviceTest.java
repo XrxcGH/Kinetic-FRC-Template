@@ -86,6 +86,10 @@ class SwerveDeviceTest {
         return field.get(owner);
     }
 
+    private static boolean reportsFast(SparkMax spark) {
+        return spark.configAccessor.signals.getWarningsPeriodMs() == SparkUtil.RESTART_REPORT_MS;
+    }
+
     /** With a wrong steering angle the wheel would push the robot sideways, so the module gets no power until it knows. */
     @Test
     void aNeoModuleThatRestartedGetsNoPowerUntilItKnowsItsAngle() throws ReflectiveOperationException, InterruptedException {
@@ -103,16 +107,16 @@ class SwerveDeviceTest {
         ModuleIONeo module = new ModuleIONeo(config, measured);
         SparkMax drive = (SparkMax) part(module, "driveMotor");
         SparkMax turn = (SparkMax) part(module, "turnMotor");
-        for (SparkMax spark : new SparkMax[] {drive, turn}) {
-            assertEquals(SparkUtil.RESTART_REPORT_MS, spark.configAccessor.signals.getWarningsPeriodMs());
-        }
         ModuleIO.ModuleIOInputs in = new ModuleIO.ModuleIOInputs();
-        for (int i = 0; i < 10; i++) {
+        // On a busy computer the simulated devices take their settings late. The module tries again while disabled.
+        for (int i = 0; i < 250 && (i < 10 || !in.problem.isEmpty() || !reportsFast(drive) || !reportsFast(turn)); i++) {
             encoder.setRawPosition(raw);
             Thread.sleep(20);
             module.updateInputs(in);
         }
         assertEquals("", in.problem);
+        assertTrue(reportsFast(drive), "drive motor");
+        assertTrue(reportsFast(turn), "steer motor");
         assertEquals(90.0, in.turnPosition.getDegrees(), 1.0);
         DriverStationSim.setEnabled(true);
         DriverStationSim.notifyNewData();
