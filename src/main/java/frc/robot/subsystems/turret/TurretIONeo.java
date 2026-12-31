@@ -58,7 +58,7 @@ public class TurretIONeo implements TurretIO {
             .idleMode(IdleMode.kBrake)
             .smartCurrentLimit((int) Math.round(Resolved.Turret.supplyCurrentLimit()))
             .voltageCompensation(12.0);
-        config.signals.warningsPeriodMs(SparkUtil.RESTART_REPORT_MS);
+        config.signals.warningsPeriodMs(SparkUtil.RESTART_REPORT_MS).primaryEncoderPositionAlwaysOn(true);
         config.encoder
             .positionConversionFactor(DEGREES_PER_MOTOR_ROTATION)
             .velocityConversionFactor(DEGREES_PER_MOTOR_ROTATION / 60.0);
@@ -66,6 +66,7 @@ public class TurretIONeo implements TurretIO {
         config.softLimit
             .forwardSoftLimit(TurretConstants.MAX_ANGLE).forwardSoftLimitEnabled(true)
             .reverseSoftLimit(TurretConstants.MIN_ANGLE).reverseSoftLimitEnabled(true);
+        BootSeed.askIfTurnedOn(NAME, motor); // before configure()
         SparkUtil.tryUntilOk(5, "Turret motor " + motor.getDeviceId(), () ->
             motor.configure(config, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters));
 

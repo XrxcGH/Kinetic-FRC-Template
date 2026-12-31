@@ -218,8 +218,15 @@ class BootSeedCallersTest {
                         reads.group(1) != null ? reads.group(1) : reads.group(2)), file + ": an alert must name a follower "
                             + "that does not take the start position, as in ElevatorIOTalonFX: "
                             + "tryUntilOk(5, \"<your mechanism> follower \" + follower.getDeviceID(), ...)");
-                    assertTrue(!code.contains("newSparkMax(") || sparkReads.matcher(code).find(), file + ": BootSeed must get "
-                        + "the reading as it is. A SPARK already converts it to degrees or inches");
+                    if (code.contains("newSparkMax(")) {
+                        assertTrue(sparkReads.matcher(code).find(), file + ": BootSeed must get "
+                            + "the reading as it is. A SPARK already converts it to degrees or inches");
+                        Matcher motor = Pattern.compile("BootSeed\\.firstReading\\((\\w+),").matcher(code);
+                        assertTrue(motor.find(), file.toString());
+                        Matcher asks = Pattern.compile("BootSeed\\.askIfTurnedOn\\((\\w+\\.)?NAME," + motor.group(1) + "\\);").matcher(code);
+                        assertTrue(asks.find() && asks.start() < code.indexOf(motor.group(1) + ".configure("), file + ": call "
+                            + "BootSeed.askIfTurnedOn(NAME, " + motor.group(1) + ") before " + motor.group(1) + ".configure(...), as in ArmIONeo");
+                    }
                 }
             }
         }

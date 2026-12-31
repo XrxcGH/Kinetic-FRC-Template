@@ -53,7 +53,7 @@ public class ClimberIONeo implements ClimberIO {
             .idleMode(IdleMode.kBrake)
             .smartCurrentLimit((int) Math.round(Resolved.Climber.supplyCurrentLimit()))
             .voltageCompensation(12.0);
-        config.signals.warningsPeriodMs(SparkUtil.RESTART_REPORT_MS);
+        config.signals.warningsPeriodMs(SparkUtil.RESTART_REPORT_MS).primaryEncoderPositionAlwaysOn(true);
         config.encoder
             .positionConversionFactor(MECH_ROT_PER_MOTOR_ROTATION)
             .velocityConversionFactor(MECH_ROT_PER_MOTOR_ROTATION / 60.0);
@@ -61,6 +61,7 @@ public class ClimberIONeo implements ClimberIO {
         config.softLimit
             .forwardSoftLimit(ClimberConstants.MAX_POSITION).forwardSoftLimitEnabled(true)
             .reverseSoftLimit(ClimberConstants.MIN_POSITION).reverseSoftLimitEnabled(true);
+        BootSeed.askIfTurnedOn(NAME, motor); // before configure()
         SparkUtil.tryUntilOk(5, "Climber motor " + motor.getDeviceId(), () ->
             motor.configure(config, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters));
 

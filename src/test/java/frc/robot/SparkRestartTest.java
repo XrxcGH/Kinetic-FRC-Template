@@ -96,8 +96,10 @@ class SparkRestartTest {
     void aSparkThatCountsAPositionReportsItFast() throws ReflectiveOperationException {
         for (Motor motor : motors) {
             if (motor.countsAPosition) {
-                assertEquals(SparkUtil.RESTART_REPORT_MS, spark(motor).configAccessor.signals.getWarningsPeriodMs(),
-                    motor.io.getClass().getSimpleName() + "." + motor.motor);
+                String name = motor.io.getClass().getSimpleName() + "." + motor.motor;
+                var signals = spark(motor).configAccessor.signals;
+                assertEquals(SparkUtil.RESTART_REPORT_MS, signals.getWarningsPeriodMs(), name);
+                assertTrue(signals.getPrimaryEncoderPositionAlwaysOn(), name + " sends its position before anybody asks");
             }
         }
     }
