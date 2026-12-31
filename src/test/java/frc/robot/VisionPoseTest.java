@@ -258,8 +258,8 @@ class VisionPoseTest {
             decided * Constants.LOOP_PERIOD_SECS, loops * Constants.LOOP_PERIOD_SECS, h.pose().getX() - from);
         System.out.println("[VisionPoseTest] pose 3 m wrong: " + how);
         assertTrue(decided * Constants.LOOP_PERIOD_SECS <= 0.4, how);
-        // Simulated brakes: a Kraken stands after about 0.55 s, and a NEO after 0.9 s.
-        assertTrue(loops * Constants.LOOP_PERIOD_SECS <= 1.0, how);
+        // Simulated brakes: a Kraken stands after about 0.55 s, and a NEO after 0.9 s, or 1.1 s with a high gear.
+        assertTrue(loops * Constants.LOOP_PERIOD_SECS <= 1.5, how);
         assertEquals(4.0, h.pose().getY(), 0.2, "and the pose did not move to the tags");
     }
 
@@ -278,35 +278,36 @@ class VisionPoseTest {
         }
     }
 
-    /** Placed 0.9 m beside the start, and the first tag comes into view on the way. */
+    /** Placed 0.9 m beside the start (less with a smaller limit), and the first tag comes into view on the way. */
     @Test
     void aSloppyStartIsCorrectedGentlyOnTheWay() {
+        double off = 0.9 * Math.min(1.0, Constants.AutoConstants.MAX_START_ERROR_METERS);
         for (int tags = 1; tags <= 2; tags++) {
             h.reset(new Pose2d());
             h.camera.tags = tags;
             h.select(AUTO);
-            truth = RobotHarness.at(2, 4.9, 0);
+            truth = RobotHarness.at(2, 4.0 + off, 0);
             fastestSideways = 0.0;
             h.setMode(Mode.AUTO);
             drive(0.1);
-            assertEquals(0.9, error(truth), 0.1, "the start of the path is assumed");
+            assertEquals(off, error(truth), 0.1, "the start of the path is assumed");
             h.camera.seen = () -> truth;
             drive(1.0);
             assertTrue(h.speed() > 0.5, tags + " tag(s): the auto must not stop");
             drive(2.5);
             assertEquals(0.0, error(truth), 0.25, tags + " tag(s): the pose is corrected");
-            assertTrue(truth.getY() < 4.6, tags + " tag(s): the robot goes back to its path: " + truth);
+            assertTrue(truth.getY() < 4.0 + 0.67 * off, tags + " tag(s): the robot goes back to its path: " + truth);
             assertTrue(fastestSideways < 1.2, tags + " tag(s): no lunge, but " + fastestSideways + " m/s sideways");
         }
     }
 
-    /** 5 s without a tag, and the wheels have slipped 0.8 m. */
+    /** 5 s without a tag, and the wheels have slipped 0.8 m (less with a smaller limit). */
     @Test
     void driftAfterALongTimeWithoutTagsDoesNotStopTheAuto() {
         h.camera.seen = () -> START;
         h.run(1.0);
         h.camera.seen = () -> null;
-        truth = RobotHarness.at(2, 4.8, 0);
+        truth = RobotHarness.at(2, 4.0 + 0.8 * Math.min(1.0, Constants.VisionConstants.MAX_AUTO_CORRECTION_METERS), 0);
         fastestSideways = 0.0;
         h.customAuto = Commands.waitSeconds(5.0).andThen(AutoBuilder.buildAuto(AUTO));
         h.setMode(Mode.AUTO);

@@ -17,6 +17,7 @@ import edu.wpi.first.math.kinematics.SwerveModuleState;
 import edu.wpi.first.wpilibj.Timer;
 import edu.wpi.first.wpilibj2.command.CommandScheduler;
 
+import frc.robot.Constants.SwerveConstants;
 import frc.robot.hardware.Resolved;
 import frc.robot.subsystems.swerve.GyroIO;
 import frc.robot.subsystems.swerve.ModuleIO;
@@ -123,9 +124,11 @@ class SwerveOutputTest {
         for (String name : new String[] {"moduleSetpoints", "moduleSetpointsOptimized"}) {
             var field = Swerve.class.getDeclaredField(name);
             field.setAccessible(true);
-            for (SwerveModuleState state : (SwerveModuleState[]) field.get(swerve)) {
-                assertEquals(0.0, state.speedMetersPerSecond, 1e-9, name);
-                assertEquals(1.0, Math.abs(state.angle.getSin() / state.angle.getCos()), 0.2, name + " is an X");
+            var states = (SwerveModuleState[]) field.get(swerve);
+            for (int i = 0; i < 4; i++) {
+                assertEquals(0.0, states[i].speedMetersPerSecond, 1e-9, name);
+                Rotation2d fromCenter = SwerveConstants.MODULE_TRANSLATIONS[i].getAngle();
+                assertEquals(0.0, states[i].angle.minus(fromCenter).getSin(), 0.01, name + " is an X");
             }
         }
     }

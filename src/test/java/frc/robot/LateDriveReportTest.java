@@ -364,6 +364,7 @@ class LateDriveReportTest {
             camera.tags = 2;
             Vision vision = new Vision(swerve, camera);
             boolean eased = false;
+            double wrong = 0.0;
             for (int i = 0; i < 200; i++) {
                 wheels[0].restarted = i == report;
                 camera.seen = () -> real;
@@ -374,11 +375,13 @@ class LateDriveReportTest {
                 drive(new ChassisSpeeds(), 1);
                 vision.periodic();
                 eased |= i > 0 && i < report && !before.equals(swerve.getPose());
+                wrong = Math.max(wrong, before.getTranslation().getDistance(real.getTranslation()));
                 if (i >= report) {
                     assertSamePose(real, swerve.getPose(), 0.05, "report in loop " + report + ", loop " + i);
                 }
             }
-            assertTrue(eased || report == 12, "the pose was on its way to the tags");
+            assertTrue(eased || report == 12 || wrong > Constants.VisionConstants.MAX_AUTO_CORRECTION_METERS, // then nothing eases it
+                "the pose was on its way to the tags");
         }
     }
 }

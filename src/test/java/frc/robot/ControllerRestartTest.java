@@ -26,6 +26,7 @@ import edu.wpi.first.wpilibj.simulation.SimHooks;
 import edu.wpi.first.wpilibj2.command.CommandScheduler;
 
 import frc.robot.Constants.ElevatorConstants;
+import frc.robot.Constants.SwerveConstants;
 import frc.robot.hardware.Resolved;
 
 import frc.robot.subsystems.elevator.Elevator;
@@ -1526,7 +1527,10 @@ class ControllerRestartTest {
         loop(drive, 50);
         assertEquals(before + 2.04, swerve.getPose().getX(), 0.1, "it counts on from there");
         assertEquals(0.0, swerve.getPose().getY(), 0.05);
-        assertEquals(0.0, headingDeg(swerve), 1.0);
+        // Without a gyro, the 0.04 m that this wheel did not count turn the heading a little: more on a small robot.
+        Translation2d wheel = SwerveConstants.MODULE_TRANSLATIONS[0];
+        double turn = Math.toDegrees(0.04 * Math.abs(wheel.getY()) / (4.0 * wheel.getSquaredNorm()));
+        assertEquals(0.0, headingDeg(swerve), 1.1 * turn);
         swerve.resetPose(new Pose2d(1, 1, Rotation2d.kZero));
         loop(drive, 1);
         assertEquals(1.04, swerve.getPose().getX(), 0.05);

@@ -71,6 +71,7 @@ public class ClimberIOTalonFX implements ClimberIO {
         config.SoftwareLimitSwitch.ReverseSoftLimitEnable = true;
         PhoenixUtil.tryUntilOk(5, "Climber motor " + motor.getDeviceID(), () -> motor.getConfigurator().apply(config));
         PhoenixUtil.warnIfUnlicensed(Resolved.Climber.foc(), "Climber", motor);
+        PhoenixUtil.setSimMotor(ClimberConstants.MOTOR, motor);
         appliedSlot0 = config.Slot0;
         // Seed ONLY on a real power-up - see BootSeed. Zeroing a partly extended
         // winch after a redeploy moves both soft limits with it.

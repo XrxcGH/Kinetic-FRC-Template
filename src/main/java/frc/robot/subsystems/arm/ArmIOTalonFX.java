@@ -90,6 +90,7 @@ public class ArmIOTalonFX implements ArmIO {
         config.SoftwareLimitSwitch.ReverseSoftLimitEnable = true;
         PhoenixUtil.tryUntilOk(5, "Arm motor " + motor.getDeviceID(), () -> motor.getConfigurator().apply(config));
         PhoenixUtil.warnIfUnlicensed(Resolved.Arm.foc(), "Arm", motor);
+        PhoenixUtil.setSimMotor(ArmConstants.MOTOR, motor);
         appliedSlot0 = config.Slot0;
         // Seed the encoder ONLY on a real power-up. A redeploy keeps the old
         // position, and overwriting it with START_ANGLE would move the whole
