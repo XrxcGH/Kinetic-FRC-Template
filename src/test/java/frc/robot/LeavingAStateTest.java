@@ -91,9 +91,10 @@ class LeavingAStateTest {
         assertEquals(SuperState.CLIMB_DEPLOY, h.robot.superstructureState());
         assertTrue(climber.getPositionRotations() > from + 0.05, "the climber moves first");
         tap(START);
+        assertEquals(SuperState.IDLE, h.robot.superstructureState());
         double at = climber.getPositionRotations();
         run(2.0);
-        assertEquals(at, climber.getPositionRotations(), 0.5, "it stays where Start found it");
+        assertEquals(at, climber.getPositionRotations(), 0.5, "it stays where Start found it. Its target is " + climber.getTargetRotations());
     }
 
     @Test

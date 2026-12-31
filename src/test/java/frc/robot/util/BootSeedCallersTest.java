@@ -102,8 +102,7 @@ class BootSeedCallersTest {
         assertNull(BootSeed.whyOff(name), what);
         double counted = kraken ? 0.4 * perMotorTurn : 0.0; // before the start position was written over it
         if (kraken) {
-            double perRotation = units.equals("deg") ? 360.0 : units.equals("in") ? ElevatorConstants.INCHES_PER_DRUM_ROTATION : 1.0;
-            double said = positionWhen(motor, at -> Math.abs(at * perRotation - start) < 0.1 * perMotorTurn) * perRotation;
+            double said = positionWhen(motor, at -> Math.abs(at * perRotation(units) - start) < 0.1 * perMotorTurn) * perRotation(units);
             assertEquals(start, said, 0.1 * perMotorTurn, what + ": the start position must be written into it");
         }
         String[] parts = note(name).split(" ");
@@ -122,8 +121,11 @@ class BootSeedCallersTest {
             read.applyAsDouble(io);
             Thread.sleep(20); // the simulated controllers answer in real time
         }
-        // The simulation then turns the rotor back to 0, to one side or the other.
-        assertEquals(counted, Math.abs(read.applyAsDouble(io) - start), Math.max(0.02, Math.abs(start) / 50.0) + counted / 20.0, what);
+        // The simulation then turns the rotor back to 0, to one side or the other. The simulated elevator rests on its lower limit.
+        double rest = name.equals("elevator") ? Math.abs(ElevatorConstants.MIN_POSITION) : 0.0;
+        double resolution = kraken ? perRotation(units) / 2048.0 : 0.0; // two readings, each in steps of 1/4096 of a rotation
+        assertEquals(counted, Math.abs(Math.abs(read.applyAsDouble(io) - start) - rest),
+            Math.max(0.02, Math.abs(start) / 50.0) + counted / 20.0 + resolution, what);
 
         Mechanism mechanism = whole.apply(io);
         mechanism.periodic();
@@ -143,6 +145,10 @@ class BootSeedCallersTest {
         mechanism.periodic();
         assertTrue(mechanism.isZeroLost(), what);
         assertTrue(note(name).contains(" LOST "), what);
+    }
+
+    private static double perRotation(String units) {
+        return units.equals("deg") ? 360.0 : units.equals("in") ? ElevatorConstants.INCHES_PER_DRUM_ROTATION : 1.0;
     }
 
     /** The first position of this TalonFX that fits, or the last one after 5 s. The simulated controllers answer in real time. */

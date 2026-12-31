@@ -87,7 +87,7 @@ class VisionIOPhotonTest {
         assertEquals(VisionConstants.FIELD_LAYOUT.getTagPose(id).orElseThrow().getTranslation()
             .getDistance(ROBOT.getTranslation()), in.observationAvgTagDist[0], 1e-3);
 
-        in = read(List.of(tag(id, 0.99)), Optional.empty());
+        in = read(List.of(tag(id, VisionConstants.MAX_POSE_AMBIGUITY + 0.01)), Optional.empty());
         assertTrue(in.hasObservation[0], "Vision rejects it, and counts it by name");
         assertTrue(in.observationAmbiguous[0]);
     }
@@ -98,7 +98,7 @@ class VisionIOPhotonTest {
         int second = VisionConstants.FIELD_LAYOUT.getTags().get(1).ID;
         var solved = new MultiTargetPNPResult(new PnpResult(new Transform3d(Pose3d.kZero, camera()), 0.1),
             List.of((short) first, (short) second));
-        VisionIO.VisionIOInputs in = read(List.of(tag(first, 0.99), tag(second, 0.99)), Optional.of(solved));
+        VisionIO.VisionIOInputs in = read(List.of(tag(first, VisionConstants.MAX_POSE_AMBIGUITY + 0.01), tag(second, VisionConstants.MAX_POSE_AMBIGUITY + 0.01)), Optional.of(solved));
         assertSeesTheRobot(in, 2);
         assertFalse(in.observationAmbiguous[0]);
     }
