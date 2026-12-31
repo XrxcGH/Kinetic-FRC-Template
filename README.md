@@ -711,7 +711,7 @@ serves both vendors; still re-verify with SysId after switching.
 Set `LoggingConstants.SIM_MODE = Mode.REPLAY`, then `./gradlew replayWatch` (or
 open a `.wpilog` in AdvantageScope) to step through a match frame by frame.
 
-**The drivetrain is AdvantageKit-native** (a hand-rolled `GyroIO` and four
+**The drivetrain is AdvantageKit-native** (a `GyroIO` and four
 `ModuleIO`s with a WPILib `SwerveDrivePoseEstimator`), so it replays
 deterministically like every mechanism, with no CTRE `SwerveDrivetrain` black box.
 Odometry runs on a high-frequency signal thread (`PhoenixOdometryThread`, at the
@@ -1706,9 +1706,9 @@ back to this list once the robot drives.
 
 ## Credits
 
-The AdvantageKit IO-layer and deterministic-replay structure and the
-`LocalADStarAK` pathfinder follow the patterns popularized by **Team 6328
-(Mechanical Advantage)**, and the utility and hardware-abstraction design was
+The swerve code, the logger setup, and the `LocalADStarAK` pathfinder are adapted from
+AdvantageKit's template projects by **Team 6328 (Mechanical Advantage)**, and `GeomUtil`
+from their robot code. The IO layer and the deterministic replay follow their structure. The utility and hardware-abstraction design was
 informed by **Team 4738 (Patribots)**. Licensed under the Apache License 2.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
 <p align="center"><a href="https://groundworkrobotics.org"><img src="docs/assets/groundwork-mark.svg" width="28" height="28" alt="Groundwork Robotics"></a><br><sub>A GROUNDWORK ROBOTICS PROJECT</sub></p>

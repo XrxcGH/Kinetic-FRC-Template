@@ -1,3 +1,7 @@
+// Based on WPILib's robot template: Copyright (c) FIRST and other WPILib contributors.
+// The logger setup is based on AdvantageKit's template projects: Copyright (c) 2021-2026 Littleton Robotics.
+// BSD licenses, in the NOTICE file at the root of this project. Changed for this template.
+
 package frc.robot;
 
 import java.io.File;

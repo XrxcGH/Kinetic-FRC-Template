@@ -23,7 +23,7 @@ Fixes from a review of 1.0.1. Tested with unit tests and a simulated robot, not 
 - The README has new steps: the Driver Station, roboRIO image, radio, and firmware; a check of each mechanism, shooter, and roller by hand while the robot is disabled; the setup on the camera; what a positive camera pitch means, and how to check it; and how to open Elastic and load the layout. The Zero to Robot link now opens the 2026 guide, which is the one for a roboRIO.
 - **Updating your copy**: copy only the autos and paths that you made or changed.
 
-- **NOTICE** and the files themselves now name AdvantageKit and Team 6328 as the source of eight files, with their licenses.
+- **NOTICE** and the files themselves now name AdvantageKit, Team 6328, PathPlanner, and WPILib as the source of the code that comes from them, with their licenses.
 
 **For your code**: tests now read back the brake mode, direction, current limits, and travel limits of every mechanism motor, and check the driver's takeover from AutoAlign, the drive speed limit, and what stops on Start. More tests keep passing when you change your own numbers, such as a second camera, a fifth dashboard tab, another deadband, or a lower high preset. The build workflows use newer actions, and also try NEO 2.0 motors and two cameras.
 
