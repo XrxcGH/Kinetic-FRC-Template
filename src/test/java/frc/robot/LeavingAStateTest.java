@@ -102,7 +102,12 @@ class LeavingAStateTest {
         Elevator elevator = find(Elevator.class);
         h.operator.setPOV(0); // score high
         h.operator.notifyNewData();
-        run(5.0); // all the way up, and still
+        double before;
+        int seconds = 0;
+        do { // all the way up, and still: a high gear ratio needs longer
+            before = elevator.getPositionInches();
+            run(1.0);
+        } while (++seconds < 5 || seconds < 25 && Math.abs(elevator.getPositionInches() - before) > 0.2);
         h.operator.setPOV(-1);
         h.operator.notifyNewData();
         double at = elevator.getPositionInches();

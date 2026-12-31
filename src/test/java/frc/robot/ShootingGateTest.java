@@ -40,6 +40,10 @@ class ShootingGateTest {
     private static final double MIDDLE = (ShooterConstants.DISTANCE_TO_FLYWHEEL_RPS[0][0]
         + ShooterConstants.DISTANCE_TO_FLYWHEEL_RPS[ShooterConstants.DISTANCE_TO_FLYWHEEL_RPS.length - 1][0]) / 2.0;
 
+    /** The same for driving sideways, which moves the aim up to 3.4 m. A short table needs a place closer to its start. */
+    private static final double SIDEWAYS = Math.min(MIDDLE, Math.sqrt(Math.max(MIDDLE * MIDDLE / 4.0, Math.pow(
+        ShooterConstants.DISTANCE_TO_FLYWHEEL_RPS[ShooterConstants.DISTANCE_TO_FLYWHEEL_RPS.length - 1][0], 2) - 3.4 * 3.4)));
+
     private static double flywheelFactor; // 1.0 = exactly the asked speed
     private static double turretErrorDeg;
     private static String silent; // the motor that does not answer; its last numbers stay
@@ -265,9 +269,9 @@ class ShootingGateTest {
     @Test
     void shootingWhileDrivingSidewaysOrTurningWorks() {
         for (double speed : new double[] {1.0, 1.5}) {
-            stand(MIDDLE, 180.0);
+            stand(SIDEWAYS, 180.0);
             feeds(40, new ChassisSpeeds(0.0, speed, 0.0)); // up to speed
-            stand(MIDDLE, 180.0);
+            stand(SIDEWAYS, 180.0);
             feeds(10, new ChassisSpeeds(0.0, speed, 0.0)); // resetting the pose is a jump of the aim
             int fed = feeds(30, new ChassisSpeeds(0.0, speed, 0.0));
             assertTrue(fed >= 28, speed + " m/s sideways: fed in " + fed + " of 30 loops; " + held);
@@ -292,9 +296,9 @@ class ShootingGateTest {
         feeds(100, new ChassisSpeeds());
         assertEquals(50, feeds(), "standing still; " + held);
         for (double speed : new double[] {0.66, 1.16, 1.5, -1.0}) {
-            stand(MIDDLE, 180.0);
+            stand(SIDEWAYS, 180.0);
             feeds(40, new ChassisSpeeds(0.0, speed, 0.0)); // up to speed
-            stand(MIDDLE, 180.0);
+            stand(SIDEWAYS, 180.0);
             feeds(20, new ChassisSpeeds(0.0, speed, 0.0)); // resetting the pose is a jump of the aim
             int fed = feeds(30, new ChassisSpeeds(0.0, speed, 0.0));
             assertTrue(fed >= 28, speed + " m/s sideways: fed in " + fed + " of 30 loops; turret "

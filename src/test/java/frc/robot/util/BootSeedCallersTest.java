@@ -122,7 +122,7 @@ class BootSeedCallersTest {
             Thread.sleep(20); // the simulated controllers answer in real time
         }
         // The simulation then turns the rotor back to 0, to one side or the other. The simulated elevator rests on its lower limit.
-        double rest = name.equals("elevator") ? Math.abs(ElevatorConstants.MIN_POSITION) : 0.0;
+        double rest = kraken && name.equals("elevator") ? Math.abs(ElevatorConstants.MIN_POSITION) : 0.0;
         double resolution = kraken ? perRotation(units) / 2048.0 : 0.0; // two readings, each in steps of 1/4096 of a rotation
         assertEquals(counted, Math.abs(Math.abs(read.applyAsDouble(io) - start) - rest),
             Math.max(0.02, Math.abs(start) / 50.0) + counted / 20.0 + resolution, what);

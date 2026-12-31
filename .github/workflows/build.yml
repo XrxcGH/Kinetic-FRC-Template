@@ -4,25 +4,52 @@ on:
 permissions:
   contents: read
 jobs:
-  climber:
+  undone:
     strategy:
       fail-fast: false
       matrix:
-        motor: [KRAKEN_X60, KRAKEN_X44]
-        part: [1]
+        part: [1, 2]
     runs-on: ubuntu-latest
-    name: ${{ matrix.motor }} ${{ matrix.part }}
+    name: undone ${{ matrix.part }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
         with: {distribution: temurin, java-version: 17, cache: gradle}
       - run: sed -i '/^org\.gradle\.java\.home=/d' gradle.properties
-      - name: Repeat one test
+      - name: Undo one thing at a time, and expect a red test
+        env:
+          PART: ${{ matrix.part }}
         run: |
-          sed -i 's/MECHANISM_MOTOR = Motor.KRAKEN_X60/MECHANISM_MOTOR = Motor.${{ matrix.motor }}/' src/main/java/frc/robot/Constants.java
-          red=0
-          for i in $(seq 5); do
-            if bash ./gradlew test --rerun --tests '*.LeavingAStateTest' --tests '*.BootSeedCallersTest' --tests '*.SwerveOutputTest' --tests '*.ControllerRestartTest' > log.txt 2>&1; then echo "RESULT $i green"; else
-              red=$((red+1)); echo "RESULT $i red"; grep -E 'FAILED|AssertionFailed|error:' log.txt | head -5; fi
-          done
-          echo "RESULT ${{ matrix.motor }}: $red of 5 red"
+          J=src/main/java/frc/robot
+          bad=0
+          sed -i '/^org\.gradle\.java\.home=/d' gradle.properties
+          git add -A; git -c user.name=check -c user.email=check@example.com commit -qm base
+          try() { # test, file, change, more settings for Constants.java
+            if [ -n "$4" ]; then sed -i "$4" $J/Constants.java; git add -A; fi
+            sed -i "$3" "$J/$2"
+            if git diff --quiet; then echo "RESULT not applied: $1 $3"; bad=1; git reset -q --hard; return; fi
+            if bash ./gradlew test --tests "*.$1" > out.txt 2>&1; then echo "RESULT MISSED: $1 $3"; bad=1
+            elif grep -q 'There were failing tests' out.txt; then echo "RESULT found: $1 $3"; grep -E '\) FAILED' out.txt | head -4
+            else echo "RESULT no test result: $1 $3"; grep -E 'error:' out.txt | head -5; bad=1; fi
+            git reset -q --hard
+          }
+          if [ $PART = 1 ]; then
+            try LeavingAStateTest Superstructure.java 's/^ *climber\.holdCurrentPosition();/;/'
+            try LeavingAStateTest util/PhoenixUtil.java '/setMotorType(MotorType.KrakenX44)/d' 's/MECHANISM_MOTOR = Motor.KRAKEN_X60/MECHANISM_MOTOR = Motor.KRAKEN_X44/'
+            try LeavingAStateTest Superstructure.java 's/ && s != SuperState\.EJECT) {/) {/'
+            try SwerveOutputTest subsystems/swerve/Swerve.java 's/new SwerveModuleState(0\.0, SwerveConstants\.MODULE_TRANSLATIONS\[i\]\.getAngle())/new SwerveModuleState(0.0, Rotation2d.kZero)/'
+            try ControllerRestartTest subsystems/swerve/Module.java 's/^\( *\)dropImpossibleSteps();/\1;/'
+            try ControllerRestartTest util/ZeroWatch.java 's/boolean impossible = step .*/boolean impossible = false;/'
+            try SysIdHoldTest RobotContainer.java 's/^ *running\.cancel();.*/;/'
+            try NobodyDrivesTest util/DriveToPose.java 's/TIMEOUT_SECONDS = 3\.0/TIMEOUT_SECONDS = 0.3/'
+          else
+            try VisionPoseTest subsystems/vision/Vision.java 's/easing = isPoseDisputed() \&\& left/easing = false \&\& left/'
+            try VisionPoseTest subsystems/vision/Vision.java 's/return isPoseDisputed() \&\& lastJump/return false \&\& lastJump/'
+            try LateDriveReportTest subsystems/swerve/Swerve.java 's/^\( *\)takeBackStep(m);/\1;/'
+            try ShootingGateTest Superstructure.java 's/\&\& lastShot\.withinTableRange();/;/'
+            try ShootingGateTest subsystems/turret/Turret.java 's/Math\.abs(inputs\.velocityDegPerSec - trackingRate)/Math.abs(inputs.velocityDegPerSec)/'
+            try BootSeedCallersTest subsystems/elevator/ElevatorIOTalonFX.java 's/() -> leader\.setPosition(0)\.isOK()/() -> true/'
+            try VisionIOPhotonTest subsystems/vision/VisionIOPhoton.java 's/getPoseAmbiguity() > maxAmbiguity/getPoseAmbiguity() > 2.0/'
+            try StaleButtonTest RobotContainer.java 's/xIsSpent = !xIsRelease .*/xIsSpent = false;/'
+          fi
+          exit $bad

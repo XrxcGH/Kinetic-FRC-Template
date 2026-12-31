@@ -1645,10 +1645,11 @@ this at home, not at an event, and keep your old folder until the robot has driv
 
 - These do something else now: `Robot.java`, `RobotContainer.java`, `Superstructure.java`,
   `hardware/HardwareValidation.java`, `hardware/SwerveCalibration.java`, `subsystems/leds/LEDs.java`,
-  `subsystems/elevator/ElevatorIOTalonFX.java`, `subsystems/shooter/ShooterIONeo.java`, the other `IONeo` classes of
-  the arm, climber, elevator, intake, turret, and wrist, `subsystems/swerve/` with `GyroIOPigeon2.java`,
+  `subsystems/shooter/ShooterIONeo.java`, the other `IONeo` classes and all `IOTalonFX` classes of
+  the arm, climber, elevator, intake, shooter, turret, and wrist, `subsystems/swerve/` with `GyroIOPigeon2.java`,
   `ModuleIONeo.java`, `ModuleIOTalonFX.java`, `PhoenixOdometryThread.java`, and `Swerve.java`,
-  `subsystems/vision/VisionIOPhoton.java`, `util/BootSeed.java`, `util/DriveToPose.java`, and `deploy/elastic-layout.json`.
+  `subsystems/vision/VisionIOPhoton.java`, `util/BootSeed.java`, `util/DriveToPose.java`, `util/PhoenixUtil.java`, and
+  `deploy/elastic-layout.json`.
 - In these only comments or license notes changed: `Constants.java`, `Sensors.java`, `subsystems/swerve/` with
   `GyroIO.java`, `Module.java`, `ModuleIO.java`, and `ModuleIOSim.java`, `util/GeomUtil.java`,
   `util/LocalADStarAK.java`, and `util/TuningSwitch.java`.
