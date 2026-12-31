@@ -130,8 +130,6 @@ public class ElevatorIOTalonFX implements ElevatorIO {
         BaseStatusSignal.setUpdateFrequencyForAll(50.0,
             position, velocity, appliedVolts, leaderSupplyCurrent, followerPosition, followerSupplyCurrent);
         temperature.setUpdateFrequency(4.0);
-        // The follower copies the leader's output from these three, so they must stay fast.
-        BaseStatusSignal.setUpdateFrequencyForAll(100.0, leader.getDutyCycle(), appliedVolts, leader.getTorqueCurrent());
         leader.optimizeBusUtilization();
         follower.optimizeBusUtilization();
 

@@ -1,7 +1,3 @@
-// Based on AdvantageKit's template projects: Copyright (c) 2021-2026 Littleton Robotics.
-// http://github.com/Mechanical-Advantage
-// BSD license, in the NOTICE file at the root of this project. Changed for this template.
-
 package frc.robot.subsystems.swerve;
 
 import java.util.Queue;
@@ -142,8 +138,6 @@ public class ModuleIOTalonFX implements ModuleIO {
         BaseStatusSignal.setUpdateFrequencyForAll(50.0,
             driveVelocity, driveAppliedVolts, driveCurrent, turnVelocity, turnAppliedVolts, turnCurrent, turnAbsolutePosition,
             turnRotorPosition);
-        // The steer TalonFX reads these two from the bus itself. Without a rate of their own, the CANcoder's line below slows them down.
-        BaseStatusSignal.setUpdateFrequencyForAll(100.0, cancoder.getPosition(), cancoder.getVelocity());
         driveTalon.optimizeBusUtilization();
         turnTalon.optimizeBusUtilization();
         cancoder.optimizeBusUtilization();
