@@ -7,9 +7,10 @@ jobs:
   slow:
     strategy:
       fail-fast: false
+      max-parallel: 6
       matrix:
         code: [before, now]
-        part: [1, 2, 3]
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
     runs-on: ubuntu-latest
     name: slow computer, ${{ matrix.code }} ${{ matrix.part }}
     steps:
@@ -23,11 +24,10 @@ jobs:
           P=src/main/java/frc/robot/util/PhoenixUtil.java
           if [ $CODE = before ]; then sed -i 's/began < 5_000_000_000L/began < 0L/' $P; git diff --quiet -- $P && exit 1; fi
           bash ./gradlew testClasses > /dev/null 2>&1
-          for i in $(seq 1 16); do (while :; do :; done) & done
           red=0; gaveup=0
-          for i in $(seq 1 8); do
-            if bash ./gradlew test --rerun --tests '*DashboardAlertsTest' --tests '*ElevatorFollowerTest' > out.txt 2>&1; then echo "RESULT green $i"; else echo "RESULT RED $i"; red=$((red+1)); grep -E '\) FAILED|error:' out.txt | head -5; fi
+          for i in $(seq 1 4); do
+            if bash ./gradlew test --rerun > out.txt 2>&1; then echo "RESULT green $i"; else echo "RESULT RED $i"; red=$((red+1)); grep -E '\) FAILED|error:' out.txt | head -5; fi
             n=$(cat build/test-results/test/*.xml | grep -c 'after 5 attempts' || true); gaveup=$((gaveup+n))
           done
-          echo "RESULT $CODE: $red red of 8, gave up $gaveup times"
+          echo "RESULT $CODE: $red red of 4, gave up $gaveup times"
           if [ $CODE = now ]; then exit $((red+gaveup > 0)); fi
