@@ -4,33 +4,30 @@ on:
 permissions:
   contents: read
 jobs:
-  repeat:
+  slow:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5, 6]
+        code: [before, now]
+        part: [1, 2, 3]
     runs-on: ubuntu-latest
-    name: repeat ${{ matrix.part }}
+    name: slow computer, ${{ matrix.code }} ${{ matrix.part }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
         with: {distribution: temurin, java-version: 17, cache: gradle}
-      - name: The same setting again and again
+      - env:
+          CODE: ${{ matrix.code }}
         run: |
           sed -i '/^org\.gradle\.java\.home=/d' gradle.properties
-          C=src/main/java/frc/robot/Constants.java
-          sed -i 's/SWERVE_MODULE = SwerveModule\.SDS_MK4I/SWERVE_MODULE = SwerveModule.SDS_MK5I/; s/MODULE_RATIO = ModuleRatio\.L3_PLUS/MODULE_RATIO = ModuleRatio.CUSTOM/; s/ DRIVE_GEAR_RATIO = AUTO/ DRIVE_GEAR_RATIO = 6.0/; s/ TURN_GEAR_RATIO = AUTO/ TURN_GEAR_RATIO = 26.09/' $C
-          test "$(git diff --numstat -- $C | cut -f1)" = 4
           P=src/main/java/frc/robot/util/PhoenixUtil.java
-          sed -i 's/^            if (command\.get()\.isOK()) {/            long began = System.nanoTime(); StatusCode answer = command.get();\n            if (!answer.isOK()) System.err.println("[TRY] " + (i + 1) + " " + answer + " after " + (System.nanoTime() - began) \/ 1000000 + " ms, at " + java.time.Instant.now());\n            if (answer.isOK()) {/' $P
-          grep -q 'TRY' $P
-          bad=0
-          one() { # name, gradle arguments
-            n=$1; shift
-            if bash ./gradlew test --rerun-tasks "$@" > out.txt 2>&1; then echo "RESULT green: $n"
-            else echo "RESULT RED: $n"; grep -E '\) FAILED|error:' out.txt | head -8; bad=1; fi
-            grep -h -A1 '\[TRY\]' build/test-results/test/*.xml | grep -v '^--' | sort | uniq | head -14 | sed "s/^/   $n: /" || true
-          }
-          for i in 1 2 3; do one "all tests, $i"; done
-          for i in $(seq 1 10); do one "DashboardAlertsTest $i" --tests '*DashboardAlertsTest'; done
-          exit $bad
+          if [ $CODE = before ]; then sed -i 's/began < 5_000_000_000L/began < 0L/' $P; git diff --quiet -- $P && exit 1; fi
+          bash ./gradlew testClasses > /dev/null 2>&1
+          for i in $(seq 1 16); do (while :; do :; done) & done
+          red=0; gaveup=0
+          for i in $(seq 1 8); do
+            if bash ./gradlew test --rerun --tests '*DashboardAlertsTest' --tests '*ElevatorFollowerTest' > out.txt 2>&1; then echo "RESULT green $i"; else echo "RESULT RED $i"; red=$((red+1)); grep -E '\) FAILED|error:' out.txt | head -5; fi
+            n=$(cat build/test-results/test/*.xml | grep -c 'after 5 attempts' || true); gaveup=$((gaveup+n))
+          done
+          echo "RESULT $CODE: $red red of 8, gave up $gaveup times"
+          if [ $CODE = now ]; then exit $((red+gaveup > 0)); fi

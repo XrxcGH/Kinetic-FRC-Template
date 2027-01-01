@@ -42,9 +42,15 @@ public final class PhoenixUtil {
 
     /** Runs {@code command} until it returns an OK StatusCode or attempts run out. False means it never worked. */
     public static boolean tryUntilOk(int maxAttempts, Supplier<StatusCode> command) {
+        long began = System.nanoTime();
         for (int i = 0; i < maxAttempts; i++) {
-            if (command.get().isOK()) {
+            StatusCode answer = command.get();
+            if (answer.isOK()) {
                 return true;
+            }
+            // On a slow computer the simulated bus comes up later than five tries take. Those tries do not count.
+            if (answer == StatusCode.TxFailed && RobotBase.isSimulation() && System.nanoTime() - began < 5_000_000_000L) {
+                i--;
             }
         }
         System.err.println("[PhoenixUtil] config did not apply cleanly after " + maxAttempts + " attempts");

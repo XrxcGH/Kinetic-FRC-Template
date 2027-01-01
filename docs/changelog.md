@@ -33,7 +33,9 @@ Fixes from a review of 1.0.1. Tested with unit tests and a simulated robot, not 
 
 **NEO mechanisms when the robot starts**: a position of 0 from a SPARK counts only when the SPARK also reports that it was just turned on. REV's library says 0 too while no position has arrived, and the robot code did not check for that. Nobody knows whether this ever gave a mechanism a wrong zero. After you restart only the roboRIO, a NEO mechanism that reads about 0 stays switched off now, also an elevator that is down: turn the whole robot off and on. The start takes up to half a second longer per NEO mechanism. If you wrote your own mechanism with a SPARK, add `BootSeed.askIfTurnedOn(NAME, motor)` before `configure`, as in `ArmIONeo`, or it stays off. Not tried on a real SPARK.
 
-**Simulation with Kraken X44 motors**: a mechanism now stops where it should. Before, the simulated motor controller took the motor for a Kraken X60, and a mechanism at full speed could keep running after START. Real motors were not affected.
+**Simulation with Kraken X44 motors**: a mechanism now stops where it should. Before, the simulated motor controller took the motor for a Kraken X60, and a mechanism at full speed could keep running after START. This affected simulation only, not real motors.
+
+**Simulation on a slow computer**: a simulated TalonFX gets up to 5 seconds to answer when the robot code starts. Before, the code could give up after half a second and say that a motor did not take its settings, and a few unit tests then failed at random. A real robot gets the same number of tries as before.
 
 **For your code**: tests now read back the brake mode, direction, current limits, and travel limits of every mechanism motor, and check the driver's takeover from AutoAlign, the drive speed limit, and what stops on Start. More tests keep passing when you change your own numbers, such as a second camera, a fifth dashboard tab, another deadband, or a lower high preset. The build workflows use newer actions, and also try NEO 2.0 motors and two cameras.
 
