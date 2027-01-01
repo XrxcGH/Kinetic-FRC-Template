@@ -49,7 +49,7 @@ import frc.robot.util.AllianceFlipUtil;
 public class Superstructure {
 
     public enum SuperState {
-        START,       // just enabled: everything stays where it is until the first button or auto action
+        START,       // just enabled: everything stays where it is until the first button, operator stick, or auto action
         IDLE,        // everything stowed / stopped
         INTAKE,      // deploy + run rollers (operator presses HOLD when captured*)
         HOLD,        // piece secured, everything stowed
@@ -87,7 +87,8 @@ public class Superstructure {
         ShooterConstants.RELEASE_LATENCY_SEC);
 
     private SuperState state = SuperState.START;
-    private SuperState prevState = null; // last state applied; null until the first loop
+    private SuperState prevState = null; // last state applied; null until the second loop
+    private boolean inputsRead = false; // the mechanisms read their inputs after periodic()
     private double manualElevator = 0.0;
     private double manualArm = 0.0;
 
@@ -162,14 +163,33 @@ public class Superstructure {
         //  captured, read a beam-break/CANrange (see Sensors.java) and do:
         //    if (state == SuperState.INTAKE && intake.hasPiece()) state = SuperState.HOLD;
 
+        // In the first loop no mechanism has read where it stands. "Stay where you are" would
+        // be 0 then, and it would go there if the robot is enabled already, for example after
+        // the code restarted in a match. They start without power, so one loop later is soon enough.
+        if (!inputsRead) {
+            inputsRead = true;
+            return;
+        }
+
+        // A stick or an auto action can ask for another state before START was ever applied.
+        // What that state does not command must be held too, and not stay without power.
+        if (prevState == null) {
+            holdStill();
+        }
+
         boolean onEntry = state != prevState;
         prevState = state;
         applyState(state, onEntry);
     }
 
     private void applyState(SuperState s, boolean onEntry) {
-        // TEST: hands-off - SysId / characterization commands own the actuators.
+        // TEST: hands-off - SysId / characterization commands own the actuators. At the
+        // start every mechanism stays where it is: a target left over from before must
+        // not move it, and a raised one must not sink.
         if (s == SuperState.TEST) {
+            if (onEntry) {
+                holdStill();
+            }
             return;
         }
         // START: somebody may have moved a mechanism by hand while the robot was
@@ -232,9 +252,7 @@ public class Superstructure {
                 // stow at full profile speed while simultaneously spitting the
                 // piece out would throw it unpredictably.
                 if (onEntry) {
-                    elevator.holdCurrentPosition();
-                    arm.holdCurrentAngle();
-                    wrist.holdCurrentAngle();
+                    holdElevatorArmWrist();
                 }
                 intake.deploy();
                 intake.setRollerSpeed(IntakeConstants.ROLLER_EJECT_SPEED);
@@ -261,6 +279,11 @@ public class Superstructure {
             case CLIMB: climber.climb(); break;
 
             case MANUAL:
+                // The operator takes over, so a move to a scoring pose stops, also on
+                // the axes whose stick is not touched.
+                if (onEntry) {
+                    holdElevatorArmWrist();
+                }
                 elevator.setManual(manualElevator);
                 arm.setManual(manualArm);
                 break;
@@ -285,7 +308,7 @@ public class Superstructure {
     }
 
     /** Every mechanism stays where it is now, held against gravity, and everything that spins stops. */
-    public void holdStill() {
+    private void holdStill() {
         mechanisms.forEach(Mechanism::holdStill);
     }
 
@@ -318,6 +341,12 @@ public class Superstructure {
     /** Logged so a "why won't it shoot" question is answerable from a match log. */
     @AutoLogOutput(key = "Superstructure/ShotInTableRange")
     public boolean isShotInTableRange() { return lastShot.withinTableRange(); }
+
+    private void holdElevatorArmWrist() {
+        elevator.holdCurrentPosition();
+        arm.holdCurrentAngle();
+        wrist.holdCurrentAngle();
+    }
 
     private void stowElevatorArmWrist() {
         elevator.setGoal(ElevatorConstants.Preset.STOWED);

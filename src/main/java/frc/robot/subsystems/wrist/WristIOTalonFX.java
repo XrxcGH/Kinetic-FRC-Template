@@ -78,6 +78,7 @@ public class WristIOTalonFX implements WristIO {
         config.SoftwareLimitSwitch.ReverseSoftLimitEnable = true;
         PhoenixUtil.tryUntilOk(5, "Wrist motor " + motor.getDeviceID(), () -> motor.getConfigurator().apply(config));
         PhoenixUtil.warnIfUnlicensed(Resolved.Wrist.foc(), "Wrist", motor);
+        PhoenixUtil.setSimMotor(WristConstants.MOTOR, motor);
         appliedSlot0 = config.Slot0;
         // Seed ONLY on a real power-up - a redeploy keeps the old position, and
         // overwriting it would move the whole coordinate system. See BootSeed.

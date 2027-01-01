@@ -91,6 +91,7 @@ public class ShooterIOTalonFX implements ShooterIO {
         config.Slot0.kV = Resolved.Shooter.kV();
         PhoenixUtil.tryUntilOk(5, "Shooter motor " + motor.getDeviceID(), () -> motor.getConfigurator().apply(config));
         PhoenixUtil.warnIfUnlicensed(Resolved.Shooter.foc(), "Shooter", motor);
+        PhoenixUtil.setSimMotor(ShooterConstants.MOTOR, motor);
     }
 
     @Override

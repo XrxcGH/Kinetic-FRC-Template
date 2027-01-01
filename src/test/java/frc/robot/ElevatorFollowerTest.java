@@ -65,6 +65,20 @@ class ElevatorFollowerTest {
             request.MotorAlignment);
     }
 
+    /** The follower copies the leader's output from the bus, so the leader must keep sending it. */
+    @Test
+    void theLeaderKeepsSendingWhatTheFollowerReads() throws ReflectiveOperationException {
+        assertTrue(HAL.initialize(500, 0));
+        var field = ElevatorIOTalonFX.class.getDeclaredField("leader");
+        field.setAccessible(true);
+        TalonFX leader = (TalonFX) field.get(new ElevatorIOTalonFX());
+        double duty = leader.getDutyCycle().getAppliedUpdateFrequency();
+        double volts = leader.getMotorVoltage().getAppliedUpdateFrequency();
+        double torque = leader.getTorqueCurrent().getAppliedUpdateFrequency();
+        assertTrue(Math.min(duty, Math.min(volts, torque)) >= 100.0,
+            "duty cycle " + duty + " Hz, voltage " + volts + " Hz, torque current " + torque + " Hz");
+    }
+
     /** With FOLLOWER_OPPOSES_LEADER the follower turns the other way, but a TalonFX follower counts like its leader. */
     @Test
     void bothMotorsCountTheSameWay() throws InterruptedException {

@@ -22,13 +22,13 @@ import frc.robot.subsystems.swerve.Swerve;
 public class DriveToPose extends Command {
 
     // Terminal-phase limits and tolerances. TUNE.
-    private static final double MAX_SPEED_MPS = 1.5;
+    public static final double MAX_SPEED_MPS = 1.5;
     private static final double MAX_OMEGA_RAD_PER_SEC = 2.0;
     private static final double POSITION_TOLERANCE_METERS = 0.03;
     private static final double ANGLE_TOLERANCE_RAD = Math.toRadians(2.0);
     // Hard stop: a robot stalled against a wall/defender just short of tolerance
     // must not hold the swerve requirement (and hang an auto) forever.
-    private static final double TIMEOUT_SECONDS = 3.0;
+    public static final double TIMEOUT_SECONDS = 3.0;
 
     private final Swerve swerve;
     private final Pose2d target;

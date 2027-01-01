@@ -16,6 +16,7 @@ import edu.wpi.first.wpilibj.DriverStation;
 import edu.wpi.first.wpilibj.DriverStation.Alliance;
 
 import frc.robot.Constants.LEDConstants;
+import frc.robot.Constants.SwerveConstants;
 import frc.robot.hardware.LedBackend;
 import frc.robot.hardware.Resolved;
 import frc.robot.util.LoggedTunableNumber;
@@ -111,7 +112,7 @@ public class LEDs {
             candle = null;
             return;
         }
-        candle = new CANdle(LEDConstants.CANDLE_ID);
+        candle = new CANdle(LEDConstants.CANDLE_ID, SwerveConstants.CAN_BUS_HANDLE);
         CANdleConfiguration config = new CANdleConfiguration();
         // GRB is common for WS2812/Neopixel strips. VERIFY: change if colors look swapped.
         config.LED.StripType = StripTypeValue.GRB;

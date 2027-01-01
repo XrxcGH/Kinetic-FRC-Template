@@ -10,6 +10,7 @@ import java.util.Objects;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pathplanner.lib.auto.AutoBuilder;
 import com.pathplanner.lib.auto.NamedCommands;
 import com.pathplanner.lib.commands.PathPlannerAuto;
@@ -135,7 +136,8 @@ public class RobotContainer {
     private boolean xWasHeld = false;
     private boolean xIsRelease = false;
     private boolean xIsSpent = false;
-    private int lastDpad = -1;
+    private int lastDpad = -1; // the last scoring direction since the D-pad was let go
+    private boolean dpadIsSpent = false;
     private boolean driverWasConnected = false;
     private boolean operatorWasConnected = false;
 
@@ -361,9 +363,21 @@ public class RobotContainer {
         double elevatorStick = -deadband(operator.getLeftY());
         double armStick = -deadband(operator.getRightY());
         boolean dpadScores = dpad == 0 || dpad == 180 || dpad == 270;
-        boolean newChoice = aPressed || bPressed || startPressed || rbPressed || lbPressed
-            || (dpadScores && dpad != lastDpad) || elevatorStick != 0 || armStick != 0;
-        lastDpad = dpad;
+        boolean newDpad = dpadScores && dpad != lastDpad;
+        boolean otherChoice = aPressed || bPressed || startPressed || rbPressed || lbPressed
+            || elevatorStick != 0 || armStick != 0;
+        boolean newChoice = newDpad || otherChoice;
+        if (dpadScores || dpad == -1) {
+            lastDpad = dpad; // a thumb that slips between two directions and back is no new press
+        }
+        // A button or a stick ends a D-pad that is still held, or nobody could call off a scoring move.
+        if (newDpad) {
+            dpadIsSpent = false;
+        }
+        if (otherChoice) {
+            dpadIsSpent = true;
+        }
+        dpadScores = dpadScores && !dpadIsSpent;
 
         // X while in a SCORE_* state is the RELEASE control (spit the piece once
         // the mechanisms have arrived), NOT momentary SHOOT. The start of the press
@@ -402,7 +416,7 @@ public class RobotContainer {
         if (startPressed) superstructure.setState(SuperState.IDLE);
         if (rbPressed) superstructure.setState(SuperState.CLIMB_DEPLOY);
         if (lbPressed) superstructure.setState(SuperState.CLIMB);
-        switch (dpad) {
+        switch (dpadScores ? dpad : -1) {
             case 180: superstructure.setState(SuperState.SCORE_LOW); break;
             case 270: superstructure.setState(SuperState.SCORE_MID); break;
             case 0:   superstructure.setState(SuperState.SCORE_HIGH); break;
@@ -426,12 +440,10 @@ public class RobotContainer {
     // of either button stops the test, and so does disabling.
     // ==================================================================
     /**
-     * Called from Robot.testInit. Every mechanism stays where it is: a target left
-     * over from before must not move it, and a raised one must not sink. From here on
+     * Called from Robot.testInit. Every mechanism stays where it is. From here on
      * the state machine commands nothing, and only SysId moves the elevator.
      */
     public void setTestMode() {
-        superstructure.holdStill();
         superstructure.setState(SuperState.TEST);
     }
 
@@ -607,6 +619,7 @@ public class RobotContainer {
         // The path controller drives straight to the path, whatever is in the way, so
         // a robot that is meters from the start would cross the field.
         // Standing still is safer.
+        previewedAutoName = null; // read the files again: PathPlanner's hot reload can have changed them
         String problem = getAutoStartProblem();
         if (!problem.isEmpty()) {
             DriverStation.reportError("[Auto] " + problem, false);
@@ -813,7 +826,8 @@ public class RobotContainer {
     }
 
     /** Why this auto cannot be used, or "": its files cannot be read, its paths do not join or take no time,
-     *  or it cannot be built. Such an auto does not run, and must not look fine. Building it runs nothing. */
+     *  it resets the odometry, or it cannot be built. Such an auto does not run, and must not look fine.
+     *  Building it runs nothing. */
     static String autoFileProblem(String optionName) {
         if (optionName == null || optionName.equals("None")) {
             return "";
@@ -821,8 +835,15 @@ public class RobotContainer {
         List<PathPlannerPath> paths;
         try {
             paths = readAutoPaths(optionName);
-            String gap = optionName.startsWith(CHOREO_PREFIX) ? "" : PathJoins.problemInAuto(Files.readString(
-                Filesystem.getDeployDirectory().toPath().resolve("pathplanner/autos/" + optionName + ".auto")));
+            String json = optionName.startsWith(CHOREO_PREFIX) ? "" : Files.readString(
+                Filesystem.getDeployDirectory().toPath().resolve("pathplanner/autos/" + optionName + ".auto"));
+            // PathPlanner turns this on in a new auto. It replaces the pose, heading included, with the
+            // start of the path, so a robot that was placed turned drives off in another direction.
+            if (!json.isEmpty() && new ObjectMapper().readTree(json).path("resetOdom").asBoolean()) {
+                return "Autonomous will not drive: '" + optionName + "' has Reset Odometry on. "
+                    + "Untick it in PathPlanner, save, and deploy again.";
+            }
+            String gap = json.isEmpty() ? "" : PathJoins.problemInAuto(json);
             if (!gap.isEmpty()) {
                 return "Autonomous will not drive: in '" + optionName + "', " + gap;
             }

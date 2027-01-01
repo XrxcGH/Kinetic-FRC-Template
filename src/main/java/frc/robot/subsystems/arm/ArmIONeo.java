@@ -64,7 +64,7 @@ public class ArmIONeo implements ArmIO {
             // to set here. See ElevatorConstants for what the two limits mean.
             .smartCurrentLimit((int) Math.round(Resolved.Arm.supplyCurrentLimit()))
             .voltageCompensation(12.0);
-        config.signals.warningsPeriodMs(SparkUtil.RESTART_REPORT_MS);
+        config.signals.warningsPeriodMs(SparkUtil.RESTART_REPORT_MS).primaryEncoderPositionAlwaysOn(true);
         config.encoder
             .positionConversionFactor(DEGREES_PER_MOTOR_ROTATION)
             .velocityConversionFactor(DEGREES_PER_MOTOR_ROTATION / 60.0);
@@ -80,6 +80,7 @@ public class ArmIONeo implements ArmIO {
         config.softLimit
             .forwardSoftLimit(ArmConstants.MAX_ANGLE).forwardSoftLimitEnabled(true)
             .reverseSoftLimit(ArmConstants.MIN_ANGLE).reverseSoftLimitEnabled(true);
+        BootSeed.askIfTurnedOn(NAME, motor); // before configure()
         SparkUtil.tryUntilOk(5, "Arm motor " + motor.getDeviceId(), () ->
             motor.configure(config, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters));
 

@@ -50,6 +50,7 @@ class HoldStillTest {
         enable(false);
         moveByHand(p -> p.stowed);
         robot.superstructure.setScoreRelease(false);
+        robot.superstructure.setManualInputs(0.0, 0.0);
         robot.superstructure.setState(SuperState.START);
         loops(3);
     }
@@ -202,10 +203,90 @@ class HoldStillTest {
         robot.superstructure.setState(SuperState.SCORE_HIGH);
         loops(2);
         moveByHand(HoldStillTest::byHand);
-        robot.superstructure.holdStill(); // what RobotContainer.setTestMode does
-        robot.superstructure.setState(SuperState.TEST);
+        robot.superstructure.setState(SuperState.TEST); // what RobotContainer.setTestMode does
         loops(50);
         assertEveryTargetIsWhereItStands("50 loops in Test mode");
+    }
+
+    /** As after a restart of the code in a match: enabled in the first, second, or third loop, and nobody pressed anything. */
+    @Test
+    void enabledRightAfterTheCodeStartsEachHoldsWhereItIs() {
+        for (SuperState state : new SuperState[] {SuperState.START, SuperState.TEST}) {
+            for (int disabledLoops = 0; disabledLoops < 3; disabledLoops++) {
+                FakeMechanisms fresh = new FakeMechanisms();
+                // Never at 0: that is also what an input says before it was read.
+                fresh.parts.forEach(p -> p.at = p.away(Math.abs(byHand(p)) > 0.05 * p.travel() ? 0.3 : 0.5));
+                for (int loop = 0; loop < 10; loop++) {
+                    enable(loop >= disabledLoops);
+                    if (loop == disabledLoops) {
+                        fresh.superstructure.setState(state);
+                    }
+                    fresh.superstructure.periodic();
+                    for (Part p : fresh.parts) {
+                        p.periodic.run();
+                        String when = p.name + ", " + state + " after " + disabledLoops + " disabled loops, in loop " + loop;
+                        if (p.told.equals("position")) {
+                            assertEquals(p.at, p.target.getAsDouble(), 1e-9, when);
+                        }
+                        if (loop > disabledLoops) {
+                            assertEquals("position", p.told, "it is held, " + when);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** A stick that is held while the code restarts, or an early auto action: START is never applied then. */
+    @Test
+    void aStateBeforeTheFirstHoldLeavesNothingWithoutPower() {
+        for (SuperState state : new SuperState[] {SuperState.MANUAL, SuperState.EJECT}) {
+            for (int disabledLoops = 0; disabledLoops < 3; disabledLoops++) {
+                FakeMechanisms fresh = new FakeMechanisms();
+                fresh.parts.forEach(p -> p.at = p.away(Math.abs(byHand(p)) > 0.05 * p.travel() ? 0.3 : 0.5));
+                for (int loop = 0; loop < 10; loop++) {
+                    enable(loop >= disabledLoops);
+                    if (loop == disabledLoops) {
+                        fresh.superstructure.setState(state);
+                    }
+                    fresh.superstructure.periodic();
+                    for (Part p : fresh.parts) {
+                        p.periodic.run();
+                        if (loop > disabledLoops) {
+                            String when = p.name + ", " + state + " after " + disabledLoops + " disabled loops, in loop " + loop;
+                            assertEquals("position", p.told, when);
+                            if (HELD.contains(p.name)) {
+                                assertEquals(p.at, p.target.getAsDouble(), 1e-9, when);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** What MANUAL and EJECT leave where it is. They give the others a place of their own. */
+    private static final List<String> HELD = List.of("elevator", "arm", "wrist", "climber");
+
+    /** One stick stops the whole move to the scoring pose, and not only its own mechanism. */
+    @Test
+    void takingOverWithOneStickStopsTheOthersToo() {
+        for (boolean elevatorStick : new boolean[] {true, false}) {
+            disabledWithEverythingStowed();
+            enable(true);
+            robot.superstructure.setState(SuperState.SCORE_HIGH);
+            loops(2);
+            moveByHand(HoldStillTest::byHand); // on the way
+            robot.superstructure.setManualInputs(elevatorStick ? 0.3 : 0.0, elevatorStick ? 0.0 : 0.3);
+            robot.superstructure.setState(SuperState.MANUAL);
+            loops(3);
+            for (Part p : robot.parts) {
+                if (List.of("wrist", elevatorStick ? "arm" : "elevator").contains(p.name)) {
+                    assertEquals("position", p.told, p.name);
+                    assertEquals(p.at, p.target.getAsDouble(), 1e-9, p.name);
+                }
+            }
+        }
     }
 
     /** Everything that goes to a place of its own for scoring must have arrived before the piece is let go. */

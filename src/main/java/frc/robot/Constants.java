@@ -97,7 +97,7 @@ import frc.robot.hardware.VisionBackend;
  *
  * ============================= CAN ID MAP ====================================
  * All devices share one CAN bus; naming a CANivore moves every CTRE motor,
- * encoder, and the Pigeon 2 onto it (SPARKs stay on the roboRIO's bus).
+ * encoder, the Pigeon 2, and the CANdle onto it (SPARKs stay on the roboRIO's bus).
  * The bus is chosen in {@link Hardware}: {@link Hardware#CANIVORE_NAME} is blank
  * for the roboRIO's bus, or the CANivore's name. IDs must be UNIQUE across all
  * devices on a bus (0-62 for Phoenix devices). This template ships with a
@@ -234,19 +234,19 @@ public final class Constants {
      * {@link Hardware#MODULE_RATIO}. The CAN IDs, the encoder offsets, and the
      * gains carry over. The module inversions do not: after a change of motor
      * family (TalonFX to SPARK or back) the robot refuses to drive until they
-     * are measured again, whether they came from the calibration file or were
-     * pinned here; see the per-module block.
+     * are measured again. If they were pinned here, also paste the new lines and
+     * deploy: typed values count before the file. See the per-module block.
      *
-     * Get the module CAN IDs and gains from the CTRE Tuner X Swerve Project
-     * Generator / SysId and paste them into the fields below. The encoder
-     * offsets and inversions are measured on the robot by the Calibrate swerve
-     * routine in Test mode.
+     * Take the module CAN IDs from CTRE Tuner X, and the gains from SysId. The
+     * gains of Tuner X's Swerve Project Generator use other units: see the caution
+     * at the gains below. The encoder offsets and inversions are measured on the
+     * robot by the Calibrate swerve routine in Test mode.
      */
     public static final class SwerveConstants {
 
         /** The CTRE devices' CAN bus, built from {@link Hardware#CANIVORE_NAME}
-         *  ("" is the roboRIO's bus). Every TalonFX, CANcoder, and Pigeon 2 is
-         *  built on it, the mechanism TalonFXs included, so a named CANivore
+         *  ("" is the roboRIO's bus). Every TalonFX, CANcoder, Pigeon 2, and CANdle
+         *  is built on it, the mechanism TalonFXs included, so a named CANivore
          *  carries all of them. Edit {@link Hardware#CANIVORE_NAME}, not this line. */
         public static final CANBus CAN_BUS_HANDLE = new CANBus(Hardware.CANIVORE_NAME);
         // For Swerve.takeBackGyro. One loop never turns the robot farther than the first
@@ -1308,8 +1308,11 @@ public final class Constants {
         // number in code (reviewable, versioned) is the number the camera uses -
         // not whatever was last typed into the web UI. Paired 1:1 with
         // LIMELIGHT_NAMES (must be the same length - checked at boot).
-        // Limelight robot space: {forward m, RIGHT m (right of robot center is
-        // POSITIVE), up m, roll deg, pitch deg, yaw deg}.
+        // {forward m, side m, up m, roll deg, pitch deg, yaw deg}.
+        // The signs of side and pitch are the camera's convention, and this template has not
+        // checked them on a real camera. Limelight's pages disagree about side (one says that
+        // right is positive, another left), and one gives a pitch of -30 as tilted down.
+        // Check both in the camera's own 3D view: README, "Vision".
         // FIXED, and this is the same argument as the swerve encoder offsets: a
         // camera mounting is where the camera physically is. Every pose the
         // camera reports is measured through it, so a nudged mounting moves the
@@ -1321,6 +1324,7 @@ public final class Constants {
         // ---- PHOTONVISION backend ----
         // Camera names as configured in the PhotonVision web UI, paired 1:1 with
         // the robot-to-camera transforms (+X fwd, +Y left, +Z up). ADD/VERIFY.
+        // Pitch is negative for a camera that looks up: -15 degrees is tilted 15 degrees up.
         public static final String[] PHOTON_CAMERA_NAMES = {"front"}; // ADD/FIXED (camera identity, not a knob)
         // FIXED, same argument as LIMELIGHT_ROBOT_TO_CAMERA above: a camera
         // mounting is where the camera physically is, and every pose it reports

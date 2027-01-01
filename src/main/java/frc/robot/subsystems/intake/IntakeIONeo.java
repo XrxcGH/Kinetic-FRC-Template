@@ -56,7 +56,7 @@ public class IntakeIONeo implements IntakeIO {
             .idleMode(IdleMode.kBrake)
             .smartCurrentLimit((int) Math.round(Resolved.IntakePivot.supplyCurrentLimit()))
             .voltageCompensation(12.0);
-        pivotConfig.signals.warningsPeriodMs(SparkUtil.RESTART_REPORT_MS);
+        pivotConfig.signals.warningsPeriodMs(SparkUtil.RESTART_REPORT_MS).primaryEncoderPositionAlwaysOn(true);
         pivotConfig.encoder
             .positionConversionFactor(DEGREES_PER_MOTOR_ROTATION)
             .velocityConversionFactor(DEGREES_PER_MOTOR_ROTATION / 60.0);
@@ -69,6 +69,7 @@ public class IntakeIONeo implements IntakeIO {
         pivotConfig.softLimit
             .forwardSoftLimit(IntakeConstants.PIVOT_MAX_ANGLE).forwardSoftLimitEnabled(true)
             .reverseSoftLimit(IntakeConstants.PIVOT_MIN_ANGLE).reverseSoftLimitEnabled(true);
+        BootSeed.askIfTurnedOn(NAME, pivot); // before configure()
         SparkUtil.tryUntilOk(5, "Intake pivot " + pivot.getDeviceId(), () ->
             pivot.configure(pivotConfig, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters));
 

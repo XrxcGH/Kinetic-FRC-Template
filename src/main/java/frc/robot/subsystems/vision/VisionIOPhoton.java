@@ -10,6 +10,7 @@ import org.photonvision.targeting.PhotonPipelineResult;
 import org.photonvision.targeting.PhotonTrackedTarget;
 
 import edu.wpi.first.math.geometry.Pose3d;
+import edu.wpi.first.math.geometry.Transform3d;
 
 import frc.robot.Constants.VisionConstants;
 
@@ -24,13 +25,17 @@ public class VisionIOPhoton implements VisionIO {
     private final PhotonPoseEstimator[] estimators;
 
     public VisionIOPhoton() {
-        int n = VisionConstants.PHOTON_CAMERA_NAMES.length;
+        this(VisionConstants.PHOTON_CAMERA_NAMES, VisionConstants.PHOTON_ROBOT_TO_CAMERAS);
+    }
+
+    VisionIOPhoton(String[] names, Transform3d[] mountings) {
+        // A name without a mounting is left out, and not a crash at boot. The boot check names it.
+        int n = Math.min(names.length, mountings.length);
         cameras = new PhotonCamera[n];
         estimators = new PhotonPoseEstimator[n];
         for (int i = 0; i < n; i++) {
-            cameras[i] = new PhotonCamera(VisionConstants.PHOTON_CAMERA_NAMES[i]);
-            estimators[i] = new PhotonPoseEstimator(
-                VisionConstants.FIELD_LAYOUT, VisionConstants.PHOTON_ROBOT_TO_CAMERAS[i]);
+            cameras[i] = new PhotonCamera(names[i]);
+            estimators[i] = new PhotonPoseEstimator(VisionConstants.FIELD_LAYOUT, mountings[i]);
         }
     }
 

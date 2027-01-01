@@ -77,6 +77,10 @@ class IntakeJamTest {
         assertTrue(PhoenixUtil.tryUntilOk(2, "Test motor", () -> StatusCode.OK));
         assertTrue(SparkUtil.tryUntilOk(2, "Test motor", () -> REVLibError.kOk));
         assertFalse(ConfigProblems.any());
+        int[] tries = {0};
+        assertTrue(PhoenixUtil.tryUntilOk(2, "Test motor", () -> ++tries[0] < 9 ? StatusCode.TxFailed : StatusCode.OK),
+            "the simulated bus may come up late");
+        assertFalse(ConfigProblems.any());
         assertFalse(PhoenixUtil.tryUntilOk(2, "Test motor", () -> StatusCode.RxTimeout));
         assertTrue(ConfigProblems.any());
     }

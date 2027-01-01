@@ -85,7 +85,8 @@ public class ShooterIONeo implements ShooterIO {
             .voltageCompensation(12.0);
         config.encoder
             .positionConversionFactor(1.0 / ShooterConstants.GEAR_RATIO)
-            .velocityConversionFactor(WHEEL_RPS_PER_MOTOR_RPM);
+            .velocityConversionFactor(WHEEL_RPS_PER_MOTOR_RPM)
+            .uvwMeasurementPeriod(10).uvwAverageDepth(2); // REV's defaults (32 ms, 8) make the speed about 0.1 s old
         applyGains(config, ShooterConstants.kP, ShooterConstants.kI, ShooterConstants.kD);
         SparkUtil.tryUntilOk(5, "Shooter motor " + motor.getDeviceId(), () ->
             motor.configure(config, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters));

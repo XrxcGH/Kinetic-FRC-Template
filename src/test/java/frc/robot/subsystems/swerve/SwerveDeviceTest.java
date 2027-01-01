@@ -2,16 +2,17 @@ package frc.robot.subsystems.swerve;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.Arrays;
 import java.util.List;
 import java.util.Queue;
 
 import org.junit.jupiter.api.Test;
 
+import com.ctre.phoenix6.BaseStatusSignal;
 import com.ctre.phoenix6.hardware.CANcoder;
+import com.ctre.phoenix6.hardware.DeviceIdentifier;
 import com.ctre.phoenix6.hardware.Pigeon2;
 import com.ctre.phoenix6.signals.InvertedValue;
 import com.revrobotics.sim.SparkSimFaultManager;
@@ -86,6 +87,22 @@ class SwerveDeviceTest {
         return field.get(owner);
     }
 
+    /** The steer motor reads the CANcoder from the bus itself. Without these signals it does not know its angle. */
+    @Test
+    void theCancoderKeepsSendingWhatTheSteerMotorReads() throws ReflectiveOperationException {
+        assertTrue(HAL.initialize(500, 0));
+        ModuleIOTalonFX module = new ModuleIOTalonFX(new SwerveConstants.ModuleConfig(51, 52, 53),
+            SwerveCalibration.boot().module(Corner.FRONT_LEFT));
+        CANcoder encoder = (CANcoder) part(module, "cancoder");
+        double position = encoder.getPosition().getAppliedUpdateFrequency();
+        double velocity = encoder.getVelocity().getAppliedUpdateFrequency();
+        assertTrue(Math.min(position, velocity) >= 100.0, "position " + position + " Hz, velocity " + velocity + " Hz");
+    }
+
+    private static boolean reportsFast(SparkMax spark) {
+        return spark.configAccessor.signals.getWarningsPeriodMs() == SparkUtil.RESTART_REPORT_MS;
+    }
+
     /** With a wrong steering angle the wheel would push the robot sideways, so the module gets no power until it knows. */
     @Test
     void aNeoModuleThatRestartedGetsNoPowerUntilItKnowsItsAngle() throws ReflectiveOperationException, InterruptedException {
@@ -103,16 +120,16 @@ class SwerveDeviceTest {
         ModuleIONeo module = new ModuleIONeo(config, measured);
         SparkMax drive = (SparkMax) part(module, "driveMotor");
         SparkMax turn = (SparkMax) part(module, "turnMotor");
-        for (SparkMax spark : new SparkMax[] {drive, turn}) {
-            assertEquals(SparkUtil.RESTART_REPORT_MS, spark.configAccessor.signals.getWarningsPeriodMs());
-        }
         ModuleIO.ModuleIOInputs in = new ModuleIO.ModuleIOInputs();
-        for (int i = 0; i < 10; i++) {
+        // On a busy computer the simulated devices take their settings late. The module tries again while disabled.
+        for (int i = 0; i < 250 && (i < 10 || !in.problem.isEmpty() || !reportsFast(drive) || !reportsFast(turn)); i++) {
             encoder.setRawPosition(raw);
             Thread.sleep(20);
             module.updateInputs(in);
         }
         assertEquals("", in.problem);
+        assertTrue(reportsFast(drive), "drive motor");
+        assertTrue(reportsFast(turn), "steer motor");
         assertEquals(90.0, in.turnPosition.getDegrees(), 1.0);
         DriverStationSim.setEnabled(true);
         DriverStationSim.notifyNewData();
@@ -172,6 +189,17 @@ class SwerveDeviceTest {
         assertFalse(in.driveRestarted, "one restart is one report");
     }
 
+    /** With REV's own filter the speed is about 0.1 s old, and the speed loop swings. */
+    @Test
+    void theSpeedOfANeoDriveMotorIsFilteredLittle() throws ReflectiveOperationException {
+        assertTrue(HAL.initialize(500, 0));
+        ModuleIONeo module = new ModuleIONeo(new SwerveConstants.ModuleConfig(54, 55, 56),
+            SwerveCalibration.boot().module(Corner.FRONT_LEFT));
+        var encoder = ((SparkMax) part(module, "driveMotor")).configAccessor.encoder;
+        assertEquals(10, encoder.getUvwMeasurementPeriod());
+        assertEquals(2, encoder.getUvwAverageDepth());
+    }
+
     /** The samples of the drive motor must not end up as steering angles. */
     @Test
     void theOdometrySamplesAreNotMixedUp() throws ReflectiveOperationException {
@@ -182,8 +210,12 @@ class SwerveDeviceTest {
         var signals = (Object[]) part(thread, "signals");
         var queues = (List<?>) part(thread, "queues");
         for (String what : new String[] {"drivePosition", "turnPosition"}) {
-            int index = Arrays.asList(signals).indexOf(part(module, what));
-            assertSame(part(module, what + "Queue"), queues.get(index), what);
+            var sampled = (BaseStatusSignal) signals[queues.indexOf(part(module, what + "Queue"))];
+            assertEquals("Position", sampled.getName(), what);
+            var device = BaseStatusSignal.class.getDeclaredField("deviceIdentifier");
+            device.setAccessible(true);
+            assertEquals(what.equals("drivePosition") ? 51 : 52, ((DeviceIdentifier) device.get(sampled)).getDeviceID(), what);
+            assertNotSame(part(module, what), sampled, "the main loop refreshes this one: " + what);
         }
         ModuleIO.ModuleIOInputs in = new ModuleIO.ModuleIOInputs();
         PhoenixOdometryThread.odometryLock.lock(); // the thread may run already, and adds its own samples

@@ -15,7 +15,7 @@ package frc.robot;
  * ---------------------------------------------------------------------------
  *  READ THIS BEFORE YOU BUY: 2027 AND SYSTEMCORE
  * ---------------------------------------------------------------------------
- *  In 2027 SystemCore replaces the roboRIO, and it drops some of the ports and
+ *  In 2027 Systemcore replaces the roboRIO, and it drops some of the ports and
  *  classes this catalog uses. A sensor that cannot plug into next year's
  *  controller is a purchase, not a bug, so no migration tool fixes it. Entries
  *  below that are affected say so on their own line, and SYSTEMCORE.md at the
@@ -23,7 +23,7 @@ package frc.robot;
  *  The short version: CAN sensors are the safe answer, which is why everything
  *  this template actually drives (Kraken, Spark MAX, CANcoder, Pigeon 2, CANdle)
  *  is already on CAN.
- *  DIO (entries 1, 2, 6) still exists on SystemCore through its Smart IO, but
+ *  DIO (entries 1, 2, 6) still exists on Systemcore through its Smart IO, but
  *  channel numbers and wiring will not match a roboRIO, so treat every DIO port
  *  number below as a placeholder to re-check.
  *
@@ -150,7 +150,7 @@ package frc.robot;
  *  Change: PORT (kOnboard or kMXP); compare against known target colors.
  *  CAUTION: the onboard I2C port has a well-documented lockup risk that can
  *  hang the roboRIO loop - many teams use the MXP port or avoid I2C entirely.
- *  2027, NOT VERIFIED: SystemCore has neither the roboRIO onboard I2C port nor
+ *  2027, NOT VERIFIED: Systemcore has neither the roboRIO onboard I2C port nor
  *  the MXP connector in the same form, and we could not confirm what the
  *  replacement path for this sensor is. If telling game pieces apart by color
  *  matters to your 2027 design, plan on a CAN sensor and read REV's own guidance
@@ -174,7 +174,7 @@ package frc.robot;
  *  5) ULTRASONIC  (cheap distance) - PREFER A CAN RANGE SENSOR
  * ---------------------------------------------------------------------------
  *  Integration: cheap distance, but noisy and cross-talk prone; usually filtered.
- *  2027: this entry used to show WPILib's ping/echo ultrasonic class. SystemCore
+ *  2027: this entry used to show WPILib's ping/echo ultrasonic class. Systemcore
  *  removes it outright, so a team following that advice would buy a sensor and
  *  write code with nowhere to run next year. Use a CAN range sensor instead:
  *  entry 3 (CTRE CANrange), entry 9 (Grapple LaserCAN) or entry 10 (Playing With
@@ -188,7 +188,7 @@ package frc.robot;
  *    public double distanceMeters() { return ultra.getVoltage() * VOLTS_TO_METERS; }
  *
  *  NOT VERIFIED: analog INPUT is not on the published 2027 removal list (analog
- *  output, analog gyro and analog trigger are), but SystemCore has no roboRIO
+ *  output, analog gyro and analog trigger are), but Systemcore has no roboRIO
  *  analog breakout and routes I/O through Smart IO, so the channel numbering and
  *  the wiring change even if the class survives. Check the 2027 docs first.
  *
@@ -287,7 +287,7 @@ package frc.robot;
  *    public double angleDegrees() { return pot.get(); }
  *
  *  2027, NOT VERIFIED: same analog caveat as entry 5. The class is not on the
- *  removal list, but SystemCore has no roboRIO analog breakout, so the channel
+ *  removal list, but Systemcore has no roboRIO analog breakout, so the channel
  *  and the wiring change. A CANcoder (entry 7) sidesteps the question entirely.
  *
  * ---------------------------------------------------------------------------
@@ -324,7 +324,7 @@ package frc.robot;
  *  `new com.ctre.phoenix6.hardware.Pigeon2(CAN_ID)`; navX is `AHRS` from the
  *  Studica/Kauai vendordep.
  *  2027, NOT VERIFIED: the navX2-MXP is an SPI/MXP device, and SPI plus every SPI
- *  IMU is removed on SystemCore, which also carries an IMU of its own. We could
+ *  IMU is removed on Systemcore, which also carries an IMU of its own. We could
  *  not confirm which navX variants survive, so treat navX as an open question for
  *  2027 and Pigeon 2 on CAN as the answer that is safe either way.
  * ============================================================================

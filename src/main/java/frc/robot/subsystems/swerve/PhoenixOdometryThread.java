@@ -1,3 +1,12 @@
+// Copyright (c) 2021-2026 Littleton Robotics
+// http://github.com/Mechanical-Advantage
+//
+// Use of this source code is governed by a BSD license
+// that can be found in the NOTICE file
+// at the root directory of this project.
+//
+// Changed for the Kinetic FRC Template.
+
 package frc.robot.subsystems.swerve;
 
 import java.util.ArrayList;
@@ -6,6 +15,8 @@ import java.util.Queue;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Predicate;
+import java.util.function.ToDoubleFunction;
 
 import com.ctre.phoenix6.BaseStatusSignal;
 import com.ctre.phoenix6.StatusSignal;
@@ -25,8 +36,8 @@ import frc.robot.hardware.Resolved;
  * queue the subsystem drains each loop.
  *
  * Only used by {@link ModuleIOTalonFX} / {@link GyroIOPigeon2}; if nothing
- * registers a timestamp queue (NEO or sim), {@link #start()} is a no-op and the
- * drivetrain simply updates once per loop. Reads/writes of the sample queues are
+ * registers a timestamp queue (sim, or NEO modules without a Pigeon 2), {@link #start()}
+ * is a no-op and the drivetrain simply updates once per loop. Reads/writes of the sample queues are
  * guarded by {@link #odometryLock}, which {@link Swerve} holds while it drains.
  */
 public class PhoenixOdometryThread extends Thread {
@@ -95,6 +106,25 @@ public class PhoenixOdometryThread extends Thread {
         return queue;
     }
 
+    /**
+     * The average latency of the signals that answer, or 0 when none does. A silent device's
+     * latency grows without end, and would date every sample further and further back.
+     */
+    static <T> double averageLatency(T[] signals, Predicate<T> answers, ToDoubleFunction<T> latency) {
+        double total = 0.0;
+        int good = 0;
+        for (T signal : signals) {
+            if (answers.test(signal)) {
+                total += latency.applyAsDouble(signal);
+                good++;
+            }
+        }
+        return good == 0 ? 0.0 : total / good;
+    }
+
+    /** False for a device that is silent or was never there. */
+    static boolean answers(BaseStatusSignal signal) { return signal.getStatus().isOK(); }
+
     @Override
     public void run() {
         while (true) {
@@ -121,13 +151,8 @@ public class PhoenixOdometryThread extends Thread {
             odometryLock.lock();
             try {
                 double timestamp = RobotController.getFPGATime() / 1e6;
-                double totalLatency = 0.0;
-                for (BaseStatusSignal signal : signals) {
-                    totalLatency += signal.getTimestamp().getLatency();
-                }
-                if (signals.length > 0) {
-                    timestamp -= totalLatency / signals.length;
-                }
+                timestamp -= averageLatency(
+                    signals, PhoenixOdometryThread::answers, signal -> signal.getTimestamp().getLatency());
                 for (int i = 0; i < signals.length; i++) {
                     queues.get(i).offer(signals[i].getValueAsDouble());
                 }

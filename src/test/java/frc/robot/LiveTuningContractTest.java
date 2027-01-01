@@ -3,6 +3,7 @@ package frc.robot;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -85,6 +86,8 @@ class LiveTuningContractTest {
     void theRobotEnforcesTheContractOnEveryRead() {
         Logger.AdvancedHooks.disableRobotBaseCheck();
         Logger.start();
+        assumeTrue(Constants.LoggingConstants.TUNING_AVAILABLE && !Constants.LoggingConstants.TUNING_MODE
+            && !Constants.LoggingConstants.TUNING_SURVIVES_POWER_CYCLE, "your team has changed a live tuning switch");
 
         NetworkTableInstance nt = NetworkTableInstance.getDefault();
         tuningSwitch = nt.getBooleanTopic(TuningSwitch.CONTROL_KEY).getEntry(false);

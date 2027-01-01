@@ -117,6 +117,7 @@ public class IntakeIOTalonFX implements IntakeIO {
         config.SoftwareLimitSwitch.ReverseSoftLimitEnable = true;
         PhoenixUtil.tryUntilOk(5, "Intake pivot " + pivot.getDeviceID(), () -> pivot.getConfigurator().apply(config));
         PhoenixUtil.warnIfUnlicensed(Resolved.IntakePivot.foc(), "Intake pivot", pivot);
+        PhoenixUtil.setSimMotor(IntakeConstants.PIVOT_MOTOR, pivot);
         appliedPivotSlot0 = config.Slot0;
     }
 

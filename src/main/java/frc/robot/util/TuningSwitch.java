@@ -375,7 +375,7 @@ public final class TuningSwitch {
     /** Seconds since the controller booted, or NaN where that cannot be read. */
     private static double uptimeSeconds() {
         try {
-            // Linux, which is what the roboRIO and SystemCore both run. The first
+            // Linux, which is what the roboRIO and Systemcore both run. The first
             // field is seconds since boot. Deliberately not a WPILib timer: those
             // measure the robot PROGRAM's life, which is the exact thing a redeploy
             // resets and therefore cannot tell a redeploy from a power cycle.

@@ -1,3 +1,7 @@
+// Based on AdvantageKit's template projects: Copyright (c) 2021-2026 Littleton Robotics.
+// http://github.com/Mechanical-Advantage
+// BSD license, in the NOTICE file at the root of this project. Changed for this template.
+
 package frc.robot.subsystems.swerve;
 
 import static edu.wpi.first.units.Units.Seconds;
@@ -516,8 +520,8 @@ public class Swerve implements Subsystem {
             Rotation2d wheelTurn = new Rotation2d(kinematics.toTwist2d(deltas).dtheta);
             wheelRotation = wheelRotation.plus(wheelTurn);
             if (useGyro) {
-                // The gyro may queue MORE samples per loop than the modules (e.g.
-                // NEO modules produce one per loop at 100 Hz gyro sampling). Align
+                // The gyro may queue MORE samples per loop than the modules (NEO
+                // modules produce one per loop, the gyro's thread now and then two). Align
                 // from the NEWEST samples so current wheel positions pair with
                 // current yaw rather than a stale one.
                 int gyroCount = gyroInputs.odometryYawPositions.length;
@@ -690,6 +694,7 @@ public class Swerve implements Subsystem {
         } else {
             SwerveCalibration.Stored stored = SwerveCalibration.storedForThisRobot(
                 result.measured(), Instant.now().toString(), BuildConstants.GIT_SHA);
+            SwerveCalibration.Stored earlier = SwerveCalibration.load(SwerveCalibration.operatingFile()).stored();
             String problem = SwerveCalibration.write(SwerveCalibration.operatingFile(), stored);
             calibrationWriteProblem = problem.isEmpty() ? ""
                 : problem + " The new calibration applies until the code restarts, and is then lost.";
@@ -701,6 +706,16 @@ public class Swerve implements Subsystem {
                 if (m != null) {
                     lines.add(SwerveCalibration.pasteLine(c, c.config(), m, stored.driveFamily()));
                 }
+            }
+            List<String> gone = new ArrayList<>();
+            for (Corner c : Corner.values()) {
+                if (problem.isEmpty() && earlier != null && earlier.modules().containsKey(c) && !result.measured().containsKey(c)) {
+                    gone.add(c.name());
+                }
+            }
+            if (!gone.isEmpty()) {
+                lines.add("The numbers that an earlier run stored for " + String.join(", ", gone)
+                    + " are gone. Run the routine again before you drive.");
             }
         }
         lines.addAll(result.notMeasured());
@@ -795,7 +810,7 @@ public class Swerve implements Subsystem {
         return calibration.refusal().isEmpty() ? getDeviceProblem() : calibration.refusal();
     }
 
-    /** The MEDIUM alert's text (a measured value that looks wrong, or a file that was not written), or "". */
+    /** The MEDIUM alert's text (a measured value that looks wrong or is not used, or a file that was not written), or "". */
     public String getCalibrationWarning() {
         return String.join(" ", List.of(calibration.warning(), calibrationWriteProblem).stream()
             .filter(t -> !t.isEmpty()).toList());

@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import frc.robot.Constants.VisionConstants;
 import frc.robot.hardware.HardwareSelection.MechanismInputs;
 import frc.robot.hardware.HardwareSelection.Quantity;
 import frc.robot.hardware.HardwareSelection.SwerveInputs;
@@ -526,6 +527,14 @@ public final class HardwareValidation {
         if (s.vision() != VisionBackend.NONE && cams.isEmpty()) {
             warn(out, cameraField(s), "VISION = " + s.vision() + " but no camera is listed; "
                 + "vision will publish nothing. Add a camera or set VISION = NONE.");
+        }
+        boolean photon = s.vision() == VisionBackend.PHOTONVISION;
+        int mountings = photon ? VisionConstants.PHOTON_ROBOT_TO_CAMERAS.length
+            : VisionConstants.LIMELIGHT_ROBOT_TO_CAMERA.length;
+        if (s.vision() != VisionBackend.NONE && cams.size() != mountings) {
+            warn(out, cameraField(s), cameraField(s) + " has " + cams.size() + " entries but VisionConstants."
+                + (photon ? "PHOTON_ROBOT_TO_CAMERAS" : "LIMELIGHT_ROBOT_TO_CAMERA") + " has " + mountings
+                + ". Give each camera one mounting.");
         }
         if (s.leds() != LedBackend.NONE && s.ledStripLength() < 0) {
             error(out, "LEDConstants.STRIP_LENGTH", "STRIP_LENGTH = " + s.ledStripLength()
