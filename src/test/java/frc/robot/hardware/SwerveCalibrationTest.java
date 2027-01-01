@@ -172,8 +172,31 @@ class SwerveCalibrationTest {
         assertEquals("offset 0.3000 typed, driveInverted false measured, turnInverted false typed", fl.describe());
         assertFalse(s.refusesAny());
 
-        // A typed value that disagrees with the preset is the team's choice: no warning for it.
-        assertEquals("", s.warning());
+        // A typed value that disagrees with the preset is the team's choice: no warning for that.
+        assertFalse(s.warning().contains("usually"), s.warning());
+    }
+
+    /** The robot drives with old numbers then, so the alert must come back at every start of the code. */
+    @Test
+    void typedNumbersThatDifferFromTheStoredOnesAreNamed() {
+        Loaded stored = new Loaded(file("TALONFX", "TALONFX", allFour(true)), "");
+        ModuleConfig[] typed = AUTO.clone();
+        typed[0] = new ModuleConfig(2, 3, 4, 0.1234, false, true, "TALONFX");
+        typed[1] = new ModuleConfig(5, 6, 7, -0.245);
+        typed[3] = new ModuleConfig(11, 12, 13, 0.4999); // -0.5 is the same direction
+        assertEquals("", status(true, typed, stored, "TALONFX").warning(), "they agree");
+
+        ModuleConfig[] others = {new ModuleConfig(2, 3, 4, 0.14), new ModuleConfig(2, 3, 4, 0.1234, true, true, "TALONFX"),
+            new ModuleConfig(2, 3, 4, 0.1234, false, false, "TALONFX")};
+        for (ModuleConfig other : others) {
+            typed[0] = other;
+            String warning = status(true, typed, stored, "TALONFX").warning();
+            assertTrue(warning.startsWith("The newest swerve calibration is NOT in use for FRONT_LEFT: the numbers typed"), other + warning);
+            assertEquals("", status(false, typed, stored, "TALONFX").warning(), "simulation and replay");
+        }
+        typed[0] = new ModuleConfig(2, 3, 4, 0.1234, true, false, "TALONFX");
+        Loaded spark = new Loaded(file("SPARK", "SPARK", allFour(true)), "");
+        assertEquals("", status(true, typed, spark, "TALONFX").warning(), "measured with other motors");
     }
 
     @Test

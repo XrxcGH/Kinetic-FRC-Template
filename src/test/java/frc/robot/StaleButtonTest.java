@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
+
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -186,6 +188,73 @@ class StaleButtonTest {
         button(h.operator, X, false);
         h.run(0.1);
         scoreAndHoldX();
+    }
+
+    /** Nobody lets go of the D-pad first when a scoring move has to stop. */
+    @Test
+    void aButtonEndsAScoringMoveWhileTheDpadIsHeld() {
+        h.setMode(Mode.TELEOP);
+        h.run(0.1);
+        int[] buttons = {B, A, START, LB, RB};
+        SuperState[] states = {SuperState.HOLD, SuperState.INTAKE, SuperState.IDLE, SuperState.CLIMB, SuperState.CLIMB_DEPLOY};
+        for (int i = 0; i < buttons.length; i++) {
+            dpad(0);
+            assertEquals(SuperState.SCORE_HIGH, h.robot.superstructureState());
+            tap(h.operator, buttons[i]);
+            assertEquals(states[i], h.robot.superstructureState(), "the D-pad is still held");
+            dpad(45);
+            dpad(0);
+            assertEquals(states[i], h.robot.superstructureState(), "a thumb that slips is no new press");
+            dpad(270);
+            assertEquals(SuperState.SCORE_MID, h.robot.superstructureState(), "another direction is");
+            tap(h.operator, B);
+            dpad(-1);
+            assertEquals(SuperState.HOLD, h.robot.superstructureState());
+        }
+        dpad(0);
+        assertEquals(SuperState.SCORE_HIGH, h.robot.superstructureState(), "and so is a new press");
+        dpad(-1);
+    }
+
+    @Test
+    void aStickEndsAScoringMoveWhileTheDpadIsHeld() {
+        h.setMode(Mode.TELEOP);
+        h.run(0.1);
+        for (java.util.function.DoubleConsumer stick : List.<java.util.function.DoubleConsumer>of(
+                StaleButtonTest::stick, StaleButtonTest::rightStick)) {
+            dpad(0);
+            assertEquals(SuperState.SCORE_HIGH, h.robot.superstructureState());
+            for (int i = 0; i < 5; i++) {
+                stick.accept(Constants.OperatorConstants.TRANSLATION_DEADBAND + 0.01);
+            }
+            stick.accept(0.0);
+            h.run(0.3);
+            assertEquals(SuperState.MANUAL, h.robot.superstructureState(), "the D-pad is still held");
+            dpad(-1);
+        }
+    }
+
+    @Test
+    void aHeldDpadCountsBeforeAHeldYAndYWorksAgainAfterACall() {
+        h.setMode(Mode.TELEOP);
+        h.run(0.1);
+        button(h.operator, Y, true);
+        h.run(0.1);
+        dpad(0);
+        assertEquals(SuperState.SCORE_HIGH, h.robot.superstructureState());
+        h.run(0.2);
+        assertEquals(SuperState.SCORE_HIGH, h.robot.superstructureState(), "Y is still held too");
+        dpad(-1);
+        assertEquals(SuperState.AIM, h.robot.superstructureState(), "only Y is held now");
+        button(h.operator, Y, false);
+        h.run(0.1);
+        dpad(0);
+        tap(h.operator, B);
+        button(h.operator, Y, true);
+        h.run(0.1);
+        assertEquals(SuperState.AIM, h.robot.superstructureState(), "B ended the D-pad, so Y aims");
+        button(h.operator, Y, false);
+        dpad(-1);
     }
 
     private static void stick(double up) {

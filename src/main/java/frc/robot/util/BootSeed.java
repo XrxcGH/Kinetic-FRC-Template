@@ -49,7 +49,7 @@ import edu.wpi.first.wpilibj.Timer;
  *     note</td><td>stays off</td></tr>
  * <tr><td>4a. No note at all, reads 0</td><td>the robot was turned on</td><td><b>sets the start position</b></td></tr>
  * <tr><td>4b. The same, but a SPARK does not report that it was just turned on</td><td>only the roboRIO restarted, or
- *     the report did not arrive</td><td>stays off</td></tr>
+ *     the report did not arrive, or the IO class did not ask for it</td><td>stays off</td></tr>
  * <tr><td>5a. No note at all, reads its start position, and that is not 0</td><td>only the roboRIO restarted, and
  *     the mechanism rests where it was turned on</td><td><b>keeps the count</b></td></tr>
  * <tr><td>5b. No note at all, reads something else</td><td>only the roboRIO restarted, or it was moved before the code
@@ -359,7 +359,7 @@ public final class BootSeed {
             return otherNotes() ? "the code has run since the robot was turned on, but it knew nothing about this mechanism"
                 : readsZero && zero.controller().equals("SPARK") && !TURNED_ON.contains(key(zero.mechanism()))
                     ? "it reads about 0, but its SPARK does not report that it was just turned on. Only the roboRIO restarted, "
-                        + "or the report did not arrive"
+                        + "the report did not arrive, or its IO class does not call BootSeed.askIfTurnedOn before configure"
                 : readsZero || readsStart ? null
                 : String.format(Locale.ROOT, "it reads %.1f %s, and nothing says that this is right. Only the roboRIO "
                     + "restarted, or the mechanism was moved before the code ran", reading, zero.units());

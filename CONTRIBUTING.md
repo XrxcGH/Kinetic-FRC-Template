@@ -30,7 +30,7 @@ On Windows PowerShell, use `.\gradlew`. The first build needs internet to downlo
 - **One tuning contract.** A change to the `/Tuning/` keys or their metadata updates [`TUNING-PROTOCOL.md`](TUNING-PROTOCOL.md) and the tests that pin the keys, in the same change.
 - **Any FRC team.** No team's names, numbers, or robot data: the template ships placeholders, and its team number is 0.
 - **Words follow the house style:** American English, the Oxford comma, no exclamation points, and no em or en dashes, in the README, the comments, and the text the Driver Station and dashboards show.
-- **Update the docs.** A change a team can see updates the README and adds a line under **Unreleased** in [`docs/changelog.md`](docs/changelog.md).
+- **Update the docs.** A change a team can see updates the README and adds a line under **Unreleased** in [`docs/changelog.md`](docs/changelog.md) (add the heading when it is not there).
 
 ## Pull requests
 

@@ -58,8 +58,10 @@ class DashboardAlertsTest {
     private static void stow() {
         h.setMode(Mode.TELEOP);
         superstructure().setState(SuperState.IDLE);
-        runUntil(() -> superstructure().notStowed().isEmpty(), "everything is stowed. With a kG that does not fit the "
-            + "mechanism's SIM mass in Constants, the simulated mechanism stands beside its target");
+        runUntil(() -> superstructure().notStowed().isEmpty(), "everything is stowed. A kG that does not fit the "
+            + "simulation holds a mechanism beside its target, on the computer only. The elevator needs a fitting SIM mass, "
+            + "the arm and the wrist also SIM_SIMULATE_GRAVITY true. The simulated intake has no gravity, so a large "
+            + "PIVOT_kG does not fit there");
         h.setMode(Mode.DISABLED);
         h.run(0.1);
     }

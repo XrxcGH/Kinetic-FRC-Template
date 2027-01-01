@@ -10,7 +10,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 
 import edu.wpi.first.wpilibj.Filesystem;
 
@@ -71,6 +70,8 @@ public final class SwerveCalibration {
     public static final double MAX_OFF_FORWARD_DEG = 10.0;
     /** The encoder and the steer motor turn the same wheel; a bigger difference is a wrong gear ratio. */
     public static final double MAX_TRAVEL_MISMATCH = 0.2;
+    /** A typed offset this close (rotations) to the stored one is the same: about 3.6 degrees of the wheel. */
+    private static final double SAME_OFFSET = 0.01;
     /** A wheel nobody was asked to turn moved this far (rotations): the IDs are probably swapped. */
     private static final double OTHER_WHEEL = 0.1;
 
@@ -323,9 +324,43 @@ public final class SwerveCalibration {
                 measuredDrive.put(c, a.driveInverted());
             }
         }
-        List<String> warnings = enforced
-            ? crossCheck(measuredTurn, measuredDrive, moduleName, expectedSteerInverted) : List.of();
+        List<String> warnings = new ArrayList<>();
+        if (enforced) {
+            String overruled = overruled(typed, file, driveFamily, steerFamily);
+            if (!overruled.isEmpty()) {
+                warnings.add(overruled);
+            }
+            warnings.addAll(crossCheck(measuredTurn, measuredDrive, moduleName, expectedSteerInverted));
+        }
         return new Status(enforced, modules, enforced ? loaded.problem() : "", warnings);
+    }
+
+    /**
+     * Which modules run with typed numbers that differ from the measured ones in the file, or "". Inversions that
+     * were measured with other motors are not compared: they do not count for the fitted ones.
+     */
+    private static String overruled(ModuleConfig[] typed, Stored file, String driveFamily, String steerFamily) {
+        List<String> names = new ArrayList<>();
+        for (Corner c : Corner.values()) {
+            Measured m = file == null ? null : file.modules().get(c);
+            if (m == null) {
+                continue;
+            }
+            ModuleConfig t = typed[c.ordinal()];
+            boolean offset = Double.isFinite(t.encoderOffsetRotations())
+                && Math.abs(wrap(t.encoderOffsetRotations() - m.offsetRotations())) > SAME_OFFSET;
+            boolean drive = t.driveInverted() != null && file.driveFamily().equals(driveFamily)
+                && t.driveInverted() != m.driveInverted();
+            boolean turn = t.turnInverted() != null && file.steerFamily().equals(steerFamily)
+                && t.turnInverted() != m.turnInverted();
+            if (offset || drive || turn) {
+                names.add(c.name());
+            }
+        }
+        return names.isEmpty() ? "" : "The newest swerve calibration is NOT in use for " + String.join(", ", names)
+            + ": the numbers typed in SwerveConstants count first, and they differ. Paste the lines that the robot "
+            + "printed in the Driver Station console over them, and deploy. If those lines are gone, run " + ROUTINE
+            + " again.";
     }
 
     /**
@@ -387,21 +422,6 @@ public final class SwerveCalibration {
         return resolveAll(real, SwerveConstants.MODULE_CONFIGS, loaded, family(Resolved.Swerve.driveMotor()),
             family(Resolved.Swerve.steerMotor()), module == null ? "" : module.name(),
             module == null ? null : module.expectedSteerInverted());
-    }
-
-    /** Which of these modules do not run with the numbers that were just measured, because typed ones count first, or "". */
-    public static String overruled(Set<Corner> measured) {
-        List<String> names = new ArrayList<>();
-        for (Corner c : Corner.values()) {
-            ModuleConfig typed = c.config();
-            if (measured.contains(c) && (Double.isFinite(typed.encoderOffsetRotations()) || typed.driveInverted() != null
-                    || typed.turnInverted() != null)) {
-                names.add(c.name());
-            }
-        }
-        return names.isEmpty() ? "" : "The new swerve calibration is NOT in use for " + String.join(", ", names)
-            + ": the numbers typed in SwerveConstants count first. Paste the lines that the robot printed in the "
-            + "Driver Station console over them, and deploy.";
     }
 
     /** A finished run's file contents, for the fitted motors. */

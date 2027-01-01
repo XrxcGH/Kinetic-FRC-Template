@@ -1,6 +1,7 @@
 package frc.robot.subsystems.swerve;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
@@ -43,6 +44,7 @@ class CalibrationFinishTest {
             var typed = new SwerveConstants.ModuleConfig(shipped[0].driveId(), shipped[0].turnId(), shipped[0].cancoderId(), 0.1234);
             var measured = Map.of(Corner.FRONT_LEFT, new SwerveCalibration.Measured(-0.3, false, true),
                 Corner.BACK_LEFT, new SwerveCalibration.Measured(0.2, false, true));
+            Files.deleteIfExists(file);
             for (boolean pinned : new boolean[] {true, false}) {
                 configs[0] = pinned ? typed
                     : new SwerveConstants.ModuleConfig(typed.driveId(), typed.turnId(), typed.cancoderId());
@@ -54,8 +56,31 @@ class CalibrationFinishTest {
                 String text = printed.toString(StandardCharsets.UTF_8);
                 String warning = swerve.getCalibrationWarning();
                 assertEquals(pinned, warning.contains("NOT in use for FRONT_LEFT: the numbers typed"), warning);
-                assertEquals(pinned, text.startsWith("[Swerve] The new swerve calibration is NOT in use"), text);
-                assertTrue(text.contains("for the wheels that were not measured now are gone"), text);
+                assertEquals(pinned, text.contains("[Swerve] The newest swerve calibration is NOT in use"), text);
+                assertFalse(text.contains("are gone. Run"), "no earlier run stored BACK_RIGHT: " + text);
+            }
+
+            // An earlier run that stored BACK_RIGHT: gone when the new file is written, and still there when it is not.
+            Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
+            for (boolean written : new boolean[] {false, true}) {
+                assertEquals("", SwerveCalibration.write(file, SwerveCalibration.storedForThisRobot(
+                    Map.of(Corner.BACK_RIGHT, new SwerveCalibration.Measured(0.1, false, true)), "", "")));
+                if (!written) {
+                    Files.createDirectory(tmp); // nothing can be written to this name now
+                }
+                try {
+                    Swerve swerve = new Swerve(new GyroIO() {}, new ModuleIOSim(), new ModuleIOSim(), new ModuleIOSim(), new ModuleIOSim());
+                    var printed = new ByteArrayOutputStream();
+                    System.setOut(new PrintStream(printed, true, StandardCharsets.UTF_8));
+                    finish.invoke(swerve, new SwerveCalibration.Routine.Result(measured, List.of("BACK_RIGHT was not measured.")));
+                    System.setOut(console);
+                    String text = printed.toString(StandardCharsets.UTF_8);
+                    assertEquals(written, text.contains("an earlier run stored for BACK_RIGHT are gone. Run"), text);
+                } finally {
+                    if (!written) {
+                        Files.delete(tmp);
+                    }
+                }
             }
         } finally {
             System.setOut(console);
