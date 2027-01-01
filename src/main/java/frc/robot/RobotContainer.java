@@ -136,7 +136,8 @@ public class RobotContainer {
     private boolean xWasHeld = false;
     private boolean xIsRelease = false;
     private boolean xIsSpent = false;
-    private int lastDpad = -1;
+    private int lastDpad = -1; // the last scoring direction since the D-pad was let go
+    private boolean dpadIsSpent = false;
     private boolean driverWasConnected = false;
     private boolean operatorWasConnected = false;
 
@@ -362,9 +363,21 @@ public class RobotContainer {
         double elevatorStick = -deadband(operator.getLeftY());
         double armStick = -deadband(operator.getRightY());
         boolean dpadScores = dpad == 0 || dpad == 180 || dpad == 270;
-        boolean newChoice = aPressed || bPressed || startPressed || rbPressed || lbPressed
-            || (dpadScores && dpad != lastDpad) || elevatorStick != 0 || armStick != 0;
-        lastDpad = dpad;
+        boolean newDpad = dpadScores && dpad != lastDpad;
+        boolean otherChoice = aPressed || bPressed || startPressed || rbPressed || lbPressed
+            || elevatorStick != 0 || armStick != 0;
+        boolean newChoice = newDpad || otherChoice;
+        if (dpadScores || dpad == -1) {
+            lastDpad = dpad; // a thumb that slips between two directions and back is no new press
+        }
+        // A button or a stick ends a D-pad that is still held, or nobody could call off a scoring move.
+        if (newDpad) {
+            dpadIsSpent = false;
+        }
+        if (otherChoice) {
+            dpadIsSpent = true;
+        }
+        dpadScores = dpadScores && !dpadIsSpent;
 
         // X while in a SCORE_* state is the RELEASE control (spit the piece once
         // the mechanisms have arrived), NOT momentary SHOOT. The start of the press
@@ -403,7 +416,7 @@ public class RobotContainer {
         if (startPressed) superstructure.setState(SuperState.IDLE);
         if (rbPressed) superstructure.setState(SuperState.CLIMB_DEPLOY);
         if (lbPressed) superstructure.setState(SuperState.CLIMB);
-        switch (dpad) {
+        switch (dpadScores ? dpad : -1) {
             case 180: superstructure.setState(SuperState.SCORE_LOW); break;
             case 270: superstructure.setState(SuperState.SCORE_MID); break;
             case 0:   superstructure.setState(SuperState.SCORE_HIGH); break;

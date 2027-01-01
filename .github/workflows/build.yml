@@ -4,15 +4,13 @@ on:
 permissions:
   contents: read
 jobs:
-  slow:
+  fixes:
     strategy:
       fail-fast: false
-      max-parallel: 6
       matrix:
-        code: [before, now]
-        part: [1, 2, 3, 4, 5, 6, 7, 8]
+        code: [now, no-dpad, no-typed, no-gone]
     runs-on: ubuntu-latest
-    name: slow computer, ${{ matrix.code }} ${{ matrix.part }}
+    name: ${{ matrix.code }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -21,13 +19,16 @@ jobs:
           CODE: ${{ matrix.code }}
         run: |
           sed -i '/^org\.gradle\.java\.home=/d' gradle.properties
-          P=src/main/java/frc/robot/util/PhoenixUtil.java
-          if [ $CODE = before ]; then sed -i 's/began < 5_000_000_000L/began < 0L/' $P; git diff --quiet -- $P && exit 1; fi
-          bash ./gradlew testClasses > /dev/null 2>&1
-          red=0; gaveup=0
-          for i in $(seq 1 4); do
-            if bash ./gradlew test --rerun > out.txt 2>&1; then echo "RESULT green $i"; else echo "RESULT RED $i"; red=$((red+1)); grep -E '\) FAILED|error:' out.txt | head -5; fi
-            n=$(cat build/test-results/test/*.xml | grep -c 'after 5 attempts' || true); gaveup=$((gaveup+n))
-          done
-          echo "RESULT $CODE: $red red of 4, gave up $gaveup times"
-          if [ $CODE = now ]; then exit $((red+gaveup > 0)); fi
+          R=src/main/java/frc/robot
+          case $CODE in
+            no-dpad) sed -i 's/dpadScores = dpadScores \&\& !dpadIsSpent;//' $R/RobotContainer.java ;;
+            no-typed) sed -i 's/warnings\.add(overruled);//' $R/hardware/SwerveCalibration.java ;;
+            no-gone) sed -i 's/problem\.isEmpty() \&\& earlier != null \&\& earlier\.modules()\.containsKey(c) \&\& //' $R/subsystems/swerve/Swerve.java ;;
+          esac
+          if [ $CODE != now ]; then git diff --quiet -- $R && exit 9; fi
+          git diff --stat
+          code=0; bash ./gradlew build > out.txt 2>&1 || code=$?
+          echo "RESULT $CODE exit $code"
+          grep -E '\) FAILED|error:|tests completed|went wrong' out.txt | head -12 | sed 's/^/RESULT   /' || true
+          if [ $CODE = now ]; then exit $code; fi
+          test $code -ne 0

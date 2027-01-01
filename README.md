@@ -537,7 +537,7 @@ The modules coast while the routine runs, so the wheels turn by hand. When it
 finishes, the robot writes the result to
 `/home/lvuser/calibration/swerve-offsets.json`, applies it, and may drive. **Numbers that are typed in
 `SwerveConstants` count before the new ones.** The robot then says that the new calibration is not in
-use: paste the lines that it printed over the typed ones, and deploy.
+use, also after a restart, as long as the two differ: paste the lines that it printed over the typed ones, and deploy.
 
 **Check the drive motor IDs.** With the robot on blocks and **disabled**, roll one wheel
 forward by hand, and look at `Swerve/Module0/DrivePositionRad` to `Module3` in
@@ -1109,7 +1109,8 @@ that press of X: the new choice stays, and X does nothing until you let go. **Ev
 an operator stick starts MANUAL**, and that ends scoring: the elevator, arm, and wrist stop where they
 are, and each stick moves only its own one. The turret turns to 0, and the intake retracts. X does nothing
 in MANUAL, so the elevator does not come down by surprise. Press the D-pad again and then X to release the piece, or B and then
-X to shoot.
+X to shoot. **A D-pad that you still hold** counts before Y, X, and Back. A, B, Start, a bumper, or a stick
+ends it: it does nothing more until you let go or press another direction.
 
 ---
 
@@ -1434,8 +1435,9 @@ before you trust them:
   in its start position. All the rules are in a table at the top of `util/BootSeed.java`.
 - **What a SPARK says after it is turned on.** A mechanism with a SPARK gets its start position only when the
   SPARK reports that it was just turned on, and its position arrived without an error. Both come from REV's
-  library and were never tried on a real SPARK. The robot code waits up to half a second per mechanism for the
-  position. If a mechanism stays off although you turned the whole robot off and on, read the reason in the
+  library and were never tried on a real SPARK. The robot code waits up to half a second for the
+  report and as long again for the position, so the start can take about one second longer per mechanism, one after
+  the other. If a mechanism stays off although you turned the whole robot off and on, read the reason in the
   console, and tell us.
 - **A robot that is turned on with a mechanism away from its start position.** The motor
   controller counts from 0 wherever it stands, so it gets a wrong zero, and no alert says so,
@@ -1629,7 +1631,8 @@ this at home, not at an event, and keep your old folder until the robot has driv
    class again, and carry over your numbers and your own logic. The old one lacks two protections, and the compiler
    does not say so: `ZeroWatch` switches a mechanism off when its motor controller forgot where it is, and
    `unsafeWhileEnabled` on each preset keeps a new number from moving an enabled mechanism. A mechanism that you wrote
-   yourself needs both too, when it counts a position. Then enter each one as in
+   yourself needs both too, when it counts a position. With a SPARK it also needs `BootSeed.askIfTurnedOn(NAME, motor)`
+   before `configure`, and `primaryEncoderPositionAlwaysOn(true)`, both as in `ArmIONeo`, or it stays off. Then enter each one as in
    [Adding or removing a mechanism](#adding-or-removing-a-mechanism): `RobotContainer`, `Superstructure`,
    `Dashboard`, `Backends`, `HardwareSelection`, `Resolved`, `LiveRanges`, and the tests. Do not
    copy these files as a whole. Your button bindings and named commands go over the same way.

@@ -152,7 +152,6 @@ public class Swerve implements Subsystem {
     private final LoggedNetworkBoolean calibrationNext = new LoggedNetworkBoolean(CALIBRATION_NEXT, false);
     private final LoggedNetworkBoolean calibrationCancel = new LoggedNetworkBoolean(CALIBRATION_CANCEL, false);
     private String calibrationWriteProblem = "";
-    private String calibrationOverruled = ""; // typed numbers count before the ones that were just measured
     // The routine stopped while the robot was enabled: the values are written
     // into the devices on the next disabled loop (ModuleIO.setCalibration is
     // never called while enabled), and every module stays refused until then.
@@ -695,14 +694,11 @@ public class Swerve implements Subsystem {
         } else {
             SwerveCalibration.Stored stored = SwerveCalibration.storedForThisRobot(
                 result.measured(), Instant.now().toString(), BuildConstants.GIT_SHA);
+            SwerveCalibration.Stored earlier = SwerveCalibration.load(SwerveCalibration.operatingFile()).stored();
             String problem = SwerveCalibration.write(SwerveCalibration.operatingFile(), stored);
             calibrationWriteProblem = problem.isEmpty() ? ""
                 : problem + " The new calibration applies until the code restarts, and is then lost.";
             calibration = SwerveCalibration.forThisRobot(true, new SwerveCalibration.Loaded(stored, ""));
-            calibrationOverruled = SwerveCalibration.overruled(result.measured().keySet());
-            if (!calibrationOverruled.isEmpty()) {
-                lines.add(calibrationOverruled);
-            }
             lines.add(problem.isEmpty() ? "Stored in " + SwerveCalibration.operatingFile() + "." : calibrationWriteProblem);
             lines.add("To pin these in source control, paste over SwerveConstants:");
             for (Corner c : Corner.values()) {
@@ -711,9 +707,15 @@ public class Swerve implements Subsystem {
                     lines.add(SwerveCalibration.pasteLine(c, c.config(), m, stored.driveFamily()));
                 }
             }
-            if (!result.notMeasured().isEmpty()) {
-                lines.add("The numbers that an earlier run stored for the wheels that were not measured now are gone. "
-                    + "Run the routine again before you drive.");
+            List<String> gone = new ArrayList<>();
+            for (Corner c : Corner.values()) {
+                if (problem.isEmpty() && earlier != null && earlier.modules().containsKey(c) && !result.measured().containsKey(c)) {
+                    gone.add(c.name());
+                }
+            }
+            if (!gone.isEmpty()) {
+                lines.add("The numbers that an earlier run stored for " + String.join(", ", gone)
+                    + " are gone. Run the routine again before you drive.");
             }
         }
         lines.addAll(result.notMeasured());
@@ -810,7 +812,7 @@ public class Swerve implements Subsystem {
 
     /** The MEDIUM alert's text (a measured value that looks wrong or is not used, or a file that was not written), or "". */
     public String getCalibrationWarning() {
-        return String.join(" ", List.of(calibrationOverruled, calibration.warning(), calibrationWriteProblem).stream()
+        return String.join(" ", List.of(calibration.warning(), calibrationWriteProblem).stream()
             .filter(t -> !t.isEmpty()).toList());
     }
 
